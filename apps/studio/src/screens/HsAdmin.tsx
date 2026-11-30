@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from '@web/pilot/api';
+import { StepFields, stepProblem, stepsPayload, type StepDraft } from './StepFields';
 import './admin.css';
 export interface AdminTariff {
   id: string;
@@ -48,6 +49,7 @@ export function HsAdmin({
     [wrong, setWrong] = useState(''),
     [requiredFact, setRequiredFact] = useState('filleted'),
     [followUp, setFollowUp] = useState(''),
+    [steps, setSteps] = useState<StepDraft[]>([]),
     [message, setMessage] = useState(''),
     [busy, setBusy] = useState(false);
   const [facts, setFacts] = useState<Record<string, string>>({
@@ -169,6 +171,12 @@ export function HsAdmin({
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            const activeSteps = kind === 'code' ? steps : [];
+            const problem = stepProblem(activeSteps);
+            if (problem) {
+              setMessage(problem);
+              return;
+            }
             const options = [
               ...(kind === 'code'
                 ? [{ label: referenceCode, correct: true }]
@@ -196,6 +204,7 @@ export function HsAdmin({
                   ]),
                 ),
                 options,
+                ...(activeSteps.length ? { steps: stepsPayload(activeSteps) } : {}),
                 ...(kind === 'insufficient'
                   ? {
                       requiredFact,
@@ -277,6 +286,7 @@ export function HsAdmin({
               </label>
             </>
           )}
+          {kind === 'code' && <StepFields steps={steps} onChange={setSteps} />}
           <label>
             Mã gây nhiễu, cách nhau bằng dấu phẩy
             <input value={wrong} onChange={(e) => setWrong(e.target.value)} />
@@ -302,6 +312,9 @@ export function HsAdmin({
             {s.status === 'approved' ? 'Đã duyệt' : 'Chờ duyệt'} ·{' '}
             {tariffs.find((t) => t.id === s.tariffId)?.code ?? 'Chưa có tham chiếu'}
           </p>
+          {Array.isArray(s.data.steps) && s.data.steps.length > 0 && (
+            <p>Bước dẫn: {s.data.steps.length}</p>
+          )}
           <details>
             <summary>Dữ kiện, đáp án và giải thích để duyệt</summary>
             <ul>
