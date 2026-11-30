@@ -8,6 +8,7 @@ import {
   speak,
   speechAvailable,
   speechText,
+  warmUpVoice,
   type VoiceKind,
 } from './speechVoice';
 
@@ -28,6 +29,12 @@ export function MachineVoice({ kind, label }: { kind: VoiceKind; label: string }
     onChange();
     return () => synth.removeEventListener?.('voiceschanged', onChange);
   }, []);
+  useEffect(() => {
+    if (!speechAvailable()) return;
+    const warm = () => warmUpVoice(kind);
+    document.addEventListener('pointerdown', warm, { once: true });
+    return () => document.removeEventListener('pointerdown', warm);
+  }, [kind]);
   useEffect(
     () => () => {
       run.current++;

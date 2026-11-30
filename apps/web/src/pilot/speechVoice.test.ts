@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   cancelSpeech,
+  warmUpVoice,
   pickVoice,
   speak,
   speechAvailable,
@@ -250,5 +251,18 @@ describe('speak watchdog', () => {
     vi.advanceTimersByTime(3000);
     expect(c.error).not.toHaveBeenCalled();
     expect(d.error).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('warmUpVoice', () => {
+  it('speaks one silent utterance per voice and never while busy', () => {
+    const { synth, spoken } = install([enUS]);
+    warmUpVoice('en');
+    warmUpVoice('en');
+    expect(synth.speak).toHaveBeenCalledTimes(1);
+    expect(spoken[0]).toMatchObject({ volume: 0, voice: enUS });
+  });
+  it('does nothing without a speech engine', () => {
+    expect(() => warmUpVoice('en')).not.toThrow();
   });
 });

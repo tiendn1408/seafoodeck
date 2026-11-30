@@ -181,3 +181,27 @@ export function cancelSpeech(): void {
     /* nothing to cancel */
   }
 }
+
+const warmed = new Set<string>();
+
+/**
+ * The first utterance with a voice can take seconds while the OS loads it. A silent one, sent
+ * from a user gesture, pays that cost early. Once per voice; never throws.
+ */
+export function warmUpVoice(kind: VoiceKind): void {
+  try {
+    if (!speechAvailable()) return;
+    const voice = pickVoice(kind, availableVoices());
+    if (!voice || warmed.has(voice.voiceURI)) return;
+    const synth = window.speechSynthesis;
+    if (synth.speaking || synth.pending) return;
+    warmed.add(voice.voiceURI);
+    const u = new SpeechSynthesisUtterance(' ');
+    u.voice = voice;
+    u.lang = normalTag(voice);
+    u.volume = 0;
+    synth.speak(u);
+  } catch {
+    /* warming is best effort */
+  }
+}
