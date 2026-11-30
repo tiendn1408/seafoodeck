@@ -44,3 +44,52 @@ export interface LearnerSummary {
   createdAt?: string;
   lastLoginAt?: string | null;
 }
+/** One row of GET /manager/feedback. `message` is plain text as sent: render it escaped. */
+export interface FeedbackItem {
+  id: string;
+  kind: 'bug' | 'content' | 'idea';
+  message: string;
+  page: string;
+  context: {
+    userAgent?: string;
+    viewport?: string;
+    sessionId?: string;
+    questionId?: string;
+    targetLabel?: string;
+    /** Server-derived from the sender's own question; absent when it had expired. */
+    targetId?: string;
+    itemLabel?: string;
+  };
+  createdAt: string;
+  seen: boolean;
+  seenAt: string | null;
+  sender: { type: 'student' | 'trial'; username?: string; displayName?: string | null };
+}
+export interface FeedbackPage {
+  items: FeedbackItem[];
+  total: number;
+  page: number;
+  limit: number;
+}
+/** GET /manager/report: first attempts of active students, no learner identity. */
+export type ReportDays = '7' | '30' | 'all';
+export interface WeakRow {
+  targetId: string;
+  skill: string;
+  label: string;
+  learners: number;
+  attempts: number;
+  wrong: number;
+  /** wrong / attempts, rounded to 3 decimals. */
+  wrongRate: number;
+}
+export interface ClassReportData {
+  days: ReportDays;
+  generatedAt: string;
+  summary: {
+    activeLearners7d: number;
+    sessions: number;
+    accuracyBySkill: { skill: string; attempts: number; correct: number }[];
+  };
+  weakest: WeakRow[];
+}

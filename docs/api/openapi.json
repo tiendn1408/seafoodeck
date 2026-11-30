@@ -1027,6 +1027,230 @@
         ]
       }
     },
+    "/api/v1/manager/feedback": {
+      "get": {
+        "operationId": "ManagerController_feedback",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "new",
+              "type": "string",
+              "enum": [
+                "new",
+                "seen",
+                "all"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1000000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackPageResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "seafoodeck_session": []
+          }
+        ],
+        "tags": [
+          "Manager"
+        ]
+      }
+    },
+    "/api/v1/manager/feedback/{id}/seen": {
+      "post": {
+        "operationId": "ManagerController_markSeen",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackSeenDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackSeenResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "seafoodeck_session": []
+          }
+        ],
+        "tags": [
+          "Manager"
+        ]
+      }
+    },
+    "/api/v1/manager/report": {
+      "get": {
+        "operationId": "ManagerController_report",
+        "parameters": [
+          {
+            "name": "days",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "7",
+                "30",
+                "all"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "seafoodeck_session": []
+          }
+        ],
+        "tags": [
+          "Manager"
+        ]
+      }
+    },
+    "/api/v1/manager/report.csv": {
+      "get": {
+        "operationId": "ManagerController_reportCsv",
+        "parameters": [
+          {
+            "name": "days",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "7",
+                "30",
+                "all"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The most-missed table of the report (UTF-8 CSV with BOM).",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "seafoodeck_session": []
+          }
+        ],
+        "tags": [
+          "Manager"
+        ]
+      }
+    },
+    "/api/v1/feedback": {
+      "post": {
+        "operationId": "FeedbackController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackCreatedResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "seafoodeck_session": []
+          }
+        ],
+        "tags": [
+          "Feedback"
+        ]
+      }
+    },
     "/api/v1/admin/overview": {
       "get": {
         "operationId": "AdminController_overview",
@@ -3262,6 +3486,322 @@
           "disabled",
           "createdAt",
           "lastLoginAt"
+        ]
+      },
+      "FeedbackContextResponse": {
+        "type": "object",
+        "properties": {
+          "userAgent": {
+            "type": "string"
+          },
+          "viewport": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "questionId": {
+            "type": "string"
+          },
+          "targetLabel": {
+            "type": "string"
+          },
+          "targetId": {
+            "type": "string",
+            "description": "Server-derived from the sender's own question (private target id); ignored when sent."
+          },
+          "itemLabel": {
+            "type": "string",
+            "description": "Server-derived label of the item behind the question; ignored when sent."
+          }
+        }
+      },
+      "FeedbackSenderResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "student",
+              "trial"
+            ]
+          },
+          "username": {
+            "type": "string",
+            "description": "Student accounts only."
+          },
+          "displayName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Student accounts only."
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "FeedbackItemResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "bug",
+              "content",
+              "idea"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "description": "Plain text as sent; render escaped."
+          },
+          "page": {
+            "type": "string"
+          },
+          "context": {
+            "$ref": "#/components/schemas/FeedbackContextResponse"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "seen": {
+            "type": "boolean"
+          },
+          "seenAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "sender": {
+            "$ref": "#/components/schemas/FeedbackSenderResponse"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "message",
+          "page",
+          "context",
+          "createdAt",
+          "seen",
+          "seenAt",
+          "sender"
+        ]
+      },
+      "FeedbackPageResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeedbackItemResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "limit"
+        ]
+      },
+      "FeedbackSeenDto": {
+        "type": "object",
+        "properties": {
+          "seen": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "seen"
+        ]
+      },
+      "FeedbackSeenResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "seen": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "seen"
+        ]
+      },
+      "SkillAccuracyResponse": {
+        "type": "object",
+        "properties": {
+          "skill": {
+            "type": "string"
+          },
+          "attempts": {
+            "type": "number"
+          },
+          "correct": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "skill",
+          "attempts",
+          "correct"
+        ]
+      },
+      "ReportSummaryResponse": {
+        "type": "object",
+        "properties": {
+          "activeLearners7d": {
+            "type": "number",
+            "description": "Distinct students with a non-skipped answer in the last 7 days."
+          },
+          "sessions": {
+            "type": "number",
+            "description": "Distinct sessions in the selected window."
+          },
+          "accuracyBySkill": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkillAccuracyResponse"
+            }
+          }
+        },
+        "required": [
+          "activeLearners7d",
+          "sessions",
+          "accuracyBySkill"
+        ]
+      },
+      "WeakRowResponse": {
+        "type": "object",
+        "properties": {
+          "targetId": {
+            "type": "string"
+          },
+          "skill": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "learners": {
+            "type": "number"
+          },
+          "attempts": {
+            "type": "number"
+          },
+          "wrong": {
+            "type": "number"
+          },
+          "wrongRate": {
+            "type": "number",
+            "description": "wrong / attempts, rounded to 3 decimals."
+          }
+        },
+        "required": [
+          "targetId",
+          "skill",
+          "label",
+          "learners",
+          "attempts",
+          "wrong",
+          "wrongRate"
+        ]
+      },
+      "ReportResponse": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "string",
+            "enum": [
+              "7",
+              "30",
+              "all"
+            ]
+          },
+          "generatedAt": {
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/ReportSummaryResponse"
+          },
+          "weakest": {
+            "description": "At least 3 first attempts by 2 learners; most-missed first, at most 50.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WeakRowResponse"
+            }
+          }
+        },
+        "required": [
+          "days",
+          "generatedAt",
+          "summary",
+          "weakest"
+        ]
+      },
+      "FeedbackBody": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "bug",
+              "content",
+              "idea"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "Trimmed; plain text."
+          },
+          "page": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "context": {
+            "description": "Each value at most 200 characters; other keys are dropped.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FeedbackContextResponse"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "message",
+          "page"
+        ]
+      },
+      "FeedbackCreatedResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "createdAt"
         ]
       },
       "ImportDto": {

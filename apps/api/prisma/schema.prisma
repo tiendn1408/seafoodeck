@@ -225,3 +225,20 @@ model ReviewProgress {
   @@id([userId, targetId, skill])
   @@index([userId, dueAt])
 }
+// In-app feedback from learner sessions. No foreign keys: the AuthSession row (actorId) expires and
+// is deleted, and the message must outlive it; userId is null for invite-code (trial) sessions.
+model Feedback {
+  id String @id @default(uuid())
+  actorId String
+  userId String?
+  role String
+  kind String
+  message String
+  page String
+  context Json
+  createdAt DateTime @default(now())
+  seenAt DateTime?
+  seenBy String?
+  @@index([createdAt])
+  @@index([actorId, createdAt])
+}

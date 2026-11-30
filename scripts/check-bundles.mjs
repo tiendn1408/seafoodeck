@@ -22,6 +22,11 @@ export const MARKERS = [
   { name: 'endpoint /manager', test: '/manager', sample: '`/manager/learners`' },
   { name: 'endpoint admin/users', test: 'admin/users', sample: '`admin/users`' },
   { name: 'endpoint manager/learners', test: 'manager/learners', sample: '`manager/learners`' },
+  // The feedback inbox and the class report (Studio screens; the learner site only POSTs /feedback).
+  { name: 'endpoint manager/feedback', test: 'manager/feedback', sample: '`manager/feedback`' },
+  { name: 'endpoint manager/report', test: 'manager/report', sample: '`manager/report`' },
+  { name: 'css class manager-feedback', test: 'manager-feedback', sample: '.manager-feedback{}' },
+  { name: 'css class manager-report', test: 'manager-report', sample: '.manager-report{}' },
   // Studio builds its tab hrefs as '#' + id, so the literal "#admin" left the studio dist when the in-page
   // admin tabs (hard-coded hrefs) were removed. Still forbidden in the learner build; only the studio
   // "present" half is skipped.
@@ -39,13 +44,15 @@ export const MARKERS = [
   { name: 'tab label Quản trị', test: 'Quản trị', sample: '`Quản trị`' },
   { name: 'tab label Người dùng', test: 'Người dùng', sample: '`Người dùng`' },
   { name: 'tab label Học viên', test: 'Học viên', sample: '`Học viên`' },
+  // "Báo cáo" only: the learner site has its own "Góp ý" button, so that label is shared.
+  { name: 'tab label Báo cáo', test: 'Báo cáo', sample: '`Báo cáo`' },
   // Role names as runtime string literals (quoted/backticked).
   { name: 'role literal', test: new RegExp('[`\'"]' + ROLE + '[`\'"]'), sample: '`reviewer`' },
 ];
 
 // Studio screen chunk/file names (vite hashes them as `Name-<hash>.ext`).
 export const FILE_NAME_MARKERS = [
-  /^(?:Admin|HsAdmin|UsersAdmin|BulkUsers|AdminTabs|ManagerLearners|ManagerLearnerDetail|StudioApp|StaffLogin|admin|users)-[\w-]+\.\w+$/,
+  /^(?:Admin|HsAdmin|UsersAdmin|BulkUsers|AdminTabs|ManagerLearners|ManagerLearnerDetail|FeedbackInbox|ClassReport|StudioApp|StaffLogin|admin|users)-[\w-]+\.\w+$/,
 ];
 
 // Reviewed exceptions: a learner match is ignored only when the text around it

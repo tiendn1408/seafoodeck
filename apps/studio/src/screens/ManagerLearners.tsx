@@ -99,7 +99,7 @@ function Person({ row }: { row: LearnerRow }) {
  * Which edges of a horizontally scrolled box still hide content, so the table can show a fade
  * there (a cut-off last column otherwise gives no hint that more columns exist).
  */
-function useScrollEdges(watch: unknown) {
+export function useScrollEdges(watch: unknown) {
   const ref = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ start: false, end: false });
   useEffect(() => {

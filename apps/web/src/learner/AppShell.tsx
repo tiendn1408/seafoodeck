@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { BookOpen, Library, LogOut, Moon, RotateCcw, Sun, Target, UserRound } from 'lucide-react';
+import { FeedbackButton } from './Feedback';
 import { useMedia } from './useMedia';
 import { getTheme, setTheme, type Theme } from './theme';
 import type { Kind } from './role';
@@ -180,6 +181,8 @@ export function AppShell({
         <div className="shell-actions">
           {/* Deep screens never change with the theme, so the toggle only lives on ice. */}
           {tone === 'ice' && <ThemeToggle />}
+          {/* Students and trial guests alike: in the header, clear of the bottom tab bar. */}
+          {signedIn && kind !== 'guest' && <FeedbackButton />}
           {account}
           {logout}
         </div>

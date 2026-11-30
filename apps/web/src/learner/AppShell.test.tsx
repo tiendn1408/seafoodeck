@@ -130,3 +130,50 @@ describe('AppShell saving status on phones', () => {
     expect(parseFloat(rule.match(/max-width:\s*([\d.]+)rem/)![1])).toBeLessThanOrEqual(8);
   });
 });
+
+describe('AppShell feedback button', () => {
+  const feedback = (host: HTMLElement) =>
+    [...host.querySelectorAll('.shell-actions button')].find(
+      (b) => b.textContent?.trim() === 'Góp ý',
+    );
+  it.each(['student', 'trial'] as const)(
+    'a signed-in %s has "Góp ý" in the header, never in the bottom bar',
+    (kind) => {
+      const host = shell('deep', kind);
+      const b = feedback(host);
+      expect(b).toBeTruthy();
+      expect(b?.classList.contains('shell-icon-button')).toBe(true);
+      expect(b?.getAttribute('aria-haspopup')).toBe('dialog');
+      expect(host.querySelector('.shell-tabbar button')).toBeNull();
+    },
+  );
+  it('sits before the account entry on desktop, account still beside logout', () => {
+    const host = desktop('student', 'home', 'Lan');
+    const account = host.querySelector('.shell-actions a[href="#account"]');
+    expect(account?.previousElementSibling?.textContent).toBe('Góp ý');
+    expect(account?.nextElementSibling?.getAttribute('aria-label')).toBe('Đăng xuất');
+  });
+  it('is absent for a guest and on the sign-in screens', () => {
+    const guest = document.createElement('div');
+    guest.innerHTML = renderToString(
+      <AppShell route="home" tone="deep" kind="guest" internal={false} onLogout={() => {}}>
+        <p />
+      </AppShell>,
+    );
+    expect(feedback(guest)).toBeUndefined();
+    const forced = document.createElement('div');
+    forced.innerHTML = renderToString(
+      <AppShell
+        route="home"
+        tone="deep"
+        kind="student"
+        internal={false}
+        signedIn={false}
+        onLogout={() => {}}
+      >
+        <p />
+      </AppShell>,
+    );
+    expect(feedback(forced)).toBeUndefined();
+  });
+});

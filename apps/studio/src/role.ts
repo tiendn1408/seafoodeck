@@ -1,5 +1,13 @@
 import type { ComponentType } from 'react';
-import { Library, ShieldCheck, UserCog, UserRound, Users } from 'lucide-react';
+import {
+  ChartColumn,
+  Library,
+  MessageSquareText,
+  ShieldCheck,
+  UserCog,
+  UserRound,
+  Users,
+} from 'lucide-react';
 import type { AuthView } from '@web/pilot/api';
 
 /**
@@ -27,11 +35,11 @@ export function kindOf(auth: AuthView | null): StudioKind {
 const ROUTES: Record<Exclude<StudioKind, 'guest'>, string[]> = {
   // Content editing and the library (read-only; /me/* admits account students only).
   staff: ['admin', 'library'],
-  // Learner table and details, the library and the manager's own account (GET/PATCH /me and
-  // the password change only).
-  manager: ['manager', 'library', 'account'],
-  // Content, accounts and learners, plus the library.
-  admin: ['admin', 'admin/users', 'manager', 'library'],
+  // Learner table and details, the feedback inbox, the class report, the library and the
+  // manager's own account (GET/PATCH /me and the password change only).
+  manager: ['manager', 'feedback', 'report', 'library', 'account'],
+  // Content, accounts, learners, the feedback inbox and the class report, plus the library.
+  admin: ['admin', 'admin/users', 'manager', 'feedback', 'report', 'library'],
 };
 
 export function routesFor(kind: StudioKind): string[] {
@@ -62,13 +70,15 @@ const TAB: Record<string, Tab> = {
   admin: { id: 'admin', label: 'Quản trị', Icon: ShieldCheck },
   users: { id: 'admin/users', label: 'Người dùng', Icon: UserCog },
   learners: { id: 'manager', label: 'Học viên', Icon: Users },
+  feedback: { id: 'feedback', label: 'Góp ý', Icon: MessageSquareText },
+  report: { id: 'report', label: 'Báo cáo', Icon: ChartColumn },
   library: { id: 'library', label: 'Thư viện', Icon: Library },
   account: { id: 'account', label: 'Tài khoản', Icon: UserRound },
 };
 const TABS: Record<StudioKind, readonly Tab[]> = {
   staff: [TAB.admin, TAB.library],
-  manager: [TAB.learners, TAB.library, TAB.account],
-  admin: [TAB.admin, TAB.users, TAB.learners, TAB.library],
+  manager: [TAB.learners, TAB.feedback, TAB.report, TAB.library, TAB.account],
+  admin: [TAB.admin, TAB.users, TAB.learners, TAB.feedback, TAB.report, TAB.library],
   guest: [],
 };
 

@@ -1,8 +1,11 @@
 import {
+  BadRequestException,
+  Body,
   Controller,
   Get,
   NotFoundException,
   Param,
+  Post,
   Query,
   Req,
   Res,
@@ -10,18 +13,23 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { Transform, Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import {
   ApiCookieAuth,
+  ApiCreatedResponse,
   ApiExtraModels,
   ApiOkResponse,
   ApiProperty,
+  ApiQuery,
   ApiTags,
   getSchemaPath,
 } from '@nestjs/swagger';
 import { Db } from './db';
 import { localMinute, toCsv } from './csv';
 import {
+  FeedbackPageResponse,
+  FeedbackSeenResponse,
+  ReportResponse,
   LearnerPageResponse,
   ManagerLearnerResponse,
   MeMasteryEntryResponse,
@@ -32,6 +40,7 @@ import { ProgressService } from './progress.service';
 import type { LearnerMetrics } from './progress-manager';
 import { inLast7Days } from './progress-manager';
 import { AccessGuard, ActorRequest, requireManager } from './security';
+import { buildReport, REPORT_DAYS, windowStart, type ReportDays } from './report';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const bool = ({ value }: { value: unknown }) => value === true || value === 'true';
@@ -91,6 +100,39 @@ export class LearnersQuery {
   @IsOptional()
   includeDisabled?: boolean;
 }
+
+export const FEEDBACK_STATUSES = ['new', 'seen', 'all'] as const;
+export const DEFAULT_FEEDBACK_LIMIT = 20;
+export const MAX_FEEDBACK_LIMIT = 100;
+export class FeedbackQuery {
+  @ApiProperty({ required: false, enum: FEEDBACK_STATUSES, default: 'new' })
+  @IsOptional()
+  @IsIn(FEEDBACK_STATUSES)
+  status?: (typeof FEEDBACK_STATUSES)[number];
+  @ApiProperty({ required: false, default: 1, minimum: 1, maximum: 1_000_000 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(1_000_000)
+  page?: number;
+  @ApiProperty({ required: false, default: 20, minimum: 1, maximum: 100 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+}
+export class FeedbackSeenDto {
+  @ApiProperty() @IsBoolean() seen!: boolean;
+}
+const DAY = 86_400_000;
+const daysOf = (value: string | undefined): ReportDays => {
+  if (value === undefined) return '30';
+  if ((REPORT_DAYS as readonly string[]).includes(value)) return value as ReportDays;
+  throw new BadRequestException('Khoảng thời gian chỉ nhận 7, 30 hoặc all.');
+};
 
 interface LearnerRow extends LearnerMetrics {
   id: string;
@@ -272,5 +314,160 @@ export class ManagerController {
   @Get('learners/:id/mastery')
   async mastery(@Req() req: ActorRequest, @Param('id') id: string) {
     return this.svc.mastery(req.actor, this.now(), (await this.student(req, id)).id);
+  }
+  /** Feedback inbox, newest first. Messages are returned as stored (plain text, never HTML). */
+  @ApiOkResponse({ type: FeedbackPageResponse })
+  @Get('feedback')
+  async feedback(@Req() req: ActorRequest, @Query() query: FeedbackQuery) {
+    requireManager(req);
+    const status = query.status ?? 'new';
+    const where =
+      status === 'new' ? { seenAt: null } : status === 'seen' ? { seenAt: { not: null } } : {};
+    const limit = posInt(query.limit, DEFAULT_FEEDBACK_LIMIT, MAX_FEEDBACK_LIMIT);
+    const page = posInt(query.page, 1, 1_000_000);
+    const [rows, total] = await Promise.all([
+      this.db.feedback.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.db.feedback.count({ where }),
+    ]);
+    const ids = [...new Set(rows.map((r) => r.userId).filter((id): id is string => !!id))];
+    const accounts = new Map(
+      (ids.length
+        ? await this.db.user.findMany({
+            where: { id: { in: ids } },
+            select: { id: true, username: true, displayName: true },
+          })
+        : []
+      ).map((u) => [u.id, u]),
+    );
+    const items = rows.map((r) => {
+      const account = r.userId ? accounts.get(r.userId) : undefined;
+      return {
+        id: r.id,
+        kind: r.kind,
+        message: r.message,
+        page: r.page,
+        context: r.context,
+        createdAt: r.createdAt.toISOString(),
+        seen: r.seenAt !== null,
+        seenAt: r.seenAt ? r.seenAt.toISOString() : null,
+        sender: r.userId
+          ? {
+              type: 'student' as const,
+              ...(account ? { username: account.username, displayName: account.displayName } : {}),
+            }
+          : { type: 'trial' as const },
+      };
+    });
+    return { items, total, page, limit };
+  }
+
+  @ApiCreatedResponse({ type: FeedbackSeenResponse })
+  @Post('feedback/:id/seen')
+  async markSeen(@Req() req: ActorRequest, @Param('id') id: string, @Body() dto: FeedbackSeenDto) {
+    requireManager(req);
+    const seen = dto.seen === true;
+    const { count } = await this.db.feedback.updateMany({
+      where: { id },
+      data: seen
+        ? { seenAt: new Date(this.now()), seenBy: req.actor.userId ?? req.actor.id }
+        : { seenAt: null, seenBy: null },
+    });
+    if (count === 0) throw new NotFoundException('Không tìm thấy góp ý.');
+    return { id, seen };
+  }
+
+  /**
+   * Non-skipped answers of unlocked students, aggregated in memory (pilot scale). Retries and
+   * self-rated rows are loaded too: they count towards activeLearners7d, and buildReport ignores
+   * them for every other figure. Loads from the earlier of the window start and seven days ago, so
+   * activeLearners7d is right whatever the window.
+   */
+  private async classReport(req: ActorRequest, value: string | undefined) {
+    requireManager(req);
+    const days = daysOf(value);
+    const now = this.now();
+    const start = windowStart(now, days);
+    const from = start === null ? null : Math.min(start, now - 7 * DAY);
+    const rows = await this.db.learningAttempt.findMany({
+      where: {
+        user: { role: 'student', disabledAt: null },
+        skipped: false,
+        ...(from === null ? {} : { at: { gte: new Date(from) } }),
+      },
+      select: {
+        userId: true,
+        sessionId: true,
+        targetId: true,
+        skill: true,
+        mode: true,
+        attemptNumber: true,
+        correct: true,
+        skipped: true,
+        selfRated: true,
+        label: true,
+        at: true,
+      },
+    });
+    const report = buildReport(
+      rows.map((r) => ({ ...r, at: r.at.toISOString() })),
+      now,
+      days,
+    );
+    // An HS row's stored label is its answer code (or "Chưa đủ thông tin"): name it by the first
+    // line of the case prompt instead, keeping the stored label when the case is gone.
+    const hsIds = [
+      ...new Set(report.weakest.filter((w) => w.skill === 'hs').map((w) => w.targetId)),
+    ];
+    if (hsIds.length) {
+      const cases = await this.db.tradeScenario.findMany({ where: { id: { in: hsIds } } });
+      const prompts = new Map(
+        cases.map((c) => [c.id, (c.data as { prompt?: unknown } | null)?.prompt]),
+      );
+      for (const w of report.weakest) {
+        const prompt = w.skill === 'hs' ? prompts.get(w.targetId) : undefined;
+        if (typeof prompt === 'string' && prompt.trim()) w.label = prompt.split('\n')[0];
+      }
+    }
+    return report;
+  }
+
+  @ApiOkResponse({ type: ReportResponse })
+  @ApiQuery({ name: 'days', required: false, enum: REPORT_DAYS })
+  @Get('report')
+  report(@Req() req: ActorRequest, @Query('days') days?: string) {
+    return this.classReport(req, days);
+  }
+
+  @ApiOkResponse({
+    description: 'The most-missed table of the report (UTF-8 CSV with BOM).',
+    content: { 'text/csv': { schema: { type: 'string' } } },
+  })
+  @ApiQuery({ name: 'days', required: false, enum: REPORT_DAYS })
+  @Get('report.csv')
+  async reportCsv(
+    @Req() req: ActorRequest,
+    @Query('days') days: string | undefined,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const report = await this.classReport(req, days);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="bao-cao-${report.days}.csv"`);
+    return toCsv(
+      ['Mục', 'Kỹ năng', 'Số học viên', 'Số lượt', 'Số sai', 'Tỉ lệ sai', 'Mã mục'],
+      report.weakest.map((w) => [
+        w.label,
+        w.skill,
+        w.learners,
+        w.attempts,
+        w.wrong,
+        w.wrongRate,
+        w.targetId,
+      ]),
+    );
   }
 }

@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { MARKERS, checkBundles } from './check-bundles.mjs';
+import { FILE_NAME_MARKERS, MARKERS, checkBundles } from './check-bundles.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'check-bundles.mjs');
 
@@ -75,6 +75,27 @@ test('a studio file name marker in the learner dist fails', () => {
   } finally {
     rmSync(f.root, { recursive: true, force: true });
   }
+});
+
+test('the feedback inbox and class report screens have markers (learner must not ship them)', () => {
+  for (const name of [
+    'endpoint manager/feedback',
+    'endpoint manager/report',
+    'css class manager-feedback',
+    'css class manager-report',
+    'tab label Báo cáo',
+  ]) {
+    const m = MARKERS.find((x) => x.name === name);
+    assert.ok(m, name);
+    assert.ok(!m.optionalInStudio, name);
+    const r = run({ learnerExtra: `const x = ${m.sample};` });
+    assert.equal(r.ok, false, name);
+    assert.ok(r.errors.some((e) => e.includes(name)), name);
+  }
+  for (const file of ['FeedbackInbox-Ab1.js', 'ClassReport-Cd2.js', 'FeedbackInbox-Ef3.css'])
+    assert.ok(FILE_NAME_MARKERS.some((re) => re.test(file)), file);
+  // The learner app has its own "Góp ý" button: that label is not a studio marker.
+  assert.equal(run({ learnerExtra: 'const a = `Góp ý`; const c = `feedback-sheet`;' }).ok, true);
 });
 
 test('a marker missing from the studio bundle fails', () => {

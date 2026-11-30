@@ -33,6 +33,14 @@ const profileItem = {
 };
 const LEARNERS = 'GET /manager/learners?sort=lastStudyAt&dir=desc&page=1&limit=20';
 const USERS = 'GET /admin/users?page=1&limit=20';
+const FEEDBACK = 'GET /manager/feedback?status=new&page=1&limit=20';
+const REPORT = 'GET /manager/report?days=30';
+const emptyReport = {
+  days: '30',
+  generatedAt: '2026-11-30T00:00:00.000Z',
+  summary: { activeLearners7d: 0, sessions: 0, accuracyBySkill: [] },
+  weakest: [],
+};
 const MUST = { message: 'Cần đổi mật khẩu trước.', code: 'MUST_CHANGE_PASSWORD' };
 const ownAdmin = {
   id: 'u-admin',
@@ -151,8 +159,8 @@ describe('StudioApp tabs per role', () => {
     ['editor', '#admin', ['Quản trị', 'Thư viện']],
     ['reviewer', '#admin', ['Quản trị', 'Thư viện']],
     ['publisher', '#admin', ['Quản trị', 'Thư viện']],
-    ['manager', '#manager', ['Học viên', 'Thư viện', 'Tài khoản']],
-    ['admin', '#admin', ['Quản trị', 'Người dùng', 'Học viên', 'Thư viện']],
+    ['manager', '#manager', ['Học viên', 'Góp ý', 'Báo cáo', 'Thư viện', 'Tài khoản']],
+    ['admin', '#admin', ['Quản trị', 'Người dùng', 'Học viên', 'Góp ý', 'Báo cáo', 'Thư viện']],
   ];
   it.each(cases)('%s sees exactly its tabs', async (role, hash, tabs) => {
     routes[LEARNERS] = () => json({ items: [], total: 0, page: 1, limit: 20 });
@@ -163,6 +171,39 @@ describe('StudioApp tabs per role', () => {
       if (!tabs.includes(other)) expect(navLabels(host)).not.toContain(other);
     expect(host.querySelector('a[href="#study"], a[href="#home"], a[href="#review"]')).toBeNull();
     expect(host.querySelector('.shell-wordmark')?.textContent).toBe('Seafood Deck Studio');
+  });
+});
+
+describe('StudioApp feedback inbox and class report', () => {
+  it('managers and admins open both screens from their tabs', async () => {
+    routes[FEEDBACK] = () => json({ items: [], total: 0, page: 1, limit: 20 });
+    routes[REPORT] = () => json(emptyReport);
+    for (const role of ['manager', 'admin']) {
+      let host = await open(role, '#feedback');
+      expect(location.hash, role).toBe('#feedback');
+      expect(host.querySelector('h1')?.textContent, role).toBe('Góp ý');
+      expect(host.querySelector('nav a[href="#feedback"]')?.getAttribute('aria-current')).toBe(
+        'page',
+      );
+      unmountAll();
+      host = await open(role, '#report');
+      expect(location.hash, role).toBe('#report');
+      expect(host.querySelector('h1')?.textContent, role).toBe('Báo cáo');
+      unmountAll();
+    }
+    expect(calls).toContain(FEEDBACK);
+    expect(calls).toContain(REPORT);
+  });
+
+  it('content staff are sent home from both and never load them', async () => {
+    for (const role of ['editor', 'reviewer', 'publisher'])
+      for (const hash of ['#feedback', '#report']) {
+        const host = await open(role, hash);
+        expect(location.hash, `${role} ${hash}`).toBe('#admin');
+        expect(host.querySelector('a[href="#feedback"], a[href="#report"]')).toBeNull();
+        unmountAll();
+      }
+    expect(calls.filter((c) => /\/manager\/(feedback|report)/.test(c))).toEqual([]);
   });
 });
 
@@ -195,6 +236,8 @@ describe('StudioApp role-aware routes', () => {
         json({ username: 'hà', displayName: null, role: 'manager', mustChangePassword: false });
       routes['GET /manager/learners/x'] = () =>
         json({ id: 'x', username: 'x', displayName: 'Lan', disabled: false });
+      routes[FEEDBACK] = () => json({ items: [], total: 0, page: 1, limit: 20 });
+      routes[REPORT] = () => json(emptyReport);
       meCalls[label] = {};
       for (const hash of [
         ...hashes,
@@ -217,6 +260,9 @@ describe('StudioApp role-aware routes', () => {
     expect(visited).toContain('manager manager');
     expect(visited).toContain('manager manager/learner/x');
     expect(visited).toContain('manager account');
+    expect(visited).toContain('manager feedback');
+    expect(visited).toContain('admin report');
+    expect(visited).not.toContain('editor feedback');
     expect(visited).not.toContain('editor admin/users');
     expect(calls).toContain(USERS);
     expect(calls).toContain(LEARNERS);
@@ -292,6 +338,8 @@ describe('StudioApp role-aware routes', () => {
       'Quản trị',
       'Người dùng',
       'Học viên',
+      'Góp ý',
+      'Báo cáo',
       'Thư viện',
     ]);
     expect(tabs!.querySelector('[aria-current="page"]')?.textContent).toBe('Người dùng');

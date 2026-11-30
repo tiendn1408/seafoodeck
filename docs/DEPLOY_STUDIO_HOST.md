@@ -54,7 +54,7 @@ Cài mới bằng `node scripts/init-pilot.mjs --production --origin https://<ho
 
 ## 3. Deploy (sau DNS và env)
 
-Từ bản đang chạy `learner-demo-20261120-r1` (một origin, một container `web`): 2.5c, 2.5d, 2.5e không thêm migration (vẫn bốn thư mục trong `apps/api/prisma/migrations`, VPS đã chạy đủ), nên nhảy thẳng lên bản tách ba ảnh, không cần lên 2.5c trước. Chủ dự án tự chạy từng lệnh; dừng ở mỗi dòng "DỪNG" nếu kết quả không đúng.
+Mục này dành cho lần chuyển từ một container `web` sang ba container; lần phát hành có migration sau đó theo mục 7. Từ bản đang chạy `learner-demo-20261120-r1` (một origin, một container `web`): 2.5c, 2.5d, 2.5e không thêm migration (vẫn bốn thư mục trong `apps/api/prisma/migrations`, VPS đã chạy đủ), nên nhảy thẳng lên bản tách ba ảnh, không cần lên 2.5c trước. Chủ dự án tự chạy từng lệnh; dừng ở mỗi dòng "DỪNG" nếu kết quả không đúng.
 
 **Biết trước:** container `web` cũ đang giữ cổng 80/443 nên `edge` không bind được cho tới khi nó bị gỡ; file compose mới không còn tên `web`, nên `dc rm web` không dùng được. Vì thế có một khoảng ngừng **vài giây cho cả hai host** giữa lúc gỡ `web` cũ và lúc `edge` lên (bước 3.6). Chứng chỉ không mất: `edge` gắn đúng volume `caddy_data` mà `web` cũ dùng. Không `down -v`, không xóa volume.
 
@@ -121,7 +121,7 @@ DỪNG nếu `compose-ok` không hiện hoặc `dc config --images` còn tag gi�
 ### 3.4 Kéo ảnh, migrate, storage, API (VPS)
 
     dc pull
-    dc run --rm --no-deps migrate    # mong đợi: không có migration nào cần áp dụng, kết thúc không lỗi
+    dc run --rm --no-deps migrate    # lần chuyển ba container (2.5e): không có migration nào cần áp dụng; bản có migration mới (ví dụ góp ý, mục 7): áp đúng thư mục mới; cả hai đều kết thúc không lỗi
     dc up -d --no-deps storage       # tạo lại kho S3 để CORS nhận thêm STUDIO_ORIGIN
     dc up -d --no-deps api           # API trước
     dc ps                            # storage, api healthy; web cũ vẫn chạy và vẫn phục vụ
@@ -252,6 +252,45 @@ VPS (`P` và alias `dc` như mục 3.6):
 Kiểm: `dc ps` cho `$SERVICE` healthy, `edge` không bị khởi động lại, cổng vẫn chỉ ở `edge`; hai lệnh `curl -fsSI` tới host học viên và host Studio (mục 4) đều 200.
 
 Quay lại: đặt lại dòng cũ trong `.local/pilot.env` rồi `dc up -d --no-deps $SERVICE`. Gián đoạn: chỉ host của container đó, vài giây (`edge` trả 502 cho host ấy trong lúc thay); host kia và API không bị ảnh hưởng.
+
+## 7. Bản góp ý và báo cáo gộp (bản đầu tiên có migration kể từ khi tách ba container)
+
+Bản này thêm thư mục `apps/api/prisma/migrations/202611300001_feedback` (chỉ `CREATE TABLE "Feedback"` và hai index; không đổi bảng cũ). Đổi ba ảnh: API, `web-learner`, `web-studio`; giữ nguyên `EDGE_IMAGE_REF` và container `edge` (bản này không đổi cấu hình Caddy, và thay `edge` làm mất cổng 80/443 trong lúc thay). Không dùng mục 6 cho bản này. Chủ dự án tự chạy từng lệnh; `P`, alias `dc` như mục 3.2 và 3.6. Chưa diễn tập trên VPS.
+
+1. **Sao lưu trước** (dừng API vài chục giây; làm lúc không ai dùng):
+
+        sudo env PILOT_COMPOSE_FILE=deploy/compose.pilot.ghcr.yaml sh scripts/backup-pilot.sh _backups/before-feedback
+        ls -la _backups/before-feedback      # phải thấy db.sql, objects.json và images.txt
+
+2. Build, đẩy và kiểm digest như mục 3.1; `git pull --ff-only origin main` như mục 3.2; ghi lại ba dòng ảnh đang chạy rồi đổi digest:
+
+        sudo grep -E '^(API|LEARNER|STUDIO)_IMAGE_REF=' .local/pilot.env     # lưu lại để quay lại
+        sudo -e .local/pilot.env     # đổi API_IMAGE_REF, LEARNER_IMAGE_REF, STUDIO_IMAGE_REF sang digest mới
+        dc config --quiet && echo compose-ok
+        dc config --images
+
+3. Thứ tự: `migrate` → `api` → `web-learner`/`web-studio`:
+
+        dc pull
+        dc run --rm --no-deps migrate    # mong đợi: áp dụng 202611300001_feedback, kết thúc không lỗi; DỪNG nếu lỗi
+        dc up -d --no-deps api
+        dc ps                            # api healthy
+        dc up -d --no-deps web-learner web-studio
+        dc ps                            # cả hai healthy; edge không bị khởi động lại
+
+4. Kiểm như mục 4 (chỉ lệnh đọc), thêm: ở host Studio, manager/admin thấy hai tab "Góp ý" và "Báo cáo" và mở được; ở host học viên có nút "Góp ý".
+
+**Nếu làm sai thứ tự (không nguy hiểm, không mất dữ liệu):**
+
+- API mới chạy trước khi migrate: chỉ `POST /feedback` và hộp thư góp ý trả 500 (bảng chưa có); báo cáo và mọi màn khác chạy bình thường. Chạy `dc run --rm --no-deps migrate` là hết.
+- Web mới lên trước API mới: hộp thoại "Góp ý" báo không gửi được, hai tab "Góp ý" và "Báo cáo" ở Studio báo lỗi tải; học và quản trị khác vẫn chạy. Đưa API mới lên là hết.
+
+**Quay lại:**
+
+- Trả `API_IMAGE_REF` (và `LEARNER_IMAGE_REF`, `STUDIO_IMAGE_REF` nếu cần) về dòng đã lưu, rồi `dc up -d --no-deps api` (và `dc up -d --no-deps web-learner web-studio`). Ảnh API cũ chạy bình thường trên schema mới vì nó không bao giờ đụng tới bảng `Feedback`; không cần gỡ migration.
+- Chỉ khi muốn gỡ hẳn bảng (mất mọi góp ý đã nhận): `DROP TABLE "Feedback";` và xóa dòng `202611300001_feedback` trong bảng `_prisma_migrations` (`DELETE FROM "_prisma_migrations" WHERE migration_name = '202611300001_feedback';`). Diễn tập trên một bản sao DB trước (khôi phục bản sao lưu vào một DB thử), không chạy thẳng trên VPS lần đầu.
+
+Từ bản trước (bước dẫn HS): chỉ duyệt hồ sơ HS có bước dẫn **sau khi** web học viên mới đã lên (web cũ không hiện được câu có bước).
 
 ## Giới hạn (nói thẳng)
 

@@ -23,6 +23,8 @@ import { Admin } from './screens/Admin';
 import { UsersAdmin } from './screens/UsersAdmin';
 import { ManagerLearners } from './screens/ManagerLearners';
 import { ManagerLearnerDetail } from './screens/ManagerLearnerDetail';
+import { FeedbackInbox } from './screens/FeedbackInbox';
+import { ClassReport } from './screens/ClassReport';
 
 /** The learner id in `manager/learner/<id>`: the hash carries it percent-encoded, decode it once. */
 function routeId(route: string) {
@@ -220,6 +222,8 @@ export default function StudioApp() {
             {route.startsWith('manager/learner/') && auth.userId !== undefined && (
               <ManagerLearnerDetail key={route} id={routeId(route)} userId={auth.userId} />
             )}
+            {route === 'feedback' && <FeedbackInbox />}
+            {route === 'report' && <ClassReport />}
             {route === 'library' && (
               <Library
                 view={libraryView}

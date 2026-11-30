@@ -1,0 +1,207 @@
+/* "Góp ý": the shell's feedback button and its sheet (portalled to <body>, above the tab bar). */
+
+.feedback-button-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* Desktop: the label is shown beside the icon, like the account entry. */
+.shell[data-layout='desktop'] .feedback-button {
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.shell[data-layout='desktop'] .feedback-button-text {
+  position: static;
+  width: auto;
+  height: auto;
+  clip-path: none;
+}
+/* Narrow phones: with the theme toggle, feedback, account and logout (four controls), "Seafood
+   Deck" would run into the buttons under 375px (measured with Be Vietnam Pro 800: 1px left at
+   360px). The scale mark then stands for the wordmark (still the logo link's accessible name), as
+   it already does beside the internal chip. Three controls fit down to 320px. */
+@media (max-width: 374px) {
+  .shell[data-layout='phone']
+    .shell-header:has(.feedback-button):has(a[href='#account']):has(
+      [aria-label^='Chuyển sang giao diện']
+    )
+    .shell-wordmark {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.feedback-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgb(2 12 17 / 0.55);
+  font-family: var(--font-sans);
+}
+.feedback-sheet {
+  width: 100%;
+  max-width: 32rem;
+  max-height: calc(100dvh - var(--space-6));
+  overflow-y: auto;
+  padding: var(--space-5) max(var(--space-4), env(safe-area-inset-right, 0px))
+    calc(var(--space-5) + env(safe-area-inset-bottom, 0px))
+    max(var(--space-4), env(safe-area-inset-left, 0px));
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--ice-surface);
+  color: var(--ice-ink);
+  box-shadow: var(--shadow-float);
+}
+@media (min-width: 600px) {
+  .feedback-backdrop {
+    align-items: center;
+    padding: var(--space-6);
+  }
+  .feedback-sheet {
+    padding: var(--space-6);
+    border-radius: var(--radius-lg);
+  }
+}
+.feedback-sheet :focus-visible {
+  outline: 3px solid var(--ice-focus);
+  outline-offset: 2px;
+}
+
+.feedback-title {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 800;
+  letter-spacing: var(--tracking-tight);
+}
+.feedback-status {
+  margin: var(--space-1) 0 0;
+  font-weight: 600;
+}
+.feedback-status:empty {
+  margin: 0;
+}
+.feedback-form {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+.feedback-label {
+  display: block;
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.feedback-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.feedback-kind {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--ice-line);
+  border-radius: var(--radius-pill);
+  background: var(--ice-raised);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+/* The native radio stays in the tree (keyboard and screen readers); the pill is its face. */
+.feedback-kind input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.feedback-kind:has(input:checked) {
+  border-color: var(--ice-focus);
+  background: var(--ice-surface);
+  box-shadow: inset 0 0 0 1px var(--ice-focus);
+}
+.feedback-kind:has(input:focus-visible) {
+  outline: 3px solid var(--ice-focus);
+  outline-offset: 2px;
+}
+
+.feedback-text {
+  display: block;
+  width: 100%;
+  min-height: 7.5rem;
+  padding: var(--space-3);
+  border: 1px solid var(--ice-line);
+  border-radius: var(--radius-sm);
+  background: var(--ice-bg);
+  color: var(--ice-ink);
+  font: inherit;
+  font-size: var(--text-md);
+  resize: vertical;
+}
+.feedback-count {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--ice-muted);
+  font-size: var(--text-xs);
+  text-align: right;
+}
+
+.feedback-sheet .notice {
+  margin: 0;
+  border-color: var(--ice-line);
+  border-radius: var(--radius-sm);
+  background: var(--ice-raised);
+  color: var(--ice-ink);
+  font-size: var(--text-sm);
+}
+.feedback-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+.feedback-form .feedback-actions {
+  margin-top: 0;
+}
+.feedback-actions .btn {
+  min-height: 44px;
+  font-weight: 700;
+}
+.feedback-actions .btn.primary {
+  background: var(--action);
+  color: var(--action-ink);
+  border-color: var(--action-lip);
+}
+.feedback-actions .btn.primary:hover:not(:disabled) {
+  background: var(--action-hover);
+}
+.feedback-actions .btn.primary:disabled {
+  background: var(--ice-raised);
+  color: var(--ice-muted);
+  border-color: var(--ice-line);
+  cursor: not-allowed;
+}
+.feedback-actions .btn.secondary {
+  background: transparent;
+  color: var(--ice-ink);
+  border-color: var(--ice-line);
+}

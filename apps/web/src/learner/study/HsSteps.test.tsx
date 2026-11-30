@@ -105,10 +105,13 @@ describe('HsSteps', () => {
     expect(host.querySelectorAll('[aria-pressed="true"]')).toHaveLength(0);
   });
 
-  it('disables Nộp bước and the options while pending', () => {
+  it('marks Nộp bước aria-disabled (still focusable) and disables the options while pending', () => {
     const { host } = show([current], { current: 's2a', pending: true });
-    expect(button(host, 'Nộp bước').disabled).toBe(true);
+    expect(button(host, 'Nộp bước').disabled).toBe(false);
+    expect(button(host, 'Nộp bước').getAttribute('aria-disabled')).toBe('true');
     expect(button(host, 'Còn vỏ').disabled).toBe(true);
+    const idle = show([current], { current: 's2a' }).host;
+    expect(button(idle, 'Nộp bước').hasAttribute('aria-disabled')).toBe(false);
   });
 
   it('enables Nộp bước once an option of the current step is picked', () => {

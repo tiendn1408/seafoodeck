@@ -118,7 +118,10 @@ export function HsSteps({
           <div className="pilot-actions study-actions">
             <button
               className="btn primary"
-              disabled={!pick || pending || locked}
+              // Not disabled while pending: a disabled button drops the focus to <body>.
+              // aria-disabled tells assistive tech; submitStep ignores a click while pending.
+              disabled={!pick || locked}
+              aria-disabled={pending || undefined}
               onClick={() => onSubmitStep()}
             >
               Nộp bước

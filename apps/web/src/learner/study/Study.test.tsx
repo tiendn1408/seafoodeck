@@ -5,6 +5,7 @@ import { button, click, mount, unmountAll } from '../testDom';
 import { Summary } from './HaulSummary';
 import { Study } from './Study';
 import { disposeAll } from './submitQueues';
+import { getFeedbackContext, setFeedbackContext } from '../feedbackContext';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const AT = '2026-11-19T08:00:00.000Z';
@@ -563,5 +564,66 @@ describe('Summary best combo line', () => {
       expect(mount(summaryWith(n)).textContent).not.toContain('Combo cao nhất');
       unmountAll();
     }
+  });
+});
+
+describe('Study feedback context', () => {
+  const imageQ = (id: string, prompt: string): ApiQuestion => ({
+    id,
+    type: 'image',
+    prompt,
+    options: [
+      { id: 'o1', label: 'Mực ống' },
+      { id: 'o2', label: 'Hải sâm' },
+    ],
+    image: { url: 'https://example.invalid/a.jpg', expiresIn: 300 },
+    unavailable: false,
+  });
+  afterEach(() => setFeedbackContext(null));
+
+  it('holds the session, the question and the first line of its prompt, never an option', async () => {
+    const long = 'Nhìn hình, chọn đúng loài ' + 'x'.repeat(200);
+    const host = mount(
+      <Host
+        initial={game([imageQ('q1', long + '\nGợi ý: Mực ống'), imageQ('q2', 'Câu hai')])}
+        userKind="student"
+      />,
+    );
+    await tick();
+    const ctx = getFeedbackContext();
+    expect(ctx).toEqual({ sessionId: 'g1', questionId: 'q1', targetLabel: long.slice(0, 100) });
+    expect(JSON.stringify(ctx)).not.toContain('Hải sâm');
+    expect(JSON.stringify(ctx)).not.toContain('Gợi ý');
+    // Leaving the study screen ("Tạm dừng") clears it.
+    await click(button(host, 'Ẩn hiện'));
+    expect(getFeedbackContext()).toEqual({});
+    await click(button(host, 'Ẩn hiện'));
+    await tick();
+    expect(getFeedbackContext().questionId).toBe('q1');
+  });
+
+  it('follows the card on screen and is empty on the summary', async () => {
+    const host = mount(
+      <Host initial={game([card('f1'), card('f2', 'Tên tiếng Nhật')])} userKind="student" />,
+    );
+    await tick();
+    expect(getFeedbackContext()).toEqual({
+      sessionId: 'g1',
+      questionId: 'f1',
+      targetLabel: 'Tên tiếng Anh',
+    });
+    expect(JSON.stringify(getFeedbackContext())).not.toContain('Cá tuyết');
+    await rate(host, 'Đã nhớ');
+    await click(button(host, 'Tiếp tục'));
+    expect(getFeedbackContext()).toEqual({
+      sessionId: 'g1',
+      questionId: 'f2',
+      targetLabel: 'Tên tiếng Nhật',
+    });
+    await rate(host, 'Đã nhớ');
+    await click(button(host, 'Xem tổng kết'));
+    await tick();
+    expect(host.querySelector('.study')).toBeNull();
+    expect(getFeedbackContext()).toEqual({});
   });
 });

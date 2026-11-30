@@ -85,3 +85,12 @@ Chủ dự án muốn **xong hết giai đoạn 3 rồi mới đưa lên VPS m�
 - Đã kiểm trong Chromium và WebKit thật ở 320 px (dữ liệu tạm ở DB local, đã khôi phục nguyên trạng): không lộ bẫy trước khi nộp, tải lại giữa chừng giữ nguyên, tiêu điểm chuyển đúng, kết quả liệt kê bước và bẫy một lần, không tràn ngang.
 - Deploy: API đổi (điểm gọi mới), không migration; đưa API lên trước web; chỉ duyệt hồ sơ có bước dẫn SAU khi web mới đã lên (bản web cũ không hiện được câu có bước).
 - Còn lại của giai đoạn 3: không còn tính năng nào. Việc kế tiếp: deploy một lần lên VPS rồi chủ dự án test trên điện thoại.
+
+## Cập nhật 30/11/2026 (tối): nút "Góp ý" và báo cáo gộp xong, đã merge vào `main`
+
+- Học viên và khách thử có nút "Góp ý" (loại Lỗi/Nội dung sai/Ý kiến, tối đa 1000 ký tự; tự kèm trang, thiết bị và, khi đang làm bài, mục đang làm: server tự tra tên mục thật). Quản lý và admin đọc ở Studio, màn "Góp ý" (lọc Mới/Đã xem/Tất cả, đánh dấu Đã xem). Giới hạn 10 góp ý/giờ/phiên và 200/giờ toàn hệ thống.
+- Màn "Báo cáo" ở Studio (quản lý, admin): dải số và bảng "Các mục hay sai nhất" (từ 3 lượt và 2 học viên, lượt làm đầu tiên ở phiên thường), 7/30/tất cả ngày, xuất CSV.
+- Có MỘT migration cộng thêm (`202611300001_feedback`, bảng mới `Feedback`). Deploy theo `docs/DEPLOY_STUDIO_HOST.md` mục 7: backup → `migrate` → `api` → `web-learner`/`web-studio`. Mục 7 chưa được diễn tập trên VPS.
+- Quyền riêng tư: dòng góp ý giữ đến khi admin xóa tay; xóa tài khoản học viên không xóa góp ý của họ (ghi trong README; chủ dự án quyết nếu muốn đổi).
+- Đã kiểm trong Chromium và WebKit thật (320/360 px): gửi góp ý trong lúc làm bài, hộp thư hiện chữ thô an toàn, báo cáo cuộn trong khung, thanh 6 tab của admin vừa khít ở 320 px.
+- Hoãn: hàng "Đã xem" chưa có nhãn riêng cho trình đọc màn hình, vài khoảng trống test, quy tắc `:has()` ở tiêu đề hẹp, hộp thoại chưa tạm dừng đồng hồ phiên.
