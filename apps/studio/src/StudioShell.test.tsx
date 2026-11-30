@@ -60,7 +60,7 @@ describe('StudioShell navigation by kind (phone)', () => {
   it('manager: Học viên, Thư viện and Tài khoản; learner details keep Học viên current', () => {
     const host = shell('ice', 'manager', 'manager/learner/x');
     expect(host.querySelectorAll('nav')).toHaveLength(1);
-    expect(navLabels(host)).toEqual(['Học viên', 'Thư viện', 'Tài khoản']);
+    expect(navLabels(host)).toEqual(['Học viên', 'Góp ý', 'Báo cáo', 'Thư viện', 'Tài khoản']);
     expect(host.querySelector('nav a[href="#manager"]')?.getAttribute('aria-current')).toBe('page');
     expect(host.querySelector('a[href="#admin"]')).toBeNull();
   });
@@ -71,7 +71,14 @@ describe('StudioShell navigation by kind (phone)', () => {
   });
   it('admin: Quản trị, Người dùng, Học viên and Thư viện; the users screen marks Người dùng', () => {
     const host = shell('ice', 'admin', 'admin/users');
-    expect(navLabels(host)).toEqual(['Quản trị', 'Người dùng', 'Học viên', 'Thư viện']);
+    expect(navLabels(host)).toEqual([
+      'Quản trị',
+      'Người dùng',
+      'Học viên',
+      'Góp ý',
+      'Báo cáo',
+      'Thư viện',
+    ]);
     expect(host.querySelector('nav a[href="#admin/users"]')?.getAttribute('aria-current')).toBe(
       'page',
     );
@@ -108,12 +115,19 @@ describe('StudioShell navigation by kind (desktop)', () => {
   it('manager: Học viên, Thư viện and Tài khoản in one top nav', () => {
     const host = desktop('manager', 'manager');
     expect(host.querySelectorAll('nav')).toHaveLength(1);
-    expect(navLabels(host)).toEqual(['Học viên', 'Thư viện', 'Tài khoản']);
+    expect(navLabels(host)).toEqual(['Học viên', 'Góp ý', 'Báo cáo', 'Thư viện', 'Tài khoản']);
     expect(host.querySelector('nav a[href="#manager"]')?.getAttribute('aria-current')).toBe('page');
   });
   it('admin: Quản trị, Người dùng, Học viên, Thư viện; Quản trị current on the content page', () => {
     const host = desktop('admin', 'admin');
-    expect(navLabels(host)).toEqual(['Quản trị', 'Người dùng', 'Học viên', 'Thư viện']);
+    expect(navLabels(host)).toEqual([
+      'Quản trị',
+      'Người dùng',
+      'Học viên',
+      'Góp ý',
+      'Báo cáo',
+      'Thư viện',
+    ]);
     expect(host.querySelector('nav a[href="#admin"]')?.getAttribute('aria-current')).toBe('page');
     expect(host.querySelectorAll('nav [aria-current]')).toHaveLength(1);
   });

@@ -62,6 +62,18 @@ describe('routeAllowed', () => {
       expect(routesFor(kind).includes('admin/users'), kind).toBe(allowed);
     }
   });
+  it('the feedback inbox and the class report are for managers and admins only', () => {
+    for (const kind of ['manager', 'admin'] as StudioKind[])
+      for (const r of ['feedback', 'report']) {
+        expect(routesFor(kind), `${kind} ${r}`).toContain(r);
+        expect(routeAllowed(kind, r), `${kind} ${r}`).toBe(true);
+      }
+    for (const kind of ['staff', 'guest'] as StudioKind[])
+      for (const r of ['feedback', 'report']) {
+        expect(routesFor(kind), `${kind} ${r}`).not.toContain(r);
+        expect(routeAllowed(kind, r), `${kind} ${r}`).toBe(false);
+      }
+  });
   it('no kind has a study route in the Studio app', () => {
     for (const kind of ['staff', 'manager', 'admin'] as StudioKind[]) {
       expect(routeAllowed(kind, 'study'), kind).toBe(false);
@@ -69,8 +81,15 @@ describe('routeAllowed', () => {
     }
   });
   it('routesFor lists the fixed routes per kind; homeOf is the first', () => {
-    expect(routesFor('admin')).toEqual(['admin', 'admin/users', 'manager', 'library']);
-    expect(routesFor('manager')).toEqual(['manager', 'library', 'account']);
+    expect(routesFor('admin')).toEqual([
+      'admin',
+      'admin/users',
+      'manager',
+      'feedback',
+      'report',
+      'library',
+    ]);
+    expect(routesFor('manager')).toEqual(['manager', 'feedback', 'report', 'library', 'account']);
     expect(routesFor('staff')).toEqual(['admin', 'library']);
     expect(routesFor('guest')).toEqual([]);
     expect(homeOf('admin')).toBe('admin');
@@ -83,8 +102,15 @@ describe('tabs', () => {
   const labels = (kind: StudioKind) => tabsFor(kind).map((t) => t.label);
   it('each kind has exactly its tabs', () => {
     expect(labels('staff')).toEqual(['Quản trị', 'Thư viện']);
-    expect(labels('manager')).toEqual(['Học viên', 'Thư viện', 'Tài khoản']);
-    expect(labels('admin')).toEqual(['Quản trị', 'Người dùng', 'Học viên', 'Thư viện']);
+    expect(labels('manager')).toEqual(['Học viên', 'Góp ý', 'Báo cáo', 'Thư viện', 'Tài khoản']);
+    expect(labels('admin')).toEqual([
+      'Quản trị',
+      'Người dùng',
+      'Học viên',
+      'Góp ý',
+      'Báo cáo',
+      'Thư viện',
+    ]);
     expect(labels('guest')).toEqual([]);
   });
   it('every tab opens a route its kind may open', () => {
@@ -97,5 +123,7 @@ describe('tabs', () => {
     expect(tabFor('admin/users')).toBe('admin/users');
     expect(tabFor('admin')).toBe('admin');
     expect(tabFor('account')).toBe('account');
+    expect(tabFor('feedback')).toBe('feedback');
+    expect(tabFor('report')).toBe('report');
   });
 });
