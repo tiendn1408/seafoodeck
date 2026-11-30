@@ -147,7 +147,10 @@ export function speak(kind: VoiceKind, label: string, slow: boolean, on: SpeakHa
       disarm(entry);
       on.error(!(code === 'interrupted' || code === 'canceled'));
     };
-    window.speechSynthesis.cancel();
+    // Cancelling an idle engine right before speak() makes Chrome and Safari drop or delay the
+    // utterance, so only cancel when something is still speaking or queued.
+    const synth = window.speechSynthesis;
+    if (synth.speaking || synth.pending) synth.cancel();
     releaseOwner();
     owner = entry;
     held.splice(0, held.length, utterance);

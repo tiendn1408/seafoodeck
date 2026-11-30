@@ -47,7 +47,7 @@ export function MachineVoice({ kind, label }: { kind: VoiceKind; label: string }
       reset: () => live() && setStatus(''),
       error: (fatal) => live() && setStatus(fatal ? 'Không đọc được. Hãy thử lại.' : ''),
     });
-    setStatus(ok ? 'Đang đọc' : 'Không đọc được. Hãy thử lại.');
+    setStatus(ok ? 'Đang tải giọng…' : 'Không đọc được. Hãy thử lại.');
   }
   return (
     <div className="pilot-audio">

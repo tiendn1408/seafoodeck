@@ -34,6 +34,8 @@ function install(voices: SpeechSynthesisVoice[]) {
       spoken.push(u);
     }),
     cancel: vi.fn(() => calls.push('cancel')),
+    speaking: false,
+    pending: false,
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
   };
@@ -123,8 +125,14 @@ describe('speechAvailable', () => {
 });
 
 describe('speak', () => {
-  it('cancels first, then speaks a configured utterance', () => {
+  it('does not cancel an idle engine before speaking', () => {
+    const { calls } = install([enUS]);
+    speak('en', 'Blue mussel', false, handlers());
+    expect(calls).toEqual(['speak']);
+  });
+  it('cancels first when something is still speaking, then speaks a configured utterance', () => {
     const { synth, calls, spoken } = install([enUS, jaOther, jaKyoko]);
+    synth.speaking = true;
     expect(speak('ja', 'ウニ / ムラサキウニ', true, handlers())).toBe(true);
     expect(calls).toEqual(['cancel', 'speak']);
     expect(synth.speak).toHaveBeenCalledTimes(1);
@@ -198,7 +206,7 @@ describe('speak watchdog', () => {
     vi.advanceTimersByTime(1);
     expect(on.error).toHaveBeenCalledTimes(1);
     expect(on.error).toHaveBeenCalledWith(true);
-    expect(fake.synth.cancel).toHaveBeenCalledTimes(2);
+    expect(fake.synth.cancel).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(60000);
     expect(on.error).toHaveBeenCalledTimes(1);
   });

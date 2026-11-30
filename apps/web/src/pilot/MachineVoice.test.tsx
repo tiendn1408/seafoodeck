@@ -78,6 +78,8 @@ describe('MachineVoice', () => {
     await click(button(host, 'Nghe'));
     expect(fake.synth.speak).toHaveBeenCalledTimes(1);
     expect(fake.spoken[0].text).toBe('Blue mussel');
+    expect(host.querySelector('[role=status]')!.textContent).toBe('Đang tải giọng…');
+    act(() => fake.spoken[0].onstart?.());
     expect(host.querySelector('[role=status]')!.textContent).toBe('Đang đọc');
     act(() => fake.spoken[0].onend?.());
     expect(host.querySelector('[role=status]')!.textContent).toBe('Đã đọc xong');
@@ -105,7 +107,7 @@ describe('MachineVoice', () => {
     await click(button(host, 'Nghe'));
     await click(button(host, 'Nghe'));
     act(() => fake.spoken[0].onend?.());
-    expect(host.querySelector('[role=status]')!.textContent).toBe('Đang đọc');
+    expect(host.querySelector('[role=status]')!.textContent).toBe('Đang tải giọng…');
   });
   it('resets the status and cancels speech when the label changes', async () => {
     const fake = install([voice('Samantha', 'en-US')]);
@@ -120,7 +122,7 @@ describe('MachineVoice', () => {
     }
     const host = mount(<Host />);
     await click(button(host, 'Nghe'));
-    expect(host.querySelector('[role=status]')!.textContent).toBe('Đang đọc');
+    expect(host.querySelector('[role=status]')!.textContent).toBe('Đang tải giọng…');
     fake.synth.cancel.mockClear();
     await click(host.querySelector('[data-testid=swap]') as HTMLElement);
     expect(fake.synth.cancel).toHaveBeenCalled();
@@ -141,11 +143,11 @@ describe('MachineVoice', () => {
     const a = host.querySelector('[data-testid=a]') as HTMLElement;
     const b = host.querySelector('[data-testid=b]') as HTMLElement;
     await click(button(a, 'Nghe'));
-    expect(a.querySelector('[role=status]')!.textContent).toBe('Đang đọc');
+    expect(a.querySelector('[role=status]')!.textContent).toBe('Đang tải giọng…');
     await click(button(b, 'Nghe'));
     expect(fake.spoken).toHaveLength(2);
-    expect(a.querySelector('[role=status]')!.textContent).not.toBe('Đang đọc');
-    expect(b.querySelector('[role=status]')!.textContent).toBe('Đang đọc');
+    expect(a.querySelector('[role=status]')!.textContent).toBe('');
+    expect(b.querySelector('[role=status]')!.textContent).toBe('Đang tải giọng…');
   });
   it('ignores late end and code-less error events from a taken-over utterance', async () => {
     const fake = install([voice('Samantha', 'en-US')]);
@@ -238,12 +240,12 @@ describe('MachineVoice', () => {
       const fake = install([voice('Samantha', 'en-US')]);
       const host = mount(<MachineVoice kind="en" label="Blue mussel" />);
       tap(button(host, 'Nghe'));
-      expect(status(host)).toBe('Đang đọc');
+      expect(status(host)).toBe('Đang tải giọng…');
       act(() => void vi.advanceTimersByTime(3000));
       expect(status(host)).toBe('Không đọc được. Hãy thử lại.');
       tap(button(host, 'Nghe'));
       expect(fake.spoken).toHaveLength(2);
-      expect(status(host)).toBe('Đang đọc');
+      expect(status(host)).toBe('Đang tải giọng…');
     });
     it('clears the status when start fires but end never does', () => {
       vi.useFakeTimers();
