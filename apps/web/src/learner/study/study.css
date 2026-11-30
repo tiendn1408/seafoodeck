@@ -867,6 +867,124 @@
   background: var(--s-wrong);
 }
 
+/* HS guide steps: committed steps read-only above the current one; the code options follow
+   once every step is in. Committed picks reuse the option look, without being buttons. */
+.hs-steps {
+  margin-top: var(--space-4);
+}
+.hs-step-list {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hs-step + .hs-step {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--s-line);
+}
+.hs-step-label {
+  margin: var(--space-4) 0 0;
+  color: var(--s-muted);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.hs-step .hs-step-label {
+  margin: 0;
+}
+.hs-step-prompt {
+  margin: var(--space-1) 0 0;
+  color: var(--s-ink);
+  font-size: var(--text-md);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.hs-step .study-options {
+  margin-top: var(--space-3);
+}
+.hs-step-picks {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.hs-step-picks .pilot-option small {
+  display: block;
+  margin-top: 2px;
+  color: var(--s-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.hs-steps .pilot-error {
+  margin-top: var(--space-3);
+}
+/* The trap note: a quiet boxed paragraph, after the step is in (never on the question). */
+.hs-trap {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid #e3cf9f;
+  border-radius: var(--radius-md);
+  background: #fdf7ea;
+  color: var(--s-ink);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.hs-trap svg {
+  flex: none;
+  margin-top: 2px;
+  color: #8a5a00; /* 5.6:1 on the note */
+}
+.hs-trap span {
+  min-width: 0;
+}
+.hs-result-block {
+  margin-top: var(--space-2);
+}
+.hs-result-head {
+  font-weight: 800;
+}
+.hs-result {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.hs-result li > * + * {
+  margin-top: var(--space-1);
+}
+.hs-result-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-weight: 700;
+}
+.hs-result-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: var(--s-on-mark, var(--deep-950));
+}
+.hs-result li.is-right .hs-result-mark {
+  background: var(--s-right);
+}
+.hs-result li.is-wrong .hs-result-mark {
+  background: var(--s-wrong);
+}
+.hs-result-pick {
+  padding-left: calc(22px + var(--space-2));
+}
+.hs-result .hs-trap {
+  margin-left: calc(22px + var(--space-2));
+}
+
 @media (min-width: 900px) {
   .study .cover {
     grid-template-areas: 'frame text';

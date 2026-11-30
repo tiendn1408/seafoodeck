@@ -66,6 +66,8 @@ export interface Score {
   source?: string;
   correctOption?: string;
   correctPairs?: Record<string, string>;
+  /** HS cases with guide steps, not skipped: every step with its feedback (option ids). */
+  steps?: ScoreStep[];
   /** Present for account students: review rows this answer touched. */
   progress?: ProgressEntry[];
   /** Client-only: a self-rating shown before the server confirmed it (see submitQueue). */
@@ -159,12 +161,43 @@ export interface Option {
   id: string;
   label: string;
 }
+export interface ScoreStep {
+  prompt: string;
+  picked: string;
+  correct: boolean;
+  correctOption: string;
+  trap?: string;
+}
+/**
+ * An HS guide step in the session view. `picked`, `correct`, `correctOption` and `trap` are
+ * present on committed steps only; the current step has its prompt and options alone.
+ */
+export interface ApiStep {
+  prompt: string;
+  options: Option[];
+  picked?: string;
+  correct?: boolean;
+  correctOption?: string;
+  trap?: string;
+}
+/** Answer of `POST /learning/sessions/:id/questions/:qid/steps/:n`. */
+export interface StepResult {
+  step: number;
+  picked: string;
+  correct: boolean;
+  correctOption: string;
+  trap?: string;
+  allCommitted: boolean;
+}
 export interface ApiQuestion {
   id: string;
   type: string;
   prompt: string;
   front?: string;
+  /** HS cases with guide steps: absent until every step is committed. */
   options?: Option[];
+  /** HS guide steps: committed steps with feedback, then the current step without answers. */
+  steps?: ApiStep[];
   left?: Option[];
   right?: Option[];
   followUps?: Option[];

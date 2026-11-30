@@ -463,3 +463,240 @@ describe('QuestionView image readiness and the time-up close', () => {
     ]);
   });
 });
+
+describe('QuestionView HS guide steps', () => {
+  const hsGame: Game = {
+    id: 'g-hs',
+    releaseId: 'rel-1',
+    internal: true,
+    mode: 'hs',
+    expiresAt: '2026-11-30T10:00:00.000Z',
+    questions: [],
+  };
+  const codes = [
+    { id: 'c1', label: '0306.17' },
+    { id: 'c2', label: '1605.21' },
+  ];
+  const step0 = {
+    prompt: 'Tôm đã qua xử lý nhiệt chưa?',
+    options: [
+      { id: 'a0', label: 'Chưa' },
+      { id: 'b0', label: 'Hấp chín, còn vỏ' },
+    ],
+  };
+  const step0Done = {
+    ...step0,
+    picked: 'a0',
+    correct: false,
+    correctOption: 'b0',
+    trap: 'Hấp chín còn vỏ vẫn thuộc chương 03.',
+  };
+  const step1 = {
+    prompt: 'Còn vỏ hay đã bóc?',
+    options: [
+      { id: 'a1', label: 'Còn vỏ' },
+      { id: 'b1', label: 'Đã bóc vỏ' },
+    ],
+  };
+  const step1Done = { ...step1, picked: 'a1', correct: true, correctOption: 'a1' };
+  const hsQ = (extra: Partial<ApiQuestion>): ApiQuestion => ({
+    id: 'q-hs',
+    type: 'hs',
+    prompt: 'Tôm sú hấp\nTôm sú nguyên con, hấp chín, đông lạnh.',
+    unavailable: false,
+    ...extra,
+  });
+  let calls: { url: string; body: unknown }[];
+  afterEach(() => {
+    unmountAll();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+  function stubFetch(reply: (url: string) => Response) {
+    calls = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        calls.push({ url: String(url), body: init?.body ? JSON.parse(String(init.body)) : null });
+        return Promise.resolve(reply(String(url)));
+      }),
+    );
+  }
+  function show(
+    q: ApiQuestion,
+    onRefresh = vi.fn(async () => undefined as ApiQuestion | undefined),
+  ) {
+    const host = mount(
+      <QuestionView
+        game={{ ...hsGame, questions: [q] }}
+        q={q}
+        index={0}
+        species={null}
+        speciesSettled
+        onScore={() => {}}
+        onNext={() => {}}
+        onRefresh={onRefresh}
+      />,
+    );
+    return { host, onRefresh };
+  }
+  const codeButtons = (host: HTMLElement) =>
+    [...host.querySelectorAll('.study-options button')].map((b) => b.textContent);
+  const hasButton = (host: HTMLElement, text: string) =>
+    [...host.querySelectorAll('button')].some((b) => b.textContent?.includes(text));
+
+  it('shows the current step and hides the code options and Nộp câu trả lời', () => {
+    const { host } = show(hsQ({ steps: [step0], options: codes }));
+    expect(host.textContent).toContain('Tôm đã qua xử lý nhiệt chưa?');
+    expect(hasButton(host, 'Nộp bước')).toBe(true);
+    expect(hasButton(host, '0306.17')).toBe(false);
+    expect(hasButton(host, 'Nộp câu trả lời')).toBe(false);
+  });
+
+  it('commits the picked option to steps/0, then refreshes and clears the pick', async () => {
+    stubFetch(
+      () =>
+        new Response(
+          JSON.stringify({
+            step: 0,
+            picked: 'b0',
+            correct: true,
+            correctOption: 'b0',
+            allCommitted: false,
+          }),
+          { status: 201 },
+        ),
+    );
+    const { host, onRefresh } = show(hsQ({ steps: [step0] }));
+    await click(button(host, 'Hấp chín, còn vỏ'));
+    expect(JSON.parse(localStorage.getItem(draftStorageKey('g-hs', 'q-hs'))!)).toMatchObject({
+      stepOptionId: 'b0',
+    });
+    await click(button(host, 'Nộp bước'));
+    expect(calls).toEqual([
+      { url: '/api/v1/learning/sessions/g-hs/questions/q-hs/steps/0', body: { optionId: 'b0' } },
+    ]);
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    expect(
+      JSON.parse(localStorage.getItem(draftStorageKey('g-hs', 'q-hs'))!).stepOptionId,
+    ).toBeUndefined();
+  });
+
+  it('commits the second step to steps/1', async () => {
+    stubFetch(
+      () =>
+        new Response(
+          JSON.stringify({
+            step: 1,
+            picked: 'b1',
+            correct: false,
+            correctOption: 'a1',
+            allCommitted: true,
+          }),
+          { status: 201 },
+        ),
+    );
+    const { host } = show(hsQ({ steps: [step0Done, step1] }));
+    await click(button(host, 'Đã bóc vỏ'));
+    await click(button(host, 'Nộp bước'));
+    expect(calls[0].url).toBe('/api/v1/learning/sessions/g-hs/questions/q-hs/steps/1');
+  });
+
+  it('keeps the pick and shows the error when the step is refused', async () => {
+    stubFetch(
+      () => new Response(JSON.stringify({ message: 'Cần nộp bước trước.' }), { status: 400 }),
+    );
+    const { host, onRefresh } = show(hsQ({ steps: [step0] }));
+    await click(button(host, 'Chưa'));
+    await click(button(host, 'Nộp bước'));
+    expect(host.querySelector('.pilot-error')?.textContent).toContain('Cần nộp bước trước.');
+    expect(onRefresh).not.toHaveBeenCalled();
+    expect(button(host, 'Chưa').getAttribute('aria-pressed')).toBe('true');
+    expect(button(host, 'Nộp bước').disabled).toBe(false);
+    expect(JSON.parse(localStorage.getItem(draftStorageKey('g-hs', 'q-hs'))!)).toMatchObject({
+      stepOptionId: 'a0',
+    });
+  });
+
+  it('after a reload mid-way shows step 0 read-only with its trap and step 1 as current', () => {
+    const { host } = show(hsQ({ steps: [step0Done, step1] }));
+    const steps = [...host.querySelectorAll('.hs-step')];
+    expect(steps).toHaveLength(2);
+    expect(steps[0].querySelector('button')).toBeNull();
+    expect(steps[0].querySelector('.is-wrong')?.textContent).toContain('Chưa');
+    expect(steps[0].querySelector('.is-right')?.textContent).toContain('Hấp chín, còn vỏ');
+    expect(steps[0].textContent).toContain('Bẫy:');
+    expect([...steps[1].querySelectorAll('button.pilot-option')].map((b) => b.textContent)).toEqual(
+      ['Còn vỏ', 'Đã bóc vỏ'],
+    );
+    expect(hasButton(host, 'Nộp câu trả lời')).toBe(false);
+  });
+
+  it('shows a picked but uncommitted step choice from the draft as a choice, not as committed', () => {
+    localStorage.setItem(draftStorageKey('g-hs', 'q-hs'), JSON.stringify({ stepOptionId: 'b0' }));
+    const { host } = show(hsQ({ steps: [step0] }));
+    const step = host.querySelector('.hs-step')!;
+    expect(button(host, 'Hấp chín, còn vỏ').getAttribute('aria-pressed')).toBe('true');
+    expect(step.querySelector('.is-right, .is-wrong, .hs-trap')).toBeNull();
+    expect(button(host, 'Nộp bước').disabled).toBe(false);
+    expect(hasButton(host, 'Nộp câu trả lời')).toBe(false);
+  });
+
+  it('shows the code options and Nộp câu trả lời once every step is committed', () => {
+    const { host } = show(hsQ({ steps: [step0Done, step1Done], options: codes }));
+    expect(codeButtons(host)).toEqual(['0306.17', '1605.21']);
+    expect(hasButton(host, 'Nộp câu trả lời')).toBe(true);
+    expect(hasButton(host, 'Nộp bước')).toBe(false);
+    expect(host.querySelectorAll('.hs-step')).toHaveLength(2);
+  });
+
+  it('lists every step with its trap in the final result', () => {
+    const result: Score = {
+      answered: true,
+      skipped: false,
+      correct: false,
+      selfRated: false,
+      questionId: 'q-hs',
+      targetId: 'case-1',
+      skill: 'hs',
+      contentVersion: 'rel-1',
+      explanation: 'Tôm hấp chín còn vỏ: 0306.17.',
+      correctOption: 'c1',
+      steps: [
+        {
+          prompt: step0.prompt,
+          picked: 'a0',
+          correct: false,
+          correctOption: 'b0',
+          trap: 'Hấp chín còn vỏ vẫn thuộc chương 03.',
+        },
+        { prompt: step1.prompt, picked: 'a1', correct: true, correctOption: 'a1' },
+      ],
+    };
+    const { host } = show(hsQ({ steps: [step0Done, step1Done], options: codes, result }));
+    const list = host.querySelector('.study-feedback .hs-result');
+    expect(list).not.toBeNull();
+    const items = [...list!.querySelectorAll('li')];
+    expect(items).toHaveLength(2);
+    expect(items[0].textContent).toContain(step0.prompt);
+    expect(items[0].textContent).toContain('Chưa');
+    expect(items[0].textContent).toContain('Hấp chín, còn vỏ');
+    expect(items[0].querySelector('.hs-trap')?.textContent).toContain('Bẫy:');
+    expect(items[0].querySelector('.hs-trap')?.textContent).toContain(
+      'Hấp chín còn vỏ vẫn thuộc chương 03.',
+    );
+    expect(items[0].classList.contains('is-wrong')).toBe(true);
+    expect(items[1].textContent).toContain(step1.prompt);
+    expect(items[1].querySelector('.hs-trap')).toBeNull();
+    expect(items[1].classList.contains('is-right')).toBe(true);
+    expect(hasButton(host, 'Nộp bước')).toBe(false);
+  });
+
+  it('a case without steps renders as before', () => {
+    const { host } = show(hsQ({ options: codes }));
+    expect(host.querySelector('.hs-steps')).toBeNull();
+    expect(codeButtons(host)).toEqual(['0306.17', '1605.21']);
+    expect(hasButton(host, 'Nộp câu trả lời')).toBe(true);
+    expect(hasButton(host, 'Nộp bước')).toBe(false);
+  });
+});
