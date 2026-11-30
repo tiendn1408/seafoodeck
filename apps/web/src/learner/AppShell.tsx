@@ -20,7 +20,7 @@ const tabsFor: Record<Kind, readonly Tab[]> = {
   guest: [],
 };
 /** Honest label for an internal release; phones show a shorter one, never a second line. */
-const internalLabel = 'Bản kỹ thuật nội bộ · Nội dung chưa duyệt';
+const internalLabel = 'Bộ học mẫu · Demo';
 
 /** Which tab owns a hash route: study belongs to "Học", species profiles to "Thư viện".
  * "account" is owned by no tab: the header's account entry is marked current instead. */
@@ -117,7 +117,7 @@ export function AppShell({
           ) : (
             <>
               <span className="shell-chip-short" aria-hidden="true">
-                Nội bộ · chưa duyệt
+                Bộ học mẫu
               </span>
               <span className="shell-chip-full">{internalLabel}</span>
             </>
