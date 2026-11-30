@@ -108,3 +108,88 @@ test('scenarioFingerprint changes when a followUp correct flips', () => {
     scenarioFingerprint({ followUps: [{ label: 'F', correct: false }] }),
   );
 });
+
+// Values computed before guide steps existed: a case without `steps` must keep them.
+test('scenarioFingerprint of a case without steps keeps its pre-steps value', () => {
+  assert.equal(
+    scenarioFingerprint(scenario),
+    'ea19ed401168529fb5866e3ece6a4e409aae8b2e3fc2ce284d43d13fc2b8ab1a',
+  );
+  assert.equal(
+    scenarioFingerprint({
+      prompt: 'Tôm hấp',
+      options: [
+        { label: '0306.17', correct: true },
+        { label: '1605.21', correct: false },
+      ],
+    }),
+    '45f80a31bdf6ca145b941b6e9a3283a5e30fd2618ff57ae147049e0206d4a3ef',
+  );
+  assert.equal(scenarioFingerprint({ ...scenario, steps: [] }), scenarioFingerprint(scenario));
+});
+
+const steps = [
+  {
+    prompt: 'Tươi hay chế biến?',
+    options: [
+      { label: 'Tươi', correct: false },
+      { label: 'Đã hấp chín', correct: true },
+    ],
+    trap: 'Hấp chín là chế biến.',
+  },
+  {
+    prompt: 'Còn vỏ hay bóc vỏ?',
+    options: [
+      { label: 'Còn vỏ', correct: true },
+      { label: 'Bóc vỏ', correct: false },
+    ],
+  },
+];
+
+test('scenarioFingerprint with steps differs from without and ignores option order in a step', () => {
+  const base = scenarioFingerprint({ ...scenario, steps });
+  assert.notEqual(base, scenarioFingerprint(scenario));
+  assert.equal(
+    scenarioFingerprint({
+      ...scenario,
+      steps: steps.map((s) => ({ ...s, options: [...s.options].reverse() })),
+    }),
+    base,
+  );
+});
+
+test('scenarioFingerprint changes on a step label, correct flag, trap, prompt or order', () => {
+  const base = scenarioFingerprint({ ...scenario, steps });
+  const edit = (fn: (s: typeof steps) => void) => {
+    const copy = JSON.parse(JSON.stringify(steps)) as typeof steps;
+    fn(copy);
+    return scenarioFingerprint({ ...scenario, steps: copy });
+  };
+  assert.notEqual(
+    edit((s) => (s[0].options[0].label = 'Đông lạnh')),
+    base,
+  );
+  assert.notEqual(
+    edit((s) => {
+      s[0].options[0].correct = true;
+      s[0].options[1].correct = false;
+    }),
+    base,
+  );
+  assert.notEqual(
+    edit((s) => (s[0].trap = 'Khác.')),
+    base,
+  );
+  assert.notEqual(
+    edit((s) => (s[1] = { ...s[1], trap: 'Mới.' })),
+    base,
+  );
+  assert.notEqual(
+    edit((s) => (s[1].prompt = 'Khác?')),
+    base,
+  );
+  assert.notEqual(
+    edit((s) => s.reverse()),
+    base,
+  );
+});

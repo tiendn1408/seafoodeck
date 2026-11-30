@@ -46,8 +46,9 @@ import {
   ScoreResponse,
   RevealResponse,
   SessionSummaryResponse,
+  StepResultResponse,
 } from './contract';
-import { validateHs, type HsData } from './hs';
+import { validateHs, validateSteps, type HsData } from './hs';
 import { AccessGuard, ActorRequest, requireRole, AdminOnlyGuard, EditingGuard } from './security';
 import { Catalog, csvHeader, readCsv, validateItem, Kind } from './catalog';
 import { Media, discard, MediaInfo } from './media';
@@ -87,6 +88,9 @@ class StartDto {
 class AnswerDto {
   @ApiProperty() @IsString() @MaxLength(100) key!: string;
   @ApiProperty({ type: Object }) @IsObject() answer!: Record<string, unknown>;
+}
+class StepDto {
+  @ApiProperty() @IsString() @MaxLength(100) optionId!: string;
 }
 class PublishDto {
   @ApiProperty({ type: [String] })
@@ -209,6 +213,24 @@ export class LearningController {
     @Body() dto: AnswerDto,
   ) {
     return this.learning.submit(req.actor, id, qid, dto.key, dto.answer);
+  }
+  @ApiCreatedResponse({ type: StepResultResponse })
+  @Post('sessions/:id/questions/:qid/steps/:n')
+  step(
+    @Req() req: ActorRequest,
+    @Param('id') id: string,
+    @Param('qid') qid: string,
+    @Param('n') n: string,
+    @Body() dto: StepDto,
+  ) {
+    // Only plain digits are a step index; anything else reaches the service as NaN (400).
+    return this.learning.commitStep(
+      req.actor,
+      id,
+      qid,
+      /^\d{1,2}$/.test(n) ? Number(n) : NaN,
+      dto.optionId,
+    );
   }
 }
 @ApiTags('Admin')
@@ -502,7 +524,9 @@ export class AdminController {
     const data = dto.data as {
       prompt?: string;
       explanation?: string;
+      kind?: string;
       options?: { label: string; correct: boolean }[];
+      steps?: unknown;
     };
     if (
       typeof data.prompt !== 'string' ||
@@ -514,6 +538,7 @@ export class AdminController {
       data.options.some((o) => typeof o.label !== 'string' || typeof o.correct !== 'boolean')
     )
       throw new BadRequestException('Case cần đề, giải thích và đúng một đáp án.');
+    if (data.steps !== undefined) validateSteps(data.steps, String(data.kind));
     return this.db.$transaction(
       async (tx) => {
         const latest = await tx.revision.findUniqueOrThrow({ where: { id: dto.revisionId } });

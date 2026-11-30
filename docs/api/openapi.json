@@ -494,6 +494,67 @@
         ]
       }
     },
+    "/api/v1/learning/sessions/{id}/questions/{qid}/steps/{n}": {
+      "post": {
+        "operationId": "LearningController_step",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "qid",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "n",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepResultResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "seafoodeck_session": []
+          }
+        ],
+        "tags": [
+          "Learning"
+        ]
+      }
+    },
     "/api/v1/me/home": {
       "get": {
         "operationId": "MeProgressController_home",
@@ -2301,6 +2362,32 @@
           "label"
         ]
       },
+      "ScoreStepResponse": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string"
+          },
+          "picked": {
+            "type": "string"
+          },
+          "correct": {
+            "type": "boolean"
+          },
+          "correctOption": {
+            "type": "string"
+          },
+          "trap": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "prompt",
+          "picked",
+          "correct",
+          "correctOption"
+        ]
+      },
       "ReviewProgressResponse": {
         "type": "object",
         "properties": {
@@ -2378,6 +2465,13 @@
           "correctPairs": {
             "type": "object"
           },
+          "steps": {
+            "description": "HS cases with guide steps, not skipped: every step with its feedback.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScoreStepResponse"
+            }
+          },
           "progress": {
             "description": "Account students only: review rows this answer touched, read after the write.",
             "type": "array",
@@ -2399,6 +2493,40 @@
           "explanation"
         ]
       },
+      "StepResponse": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionResponse"
+            }
+          },
+          "picked": {
+            "type": "string",
+            "description": "Committed steps only."
+          },
+          "correct": {
+            "type": "boolean",
+            "description": "Committed steps only."
+          },
+          "correctOption": {
+            "type": "string",
+            "description": "Committed steps only."
+          },
+          "trap": {
+            "type": "string",
+            "description": "Committed steps only, when the step has one."
+          }
+        },
+        "required": [
+          "prompt",
+          "options"
+        ]
+      },
       "QuestionResponse": {
         "type": "object",
         "properties": {
@@ -2415,6 +2543,7 @@
             "type": "string"
           },
           "options": {
+            "description": "HS cases with guide steps: absent until every step is committed.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/OptionResponse"
@@ -2457,6 +2586,13 @@
                 "$ref": "#/components/schemas/ScoreResponse"
               }
             ]
+          },
+          "steps": {
+            "description": "HS guide steps: committed steps with feedback, then the current step without answers.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StepResponse"
+            }
           }
         },
         "required": [
@@ -2600,6 +2736,50 @@
         "required": [
           "key",
           "answer"
+        ]
+      },
+      "StepDto": {
+        "type": "object",
+        "properties": {
+          "optionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "optionId"
+        ]
+      },
+      "StepResultResponse": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "number",
+            "description": "Zero-based step index."
+          },
+          "picked": {
+            "type": "string",
+            "description": "The stored first pick (final)."
+          },
+          "correct": {
+            "type": "boolean"
+          },
+          "correctOption": {
+            "type": "string"
+          },
+          "trap": {
+            "type": "string"
+          },
+          "allCommitted": {
+            "type": "boolean",
+            "description": "Every guide step of the case is committed."
+          }
+        },
+        "required": [
+          "step",
+          "picked",
+          "correct",
+          "correctOption",
+          "allCommitted"
         ]
       },
       "MeMasteryEntryResponse": {

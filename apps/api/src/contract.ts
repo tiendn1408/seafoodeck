@@ -73,6 +73,31 @@ export class OptionResponse {
   @ApiProperty() id!: string;
   @ApiProperty() label!: string;
 }
+export class ScoreStepResponse {
+  @ApiProperty() prompt!: string;
+  @ApiProperty() picked!: string;
+  @ApiProperty() correct!: boolean;
+  @ApiProperty() correctOption!: string;
+  @ApiProperty({ required: false }) trap?: string;
+}
+export class StepResponse {
+  @ApiProperty() prompt!: string;
+  @ApiProperty({ type: [OptionResponse] }) options!: OptionResponse[];
+  @ApiProperty({ required: false, description: 'Committed steps only.' }) picked?: string;
+  @ApiProperty({ required: false, description: 'Committed steps only.' }) correct?: boolean;
+  @ApiProperty({ required: false, description: 'Committed steps only.' }) correctOption?: string;
+  @ApiProperty({ required: false, description: 'Committed steps only, when the step has one.' })
+  trap?: string;
+}
+export class StepResultResponse {
+  @ApiProperty({ description: 'Zero-based step index.' }) step!: number;
+  @ApiProperty({ description: 'The stored first pick (final).' }) picked!: string;
+  @ApiProperty() correct!: boolean;
+  @ApiProperty() correctOption!: string;
+  @ApiProperty({ required: false }) trap?: string;
+  @ApiProperty({ description: 'Every guide step of the case is committed.' })
+  allCommitted!: boolean;
+}
 export class ScoreResponse {
   @ApiProperty() answered!: boolean;
   @ApiProperty() skipped!: boolean;
@@ -87,6 +112,12 @@ export class ScoreResponse {
   @ApiProperty({ required: false }) source?: string;
   @ApiProperty({ required: false }) correctOption?: string;
   @ApiProperty({ required: false, type: Object }) correctPairs?: Record<string, string>;
+  @ApiProperty({
+    required: false,
+    type: [ScoreStepResponse],
+    description: 'HS cases with guide steps, not skipped: every step with its feedback.',
+  })
+  steps?: ScoreStepResponse[];
   @ApiProperty({
     required: false,
     type: () => [ReviewProgressResponse],
@@ -124,7 +155,12 @@ export class QuestionResponse {
   @ApiProperty() type!: string;
   @ApiProperty() prompt!: string;
   @ApiProperty({ required: false }) front?: string;
-  @ApiProperty({ type: [OptionResponse], required: false }) options?: OptionResponse[];
+  @ApiProperty({
+    type: [OptionResponse],
+    required: false,
+    description: 'HS cases with guide steps: absent until every step is committed.',
+  })
+  options?: OptionResponse[];
   @ApiProperty({ type: [OptionResponse], required: false }) left?: OptionResponse[];
   @ApiProperty({ type: [OptionResponse], required: false }) right?: OptionResponse[];
   @ApiProperty({ type: [OptionResponse], required: false }) followUps?: OptionResponse[];
@@ -138,6 +174,13 @@ export class QuestionResponse {
     description: 'Present only after this question was submitted.',
   })
   result?: ScoreResponse;
+  @ApiProperty({
+    type: [StepResponse],
+    required: false,
+    description:
+      'HS guide steps: committed steps with feedback, then the current step without answers.',
+  })
+  steps?: StepResponse[];
 }
 export class GameResponse {
   @ApiProperty() id!: string;
