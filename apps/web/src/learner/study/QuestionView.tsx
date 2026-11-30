@@ -287,6 +287,14 @@ export function QuestionView({
   useEffect(() => {
     writeLocal(tokenKey, token);
   }, [token, tokenKey]);
+  // After a step commit the pressed button unmounts (or is disabled): move keyboard and screen
+  // reader focus to the new current step's heading, or to "Bước cuối" once every step is in.
+  // Only after a successful commit; never on mount, reload or error.
+  const [stepFocus, setStepFocus] = useState(0);
+  useEffect(() => {
+    if (!stepFocus) return;
+    section.current?.querySelector<HTMLElement>('[data-step-focus]')?.focus();
+  }, [stepFocus]);
   async function flip() {
     try {
       setReveal(await api<Reveal>(`/learning/sessions/${game.id}/questions/${q.id}/reveal`, {}));
@@ -391,6 +399,7 @@ export function QuestionView({
       const stored = readLocal<typeof draft>(draftKey, {});
       delete stored.stepOptionId;
       update(stored);
+      setStepFocus((n) => n + 1);
     } catch (e) {
       setStepError((e as Error).message);
     } finally {
@@ -763,7 +772,11 @@ export function QuestionView({
             {steps}
             {codeOpen && (
               <>
-                {q.steps?.length && !done ? <p className="hs-step-label">Bước cuối</p> : null}
+                {q.steps?.length && !done ? (
+                  <p className="hs-step-label" tabIndex={-1} data-step-focus="">
+                    Bước cuối
+                  </p>
+                ) : null}
                 {options}
               </>
             )}

@@ -69,7 +69,14 @@ export function HsSteps({
           return (
             <li key={i} className="hs-step" data-state={committed ? 'done' : 'current'}>
               <p className="hs-step-label">Bước {i + 1}</p>
-              <h2 className="hs-step-prompt">{s.prompt}</h2>
+              {committed ? (
+                <h2 className="hs-step-prompt">{s.prompt}</h2>
+              ) : (
+                // Focus lands here after the previous step is committed (see QuestionView).
+                <h2 className="hs-step-prompt" tabIndex={-1} data-step-focus="">
+                  {s.prompt}
+                </h2>
+              )}
               {committed ? (
                 <div className="hs-step-picks">
                   <Mark

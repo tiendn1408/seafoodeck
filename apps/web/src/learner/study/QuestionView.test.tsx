@@ -692,6 +692,76 @@ describe('QuestionView HS guide steps', () => {
     expect(hasButton(host, 'Nộp bước')).toBe(false);
   });
 
+  /** The question as the server sends it after each refresh (prop updates like StudySession). */
+  function Live({ first, after }: { first: ApiQuestion; after: ApiQuestion }) {
+    const [q, setQ] = useState(first);
+    return (
+      <QuestionView
+        game={{ ...hsGame, questions: [q] }}
+        q={q}
+        index={0}
+        species={null}
+        speciesSettled
+        onScore={() => {}}
+        onNext={() => {}}
+        onRefresh={async () => {
+          setQ(after);
+          return after;
+        }}
+      />
+    );
+  }
+  const stepReply = (allCommitted: boolean) => () =>
+    new Response(
+      JSON.stringify({ step: 0, picked: 'b0', correct: true, correctOption: 'b0', allCommitted }),
+      { status: 201 },
+    );
+
+  it('moves focus to the next step heading after a successful step commit', async () => {
+    stubFetch(stepReply(false));
+    const host = mount(
+      <Live first={hsQ({ steps: [step0] })} after={hsQ({ steps: [step0Done, step1] })} />,
+    );
+    await click(button(host, 'Hấp chín, còn vỏ'));
+    button(host, 'Nộp bước').focus();
+    await click(button(host, 'Nộp bước'));
+    const focused = document.activeElement as HTMLElement;
+    expect(focused.tagName).toBe('H2');
+    expect(focused.textContent).toBe(step1.prompt);
+  });
+
+  it('moves focus to "Bước cuối" once every step is committed', async () => {
+    stubFetch(stepReply(true));
+    const host = mount(
+      <Live
+        first={hsQ({ steps: [step0Done, step1], options: codes })}
+        after={hsQ({ steps: [step0Done, step1Done], options: codes })}
+      />,
+    );
+    await click(button(host, 'Còn vỏ'));
+    await click(button(host, 'Nộp bước'));
+    expect((document.activeElement as HTMLElement).textContent).toBe('Bước cuối');
+    expect(codeButtons(host)).toEqual(['0306.17', '1605.21']);
+  });
+
+  it('does not move focus on mount, on a reload mid-way or on a refused step', async () => {
+    show(hsQ({ steps: [step0Done, step1] }));
+    expect(document.activeElement).toBe(document.body);
+    unmountAll();
+    show(hsQ({ steps: [step0Done, step1Done], options: codes }));
+    expect(document.activeElement).toBe(document.body);
+    unmountAll();
+    stubFetch(
+      () => new Response(JSON.stringify({ message: 'Cần nộp bước trước.' }), { status: 400 }),
+    );
+    const { host } = show(hsQ({ steps: [step0] }));
+    await click(button(host, 'Chưa'));
+    const submitStep = button(host, 'Nộp bước');
+    submitStep.focus();
+    await click(submitStep);
+    expect(document.activeElement).toBe(submitStep);
+  });
+
   it('a case without steps renders as before', () => {
     const { host } = show(hsQ({ options: codes }));
     expect(host.querySelector('.hs-steps')).toBeNull();
