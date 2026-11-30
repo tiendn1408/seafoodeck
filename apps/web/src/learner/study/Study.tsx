@@ -10,6 +10,7 @@ import {
 } from '../../pilot/api';
 import { stopAudio } from '../../pilot/Media';
 import { ErrorNote } from '../ErrorNote';
+import { setFeedbackContext } from '../feedbackContext';
 import { FloatRope, type RopeFloat } from '../FloatRope';
 import { QuestionView, coverName, type QuestionHandle } from './QuestionView';
 import { SoundControl } from '../sound/SoundControl';
@@ -217,6 +218,18 @@ export function Study({
         : '';
   // After the clock ran out the session ends on the summary as soon as every question is closed.
   const q = timedOut && allDone ? undefined : game.questions[cursor];
+  // "Góp ý" attaches the question on screen: ids and the prompt's first line only, never
+  // options or answers. Cleared on the summary and when the screen closes.
+  const feedbackQuestion = q?.id;
+  const feedbackLine = q?.prompt.split('\n', 1)[0].trim();
+  useEffect(() => {
+    setFeedbackContext(
+      feedbackQuestion
+        ? { sessionId: game.id, questionId: feedbackQuestion, targetLabel: feedbackLine }
+        : null,
+    );
+  }, [game.id, feedbackQuestion, feedbackLine]);
+  useEffect(() => () => setFeedbackContext(null), []);
   const server = useSessionSummary(
     game.id,
     userKind === 'student' && restored && !q && !saving && !failures.length,

@@ -222,6 +222,25 @@ export interface Reveal {
   source: string;
   audioAssetId: string | null;
 }
+export type FeedbackKind = 'bug' | 'content' | 'idea';
+/** Body of `POST /feedback`. Context keys the server keeps; each value ≤ 200 characters. */
+export interface FeedbackRequest {
+  kind: FeedbackKind;
+  message: string;
+  page: string;
+  context?: {
+    userAgent?: string;
+    viewport?: string;
+    sessionId?: string;
+    questionId?: string;
+    targetLabel?: string;
+  };
+}
+/** Answer of `POST /feedback` (201). */
+export interface FeedbackCreated {
+  id: string;
+  createdAt: string;
+}
 export class ApiError extends Error {
   constructor(
     message: string,
