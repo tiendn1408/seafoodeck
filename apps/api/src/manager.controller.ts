@@ -382,9 +382,10 @@ export class ManagerController {
   }
 
   /**
-   * First attempts (not skipped, not self-rated) of unlocked students, aggregated in memory (pilot
-   * scale). Loads from the earlier of the window start and seven days ago, so activeLearners7d is
-   * right whatever the window.
+   * Non-skipped answers of unlocked students, aggregated in memory (pilot scale). Retries and
+   * self-rated rows are loaded too: they count towards activeLearners7d, and buildReport ignores
+   * them for every other figure. Loads from the earlier of the window start and seven days ago, so
+   * activeLearners7d is right whatever the window.
    */
   private async classReport(req: ActorRequest, value: string | undefined) {
     requireManager(req);
@@ -395,9 +396,7 @@ export class ManagerController {
     const rows = await this.db.learningAttempt.findMany({
       where: {
         user: { role: 'student', disabledAt: null },
-        attemptNumber: 1,
         skipped: false,
-        selfRated: false,
         ...(from === null ? {} : { at: { gte: new Date(from) } }),
       },
       select: {

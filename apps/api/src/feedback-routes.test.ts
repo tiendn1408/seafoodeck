@@ -41,6 +41,9 @@ const users = [
   user('s1', 'student', { displayName: 'Học viên 1' }),
   user('s2', 'student'),
   user('s3', 'student', { disabledAt: new Date(NOW - 10 * DAY) }),
+  user('s4', 'student'),
+  user('s5', 'student'),
+  user('s6', 'student'),
   user('m1', 'manager'),
 ];
 const attempt = (userId: string, n: number, over: Record<string, unknown> = {}) => ({
@@ -116,9 +119,9 @@ const db = {
       lastAttemptWhere = arg.where;
       const w = arg.where as {
         user: { role: string; disabledAt: null };
-        attemptNumber: number;
         skipped: boolean;
-        selfRated: boolean;
+        attemptNumber?: number;
+        selfRated?: boolean;
         at?: { gte: Date };
       };
       return attempts.filter((a) => {
@@ -126,9 +129,10 @@ const db = {
         return (
           u.role === w.user.role &&
           (w.user.disabledAt !== null || u.disabledAt === null) &&
-          a.attemptNumber === w.attemptNumber &&
           a.skipped === w.skipped &&
-          a.selfRated === w.selfRated &&
+          // Honoured when present, so a query that narrows them is caught by the figures.
+          (w.attemptNumber === undefined || a.attemptNumber === w.attemptNumber) &&
+          (w.selfRated === undefined || a.selfRated === w.selfRated) &&
           (!w.at || a.at >= w.at.gte)
         );
       });
@@ -385,6 +389,37 @@ test('GET /manager/report: only first attempts of unlocked students; bad days is
   for (const bad of ['14', 'ALL', '', '7 ', 'x'])
     assert.equal(await status(() => manager.report(asManager, bad)), 400, bad);
   assert.equal(await status(() => manager.reportCsv(asManager, '90', fakeRes())), 400);
+});
+
+test('GET /manager/report: self-rated-only and retry-only students count as active, nothing else changes', async () => {
+  attempts = [attempt('s1', 1), attempt('s2', 2), attempt('s2', 3, { correct: true })];
+  const before = await manager.report(asManager, '30');
+  assert.equal(before.summary.activeLearners7d, 2);
+  assert.equal(before.weakest.length, 1);
+  attempts.push(
+    attempt('s4', 4, { selfRated: true, correct: true, at: new Date(NOW - 2 * DAY) }), // self-rated only
+    attempt('s5', 5, { attemptNumber: 2, at: new Date(NOW - 2 * DAY) }), // retry only
+    attempt('s6', 6, { skipped: true, at: new Date(NOW - 2 * DAY) }), // skipped only: not active
+  );
+  for (const days of ['7', '30', 'all']) {
+    const ref = await (async () => {
+      const saved = attempts;
+      attempts = saved.slice(0, 3);
+      try {
+        return await manager.report(asManager, days);
+      } finally {
+        attempts = saved;
+      }
+    })();
+    const after = await manager.report(asManager, days);
+    assert.equal(after.summary.activeLearners7d, 4, days);
+    assert.deepEqual(after.weakest, ref.weakest, days);
+    assert.equal(after.summary.sessions, ref.summary.sessions, days);
+    assert.deepEqual(after.summary.accuracyBySkill, ref.summary.accuracyBySkill, days);
+  }
+  assert.equal(lastAttemptWhere?.attemptNumber, undefined);
+  assert.equal(lastAttemptWhere?.selfRated, undefined);
+  assert.equal(lastAttemptWhere?.skipped, false);
 });
 
 test('GET /manager/report.csv: BOM, Vietnamese header, formulas neutralised like learners.csv', async () => {
