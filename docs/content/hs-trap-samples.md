@@ -24,19 +24,20 @@ Cách nhập: loại "Đủ dữ kiện để chọn mã", thêm tối đa 3 bư
   - Bẫy: Điều kiện để sang 1605 là chế biến thêm (ví dụ bóc vỏ rồi nấu chín), không phải chỉ hấp còn vỏ.
 - Câu hỏi cuối: chọn mã đầy đủ. Đáp án đúng: `<mã cần đối chiếu>` (thuộc nhóm 0306). Mã gây nhiễu: lấy từ nhóm 1605 và từ mã tôm tươi hoặc ướp lạnh.
 
-## Tình huống 2: Tôm bóc vỏ rồi nấu chín
+## Tình huống 2: Tôm bóc vỏ rồi nấu chín (KHÔNG CHẮC, nguồn không thống nhất)
+
+Cảnh báo: nguồn không thống nhất về hàng này. Một số biểu thuế xếp tôm bóc vỏ, nấu chín, đông lạnh vào nhóm 0306, số khác cho rằng chuyển sang 1605. Người rành biểu thuế phải xác nhận rồi mới dùng. Không nhập vào Studio nếu chưa xác nhận, và nếu kết luận khác với bản nháp thì sửa lại các bước.
 
 Đề bài: Tôm đã bóc vỏ, nấu chín, cấp đông. Chọn mã HS.
 
 - Bước 1. Câu hỏi: Tôm đã được bóc vỏ trước khi nấu chưa?
   - Đúng: Có, bóc vỏ rồi mới nấu
   - Sai: Không, nấu khi còn vỏ
-  - Bẫy: Thứ tự bóc vỏ và nấu quyết định nhóm. Nấu còn vỏ thì xem tình huống 1.
-- Bước 2. Câu hỏi: Nhóm nào phù hợp?
-  - Đúng: Nhóm 1605 (giáp xác đã chế biến hoặc bảo quản)
-  - Sai: Nhóm 0306
-  - Bẫy: Bóc vỏ rồi nấu chín được xem là chế biến thêm, nên sang chương 16.
-- Câu hỏi cuối: chọn mã đầy đủ. Đáp án đúng: `<mã cần đối chiếu>` (thuộc nhóm 1605).
+  - Bẫy (cần xác nhận): Thứ tự bóc vỏ và nấu có thể ảnh hưởng nhóm. Nấu còn vỏ thì xem tình huống 1.
+- Bước 2. Câu hỏi: Nhóm nào phù hợp? (đáp án đúng chưa xác định, chọn một trong hai sau khi đối chiếu)
+  - Ứng viên: Nhóm 1605 hoặc nhóm 0306
+  - Bẫy (cần xác nhận): Chưa rõ bóc vỏ rồi nấu chín có được coi là chế biến thêm để sang chương 16 hay vẫn ở 0306.
+- Câu hỏi cuối: chọn mã đầy đủ. Đáp án đúng: `<mã cần đối chiếu>`.
 
 ## Tình huống 3: Tôm tẩm bột chiên xù, đông lạnh
 

@@ -73,6 +73,26 @@ it('posts exactly the old payload when no step is added', async () => {
   await submit(host);
   expect(bodies.at(-1)!.path).toContain('/admin/scenarios');
   expect('steps' in lastData()).toBe(false);
+  expect(bodies.at(-1)!.body).toEqual({
+    revisionId: 'r1',
+    tariffId: 't1',
+    data: {
+      prompt: 'Tôm hấp',
+      explanation: 'vì',
+      kind: 'code',
+      facts: {
+        frozen: 'unknown',
+        filleted: 'unknown',
+        cooked: 'unknown',
+        seasoned: 'unknown',
+        smoked: 'unknown',
+      },
+      options: [
+        { label: '030617', correct: true },
+        { label: 'Chưa đủ thông tin', correct: false },
+      ],
+    },
+  });
 });
 
 it('adds steps up to 3, removes them, and posts the correct option flagged', async () => {
@@ -151,4 +171,74 @@ it('shows the step count only for scenarios that have steps', () => {
   const articles = [...host.querySelectorAll('article')].filter((a) => a.querySelector('h3'));
   expect(articles[0]!.textContent).toContain('Bước dẫn: 2');
   expect(articles[1]!.textContent).not.toContain('Bước dẫn');
+});
+
+function addStep(host: HTMLElement, n: number, q: string, ok: string, wrong: string, trap = '') {
+  setText(labelled(host, 'Câu hỏi của bước', n), q);
+  setText(labelled(host, 'Đáp án đúng', n), ok);
+  setText(labelled(host, 'Đáp án sai', n), wrong);
+  if (trap) setText(labelled(host, 'Ghi chú bẫy', n), trap);
+}
+const status = (host: HTMLElement) => host.querySelector('[role="status"]')!.textContent;
+const kindTo = (host: HTMLElement, v: string) =>
+  act(() => {
+    const sel = labelled(host, 'Loại tình huống') as unknown as HTMLSelectElement;
+    sel.value = v;
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+
+it('removing a middle step keeps the others intact', async () => {
+  const host = render();
+  fillBase(host);
+  for (let i = 0; i < 3; i++) await click(button(host, 'Thêm bước dẫn'));
+  addStep(host, 0, 'Q1', 'A1', 'W1');
+  addStep(host, 1, 'Q2', 'A2', 'W2');
+  addStep(host, 2, 'Q3', 'A3', 'W3', 'T3');
+  await click([...host.querySelectorAll('button')].filter((b) => b.textContent === 'Xóa bước')[1]!);
+  await submit(host);
+  const steps = lastData().steps;
+  expect(steps.map((s: { prompt: string }) => s.prompt)).toEqual(['Q1', 'Q3']);
+  expect(steps[1].trap).toBe('T3');
+  expect('trap' in steps[0]).toBe(false);
+});
+
+it('keeps the step drafts when switching insufficient back to code', async () => {
+  const host = render();
+  fillBase(host);
+  await click(button(host, 'Thêm bước dẫn'));
+  addStep(host, 0, 'Q', 'A', 'W');
+  kindTo(host, 'insufficient');
+  expect(host.textContent).not.toContain('Câu hỏi của bước');
+  kindTo(host, 'code');
+  expect(labelled(host, 'Câu hỏi của bước').value).toBe('Q');
+  await submit(host);
+  expect(lastData().kind).toBe('code');
+  expect(lastData().steps).toHaveLength(1);
+});
+
+it('blocks more than 5 wrong answers, over-long fields and wrong equal to correct', async () => {
+  const host = render();
+  fillBase(host);
+  await click(button(host, 'Thêm bước dẫn'));
+  addStep(host, 0, 'Q', 'A', 'a,b,c,d,e,f');
+  await submit(host);
+  expect(bodies).toHaveLength(0);
+  expect(status(host)).toContain('tối đa 5 đáp án sai');
+  addStep(host, 0, 'Q', 'A', 'b, c');
+  setText(labelled(host, 'Ghi chú bẫy'), 'x'.repeat(401));
+  await submit(host);
+  expect(status(host)).toContain('ghi chú bẫy tối đa 400');
+  setText(labelled(host, 'Ghi chú bẫy'), '');
+  setText(labelled(host, 'Đáp án sai'), 'b, ' + 'y'.repeat(201));
+  await submit(host);
+  expect(status(host)).toContain('mỗi đáp án tối đa 200');
+  setText(labelled(host, 'Đáp án sai'), 'b');
+  setText(labelled(host, 'Câu hỏi của bước'), 'q'.repeat(501));
+  await submit(host);
+  expect(status(host)).toContain('câu hỏi tối đa 500');
+  setText(labelled(host, 'Câu hỏi của bước'), 'Q');
+  setText(labelled(host, 'Đáp án sai'), 'b,  a ');
+  await submit(host);
+  expect(status(host)).toContain('không được trùng');
+  expect(bodies).toHaveLength(0);
 });
