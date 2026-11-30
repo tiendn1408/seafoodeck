@@ -351,3 +351,18 @@ describe('learner CSS polish (tokens, clamp, status pill)', () => {
     expect(css).toMatch(/\.group-entry\[data-empty\] \.group-entry-mark[^{]*\{[^}]*opacity/);
   });
 });
+
+it('keeps name practice available and disables modes whose content is missing', async () => {
+  routes['GET /catalog/overview'] = () => json({ ...overview, imageQuizAvailable: false });
+  const start = vi.fn(async () => {});
+  const host = await student(meHome(), { onStart: start });
+  expect(host.querySelector('.home-mode:disabled')?.textContent).toContain(
+    'Cần thêm ảnh nhận diện để mở lượt.',
+  );
+  expect([...host.querySelectorAll('.home-mode:disabled')].map((el) => el.textContent)).toEqual([
+    expect.stringContaining('Đoán hình'),
+    expect.stringContaining('Cần thêm hồ sơ HS'),
+  ]);
+  (host.querySelector('.home-mode:not(:disabled)') as HTMLButtonElement).click();
+  expect(start).toHaveBeenCalledWith('flashcard', 'r1', 'en');
+});

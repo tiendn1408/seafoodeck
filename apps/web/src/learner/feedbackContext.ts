@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react';
+
 /**
  * What the "Góp ý" dialog attaches about the screen the learner is on. The study screen sets it
  * for the question on screen and clears it when it leaves; it only ever holds ids and the first
@@ -24,4 +26,26 @@ export function setFeedbackContext(ctx: FeedbackContext | null): void {
 
 export function getFeedbackContext(): FeedbackContext {
   return { ...current };
+}
+
+let feedbackOpen = false;
+const listeners = new Set<() => void>();
+
+export function setFeedbackOpen(open: boolean): void {
+  if (feedbackOpen === open) return;
+  feedbackOpen = open;
+  listeners.forEach((listener) => listener());
+}
+
+function subscribeFeedbackOpen(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function useFeedbackOpen(): boolean {
+  return useSyncExternalStore(
+    subscribeFeedbackOpen,
+    () => feedbackOpen,
+    () => false,
+  );
 }

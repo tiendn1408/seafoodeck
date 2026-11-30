@@ -2492,6 +2492,9 @@
           "hsCases": {
             "type": "number"
           },
+          "imageQuizAvailable": {
+            "type": "boolean"
+          },
           "items": {
             "type": "array",
             "items": {
@@ -2505,6 +2508,7 @@
           "learnable",
           "groups",
           "hsCases",
+          "imageQuizAvailable",
           "items"
         ]
       },

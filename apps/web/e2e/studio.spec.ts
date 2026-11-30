@@ -661,6 +661,8 @@ test('the Studio has no Study: no study tab, route or action for any staff kind'
     'Quản trị',
     'Người dùng',
     'Học viên',
+    'Góp ý',
+    'Báo cáo',
     'Thư viện',
   ]);
   // One navigation bar: admins switch screens with these tabs only (no second in-page tab strip).

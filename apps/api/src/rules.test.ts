@@ -9,10 +9,10 @@ import {
   pickPool,
   orderPoolIds,
   usableAudio,
-  usableImage,
   type PrivateQuestion,
 } from './learning';
 import { normalizeCode, validateHs, validateTariffScope } from './hs';
+import { imageQuizChoices, usableImage } from './quiz-media';
 import { summarizeImportState } from './import-state';
 import {
   summarizeOverview,
@@ -435,4 +435,30 @@ test('groupTotals: four named groups as counted, none is the remainder of the un
   assert.equal(g.fish + g.crustacean + g.mollusc + g.other + g.none, 1000);
   // Never negative, even if counts raced a publish.
   assert.equal(groupTotals(3, { fish: 2, crustacean: 2, mollusc: 0, other: 0 }).none, 0);
+});
+
+test('image quiz counts distinct names and originals, and never uses profile or AI media', () => {
+  const row = (label: string, photo: string, extra = {}) => ({
+    names: [{ kind: 'vi', label }],
+    media: [
+      {
+        asset: { role: 'identification', status: 'approved', hash: photo, metadata: {}, ...extra },
+      },
+    ],
+  });
+  const overlapping = [row('Mực', 'a'), row('Nghêu', 'a'), row(' mực ', 'b'), row('Vẹm', 'c')];
+  assert.equal(imageQuizChoices(overlapping, false).length, 3);
+  assert.equal(
+    imageQuizChoices(
+      [
+        row('Mực', 'a'),
+        row('Nghêu', 'b', { role: 'profile' }),
+        row('Vẹm', 'c', { aiGenerated: true }),
+        row('Cá', 'd', { status: 'draft' }),
+        row('Sò', 'e', { metadata: { originalImageId: 'a' } }),
+      ],
+      false,
+    ).length,
+    1,
+  );
 });

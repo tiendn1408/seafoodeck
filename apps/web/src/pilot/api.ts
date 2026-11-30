@@ -30,6 +30,7 @@ export interface CatalogOverview {
   learnable: number;
   groups: { fish: number; crustacean: number; mollusc: number; other: number; none: number };
   hsCases: number;
+  imageQuizAvailable?: boolean;
   items: {
     revisionId: string;
     /** Item row id (uuid): same as the learning targetId. */

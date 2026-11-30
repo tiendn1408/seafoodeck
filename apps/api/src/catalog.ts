@@ -11,6 +11,7 @@ import { alternateNameIdsSql, ungroupedIdsSql } from './search-sql';
 import { hash } from './security';
 import { validateHs, type HsData } from './hs';
 import { EXTERNAL_ID_PATTERN } from './import-state';
+import { imageQuizChoices } from './quiz-media';
 import {
   groupTotals,
   summarizeOverview,
@@ -351,7 +352,10 @@ export class Catalog {
         ...(!release.internal ? { status: 'approved' } : {}),
       },
     });
-    return summarizeOverview(rows, hsCases, release);
+    return {
+      ...summarizeOverview(rows, hsCases, release),
+      imageQuizAvailable: imageQuizChoices(revisions, release.internal).length === 3,
+    };
   }
   dto(row: {
     id: string;

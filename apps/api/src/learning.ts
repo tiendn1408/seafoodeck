@@ -27,6 +27,7 @@ import {
   summarize,
 } from './progress.service';
 import { validateSteps, type HsStep } from './hs';
+import { imageQuizChoices } from './quiz-media';
 type Option = { id: string; label: string };
 /** A guide step in a question's private JSON; `picked` is the learner's first, final pick. */
 export interface PrivateStep {
@@ -112,9 +113,6 @@ const assetUsable = (a: AssetLike, internal: boolean) =>
   !a.revokedAt && (internal || a.status === 'approved');
 export function usableAudio(a: AssetLike, kind: string, internal: boolean): boolean {
   return a.role === 'pronunciation' && a.nameKind === kind && assetUsable(a, internal);
-}
-export function usableImage(a: AssetLike, internal: boolean): boolean {
-  return a.role === 'identification' && !a.aiGenerated && assetUsable(a, internal);
 }
 export function distinctNames<T>(rows: T[], labels: (row: T) => string[]) {
   const seen: Set<string>[] = [];
@@ -502,22 +500,12 @@ export class Learning {
         }
       }
       if (mode === 'image') {
-        const originals = new Set<string>();
-        const choices = distinctNames(
-          (focusTarget
+        const choices = imageQuizChoices(
+          focusTarget
             ? [selected, ...shuffled(rows.filter((r) => r.id !== selected.id))]
-            : shuffled(rows)
-          ).flatMap((r) => {
-            const asset = r.media.find((m) => usableImage(m.asset, release.internal))?.asset;
-            if (!asset) return [];
-            const original =
-              (asset.metadata as { originalImageId?: string }).originalImageId ?? asset.hash;
-            if (originals.has(original)) return [];
-            originals.add(original);
-            return [{ r, asset }];
-          }),
-          ({ r }) => [label(r, 'vi')],
-        ).slice(0, 3);
+            : shuffled(rows),
+          release.internal,
+        );
         if (choices.length < 3)
           throw new BadRequestException('Chưa đủ 3 ảnh gốc hợp lệ của 3 mục. Có thể học Ghép tên.');
         for (const { r, asset } of choices) {

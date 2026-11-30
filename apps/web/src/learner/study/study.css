@@ -1148,6 +1148,20 @@
   .study[data-type='flashcard'] .study-answer-name {
     font-size: 1.5rem;
   }
+  /* The machine-voice label already distinguishes it from a recording. Keep the
+     missing-recording chip when the browser has no voice to offer. */
+  .study[data-type='flashcard'] .study-chip:has(+ .pilot-audio) {
+    display: none;
+  }
+  .study[data-type='flashcard'] .cover:has(.study-chip + .pilot-audio) {
+    gap: var(--space-1);
+  }
+  .study[data-type='flashcard'] .cover:has(.study-chip + .pilot-audio) .study-answer {
+    padding-block: 0;
+  }
+  .study[data-type='flashcard'] .cover:has(.study-chip + .pilot-audio) .study-rate {
+    margin-top: var(--space-1);
+  }
   .study[data-type='flashcard'] .study-rate,
   .study[data-type='flashcard'] .study-done {
     margin-top: var(--space-3);

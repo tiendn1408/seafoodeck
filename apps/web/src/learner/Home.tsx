@@ -419,13 +419,19 @@ export function Home({
             <>
               <div className="home-modes">
                 {modes.map(({ mode, label, note, count, Icon }) => {
-                  const photo = modePhoto(mode);
+                  const unavailable =
+                    mode === 'image' && overview.imageQuizAvailable === false
+                      ? 'Cần thêm ảnh nhận diện để mở lượt.'
+                      : mode === 'hs' && overview.hsCases < 3
+                        ? 'Cần thêm hồ sơ HS để mở lượt.'
+                        : null;
+                  const photo = unavailable ? null : modePhoto(mode);
                   return (
                     <button
                       type="button"
                       className="home-mode"
                       key={mode}
-                      disabled={pending}
+                      disabled={pending || !!unavailable}
                       onClick={() => void onStart(mode, chosen, kind)}
                     >
                       <span className="home-mode-port" data-photo={photo ? '' : undefined}>
@@ -436,10 +442,10 @@ export function Home({
                         )}
                       </span>
                       <span className="home-mode-name">{label}</span>
-                      <span className="home-mode-note">{note}</span>
+                      <span className="home-mode-note">{unavailable ?? note}</span>
                       <span className="home-mode-count">
-                        {count}
-                        <ArrowRight size={16} aria-hidden="true" />
+                        {unavailable ? 'Chưa mở' : count}
+                        {!unavailable && <ArrowRight size={16} aria-hidden="true" />}
                       </span>
                     </button>
                   );

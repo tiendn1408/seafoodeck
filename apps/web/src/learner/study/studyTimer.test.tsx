@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, useEffect, useState } from 'react';
 import type { ApiQuestion, Game, Score } from '../../pilot/api';
 import { button, mount, unmountAll } from '../testDom';
+import { FeedbackButton } from '../Feedback';
 import { sessionCombo } from './combo';
 import { Study } from './Study';
 import { disposeAll } from './submitQueues';
@@ -161,6 +162,7 @@ function Host({ initial, userKind = 'trial' }: { initial: Game; userKind?: 'stud
   useEffect(() => void (latest = g), [g]);
   return (
     <>
+      <FeedbackButton />
       <button onClick={() => setShown((v) => !v)}>Ẩn hiện</button>
       {shown && (
         <Study game={g} userKind={userKind} onChange={setG} onRetry={() => {}} pending={false} />
@@ -620,4 +622,17 @@ describe('combo and timeouts', () => {
     expect(qs[2].result).toMatchObject({ correct: false, skipped: false, selfRated: false });
     expect(sessionCombo(qs)).toEqual({ current: 0, best: 2 });
   });
+});
+
+it('pauses the image clock while writing feedback, then resumes on close', async () => {
+  const host = await start(imageGame([image('a'), image('b'), image('c')]));
+  settleImage(host);
+  advance(5000);
+  await press(button(host, 'Góp ý'));
+  advance(60000);
+  expect(clock(host)).toBe('00:40');
+  expect(posts).toHaveLength(0);
+  await press(button(document.body, 'Hủy'));
+  advance(5000);
+  expect(clock(host)).toBe('00:35');
 });

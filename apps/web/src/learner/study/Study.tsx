@@ -10,7 +10,7 @@ import {
 } from '../../pilot/api';
 import { stopAudio } from '../../pilot/Media';
 import { ErrorNote } from '../ErrorNote';
-import { setFeedbackContext } from '../feedbackContext';
+import { setFeedbackContext, useFeedbackOpen } from '../feedbackContext';
 import { FloatRope, type RopeFloat } from '../FloatRope';
 import { QuestionView, coverName, type QuestionHandle } from './QuestionView';
 import { SoundControl } from '../sound/SoundControl';
@@ -122,6 +122,7 @@ export function Study({
   // every question has a result; leaving the screen pauses it (the hook saves the time left).
   const imageSession = isImageSession(game);
   const timerOn = useTimerOn();
+  const feedbackOpen = useFeedbackOpen();
   const allDone = game.questions.every((x) => !!x.result);
   const timerEnabled = imageSession && timerOn && !allDone;
   // The question whose image last settled; a new question waits for its own image.
@@ -135,7 +136,7 @@ export function Study({
     gameId: game.id,
     totalMs,
     enabled: timerEnabled,
-    running: !!current && settledFor === current.id && !current.result && !allDone,
+    running: !!current && settledFor === current.id && !current.result && !allDone && !feedbackOpen,
     onExpire: noop,
   });
   const [timedOut, setTimedOut] = useState(false);

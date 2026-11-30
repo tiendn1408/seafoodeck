@@ -1,0 +1,62 @@
+interface ImageAsset {
+  role: string;
+  aiGenerated?: boolean;
+  revokedAt?: Date | null;
+  status: string;
+}
+
+/** Profile photos and AI illustrations cannot be used to score a quiz. */
+export function usableImage(asset: ImageAsset, internal: boolean): boolean {
+  return (
+    asset.role === 'identification' &&
+    !asset.aiGenerated &&
+    !asset.revokedAt &&
+    (internal || asset.status === 'approved')
+  );
+}
+
+function originalImageKey(asset: { metadata: unknown; hash: string }): string {
+  return (asset.metadata as { originalImageId?: string } | null)?.originalImageId ?? asset.hash;
+}
+
+/** Match distinct names to distinct source photos. Stop as soon as a playable round exists. */
+export function imageQuizChoices<
+  T extends {
+    names: { kind: string; label: string }[];
+    media: { asset: ImageAsset & { metadata: unknown; hash: string } }[];
+  },
+>(rows: T[], internal: boolean) {
+  type A = T['media'][number]['asset'];
+  const candidates = new Map<string, { r: T; asset: A }[]>();
+  for (const r of rows) {
+    const name = r.names
+      .find((n) => n.kind === 'vi')
+      ?.label.normalize('NFKC')
+      .trim()
+      .toLocaleLowerCase();
+    const asset: A | undefined = r.media.find((m) => usableImage(m.asset, internal))?.asset;
+    if (!name || !asset) continue;
+    const choices = candidates.get(name) ?? [];
+    choices.push({ r, asset });
+    candidates.set(name, choices);
+  }
+  const matched = new Map<string, { name: string; choice: { r: T; asset: A } }>();
+  function assign(name: string, seen: Set<string>): boolean {
+    for (const choice of candidates.get(name) ?? []) {
+      const photo = originalImageKey(choice.asset);
+      if (seen.has(photo)) continue;
+      seen.add(photo);
+      const occupied = matched.get(photo);
+      if (!occupied || assign(occupied.name, seen)) {
+        matched.set(photo, { name, choice });
+        return true;
+      }
+    }
+    return false;
+  }
+  for (const name of candidates.keys()) {
+    assign(name, new Set());
+    if (matched.size === 3) break;
+  }
+  return [...matched.values()].map(({ choice }) => choice);
+}

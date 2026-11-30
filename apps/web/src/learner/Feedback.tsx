@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { MessageSquareText } from 'lucide-react';
 import { api, type FeedbackCreated, type FeedbackKind, type FeedbackRequest } from '../pilot/api';
 import { ErrorNote } from './ErrorNote';
-import { getFeedbackContext } from './feedbackContext';
+import { getFeedbackContext, setFeedbackOpen } from './feedbackContext';
 import './feedback.css';
 
 const KINDS: { id: FeedbackKind; label: string }[] = [
@@ -54,6 +54,11 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     close.current = onClose;
   });
+
+  useEffect(() => {
+    setFeedbackOpen(true);
+    return () => setFeedbackOpen(false);
+  }, []);
 
   // Focus moves in on open (the chosen kind, first in reading order).
   useEffect(() => {
