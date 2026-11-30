@@ -84,6 +84,25 @@ Rollback nội dung dùng Quản trị → release cũ → quay lại; phiên h�
 
 Script backup xuất SQL, manifest object và bytes kèm SHA-256, image refs. Secrets/config phải lưu riêng cùng snapshot, vì dump không chứa khóa S3 hay env. Phục hồi vào project/volume mới: khởi động db/storage; `psql` SQL vào DB trống trước khi chạy migration; chạy `node dist/objects.js restore` trong API image với `BACKUP_DIR` trỏ thư mục backup đã bind mount; migrate, bootstrap nếu cần, up API/web. So sánh item count/release, manifest SHA-256, đọc ảnh qua signed URL và chơi thử. Không mở bản backup ra internet.
 
+### Backup tự động hằng ngày (cron)
+
+`scripts/backup-pilot-daily.sh` gọi `backup-pilot.sh`, lưu thành `_backups/daily-YYYYMMDD-HHMM`, chỉ giữ 7 bản mới nhất (`BACKUP_KEEP`) và chỉ xóa bản cũ SAU khi bản mới đã xong và có `db.sql`. Bản lỗi bị xóa, bản cũ giữ nguyên. Thiếu chỗ đĩa (dưới `BACKUP_MIN_FREE_MB`, mặc định 2048) thì không chạy và không xóa gì. Hai lần chạy chồng nhau thì lần sau bỏ qua. API dừng vài chục giây mỗi lần chạy (đo thực tế ở bản local: 47 MB một bản), nên đặt giờ ít người học. Chạy thử một lần bằng tay trước khi đặt lịch:
+
+```sh
+cd ~/seafood-deck   # thư mục repo trên VPS
+sudo env PILOT_COMPOSE_FILE=deploy/compose.pilot.ghcr.yaml sh scripts/backup-pilot-daily.sh
+```
+
+Đặt lịch (3 giờ 15 mỗi ngày theo giờ của VPS; kiểm bằng `date`): `sudo crontab -e` rồi thêm một dòng, sửa đường dẫn cho đúng:
+
+```cron
+15 3 * * * cd /home/USER/seafood-deck && PILOT_COMPOSE_FILE=deploy/compose.pilot.ghcr.yaml sh scripts/backup-pilot-daily.sh >> _backups/daily.log 2>&1
+```
+
+Đọc `_backups/daily.log` để xem lần chạy gần nhất (mỗi dòng có giờ). Mã thoát khác 0: 2 sai cấu hình, 3 đang có lần chạy khác, 4 thiếu đĩa, 5 `db.sql` rỗng, 6 bước sao chép ra ngoài lỗi (bản local vẫn giữ).
+
+**Giới hạn cần biết:** các bản nằm cùng ổ đĩa với VPS, nên chúng cứu được lỗi deploy, hỏng dữ liệu hay xóa nhầm, nhưng KHÔNG cứu được khi mất cả VPS. Muốn chống mất VPS, đặt `BACKUP_OFFSITE_CMD` (chạy sau mỗi bản tốt, nhận đường dẫn bản backup làm đối số `$1`), ví dụ một script `rsync`/`scp` sang máy khác. Bản backup chứa dữ liệu riêng tư và không chứa secrets (`.local/pilot.env` phải lưu riêng); không đưa lên chỗ công khai. Mỗi quý nên thử phục hồi một bản vào project trống theo phần trên; trên máy local có `scripts/restore-check-pilot.mjs` (chỉ chạy vào project tách riêng, không bao giờ vào stack đang chạy).
+
 Signed URL tồn tại tối đa TTL (mặc định 120 giây); revoke chặn cấp URL mới ngay, URL đã cấp có thể còn dùng tới hết TTL. Bản online không hứa khả năng offline. Cần phê duyệt nội dung, lưu trữ, retention/backup và smoke test tại hạ tầng thật trước pilot khách.
 
 ## Demo kỹ thuật có fixture (tùy chọn riêng, chưa phải bộ khách)
