@@ -3505,6 +3505,14 @@
           },
           "targetLabel": {
             "type": "string"
+          },
+          "targetId": {
+            "type": "string",
+            "description": "Server-derived from the sender's own question (private target id); ignored when sent."
+          },
+          "itemLabel": {
+            "type": "string",
+            "description": "Server-derived label of the item behind the question; ignored when sent."
           }
         }
       },

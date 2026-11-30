@@ -407,6 +407,17 @@ export class FeedbackContextResponse {
   @ApiProperty({ required: false }) sessionId?: string;
   @ApiProperty({ required: false }) questionId?: string;
   @ApiProperty({ required: false }) targetLabel?: string;
+  @ApiProperty({
+    required: false,
+    description:
+      "Server-derived from the sender's own question (private target id); ignored when sent.",
+  })
+  targetId?: string;
+  @ApiProperty({
+    required: false,
+    description: 'Server-derived label of the item behind the question; ignored when sent.',
+  })
+  itemLabel?: string;
 }
 export class FeedbackSenderResponse {
   @ApiProperty({ enum: ['student', 'trial'] }) type!: 'student' | 'trial';

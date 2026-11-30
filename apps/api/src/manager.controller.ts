@@ -413,11 +413,27 @@ export class ManagerController {
         at: true,
       },
     });
-    return buildReport(
+    const report = buildReport(
       rows.map((r) => ({ ...r, at: r.at.toISOString() })),
       now,
       days,
     );
+    // An HS row's stored label is its answer code (or "Chưa đủ thông tin"): name it by the first
+    // line of the case prompt instead, keeping the stored label when the case is gone.
+    const hsIds = [
+      ...new Set(report.weakest.filter((w) => w.skill === 'hs').map((w) => w.targetId)),
+    ];
+    if (hsIds.length) {
+      const cases = await this.db.tradeScenario.findMany({ where: { id: { in: hsIds } } });
+      const prompts = new Map(
+        cases.map((c) => [c.id, (c.data as { prompt?: unknown } | null)?.prompt]),
+      );
+      for (const w of report.weakest) {
+        const prompt = w.skill === 'hs' ? prompts.get(w.targetId) : undefined;
+        if (typeof prompt === 'string' && prompt.trim()) w.label = prompt.split('\n')[0];
+      }
+    }
+    return report;
   }
 
   @ApiOkResponse({ type: ReportResponse })
@@ -442,8 +458,16 @@ export class ManagerController {
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="bao-cao-${report.days}.csv"`);
     return toCsv(
-      ['Mục', 'Kỹ năng', 'Số học viên', 'Số lượt', 'Số sai', 'Tỉ lệ sai'],
-      report.weakest.map((w) => [w.label, w.skill, w.learners, w.attempts, w.wrong, w.wrongRate]),
+      ['Mục', 'Kỹ năng', 'Số học viên', 'Số lượt', 'Số sai', 'Tỉ lệ sai', 'Mã mục'],
+      report.weakest.map((w) => [
+        w.label,
+        w.skill,
+        w.learners,
+        w.attempts,
+        w.wrong,
+        w.wrongRate,
+        w.targetId,
+      ]),
     );
   }
 }

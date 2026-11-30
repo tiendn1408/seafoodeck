@@ -50,3 +50,27 @@ export function parseFeedback(body: unknown): FeedbackInput {
   }
   return { kind: kind as FeedbackKind, message: text, page, context: kept };
 }
+
+/** Context keys only the server sets (derived from the session's own question); clients cannot. */
+export const FEEDBACK_SERVER_KEYS = ['targetId', 'itemLabel'] as const;
+
+/** The private question fields itemLabelOf reads (a subset of learning.ts PrivateQuestion). */
+export interface LabelledQuestion {
+  type: string;
+  targetId: string;
+  front?: string;
+  prompt: string;
+  options?: { id: string; label: string }[];
+  correct?: string;
+}
+
+/**
+ * The item a question is about, built like the attempt's targetLabel in learning.ts, except for HS
+ * cases: their correct option is the answer code (or "Chưa đủ thông tin"), not a name, so the first
+ * line of the case prompt is used.
+ */
+export function itemLabelOf(q: LabelledQuestion): string {
+  const firstLine = q.prompt.split('\n')[0];
+  if (q.type === 'hs') return firstLine;
+  return q.front ?? q.options?.find((o) => o.id === q.correct)?.label ?? firstLine;
+}

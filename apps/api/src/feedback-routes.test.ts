@@ -6,7 +6,7 @@ import type { Response } from 'express';
 import type { Db } from './db';
 import type { ActorRequest } from './security';
 import type { ProgressService } from './progress.service';
-import { FeedbackController } from './feedback.controller';
+import { FEEDBACK_GLOBAL_PER_HOUR, FeedbackController } from './feedback.controller';
 import { ManagerController } from './manager.controller';
 
 const NOW = Date.parse('2026-11-30T12:00:00.000Z');
@@ -64,6 +64,60 @@ const attempt = (userId: string, n: number, over: Record<string, unknown> = {}) 
   ...over,
 });
 let attempts: ReturnType<typeof attempt>[] = [];
+interface QuestionRow {
+  id: string;
+  sessionId: string;
+  actorId: string;
+  private: Record<string, unknown>;
+}
+const questions: QuestionRow[] = [
+  {
+    id: 'q-image',
+    sessionId: 'gs-1',
+    actorId: 'auth-s1',
+    private: {
+      type: 'image',
+      targetId: 'item-image',
+      prompt: 'Ảnh này là loài nào?',
+      options: [
+        { id: 'o1', label: 'Cá thu' },
+        { id: 'o2', label: 'Cá ngừ vây vàng' },
+      ],
+      correct: 'o2',
+    },
+  },
+  {
+    id: 'q-flash',
+    sessionId: 'gs-1',
+    actorId: 'auth-s1',
+    private: {
+      type: 'flashcard',
+      targetId: 'item-flash',
+      front: 'Tôm sú',
+      prompt: 'Tên tiếng Anh',
+    },
+  },
+  {
+    id: 'q-hs',
+    sessionId: 'gs-1',
+    actorId: 'auth-s1',
+    private: {
+      type: 'hs',
+      targetId: 'case-1',
+      prompt: 'Lô cá ngừ đông lạnh nguyên con\nBên bán: ...',
+      options: [{ id: 'h1', label: '0303.42' }],
+      correct: 'h1',
+    },
+  },
+  {
+    id: 'q-other',
+    sessionId: 'gs-2',
+    actorId: 'auth-s2',
+    private: { type: 'flashcard', targetId: 'item-other', front: 'Mực', prompt: 'Tên tiếng Nhật' },
+  },
+];
+let scenarios: { id: string; data: unknown }[] = [];
+let scenarioCalls: string[][] = [];
 let lastAttemptWhere: Where | undefined;
 
 const matchFeedback =
@@ -108,6 +162,23 @@ const db = {
       const hit = feedback.filter((f) => f.id === arg.where.id);
       for (const f of hit) Object.assign(f, arg.data);
       return { count: hit.length };
+    },
+  },
+  question: {
+    findFirst: async (arg: {
+      where: { id: string; sessionId: string; session: { actorId: string } };
+    }) =>
+      questions.find(
+        (q) =>
+          q.id === arg.where.id &&
+          q.sessionId === arg.where.sessionId &&
+          q.actorId === arg.where.session?.actorId,
+      ) ?? null,
+  },
+  tradeScenario: {
+    findMany: async (arg: { where: { id: { in: string[] } } }) => {
+      scenarioCalls.push(arg.where.id.in);
+      return scenarios.filter((c) => arg.where.id.in.includes(c.id));
     },
   },
   user: {
@@ -434,8 +505,153 @@ test('GET /manager/report.csv: BOM, Vietnamese header, formulas neutralised like
   assert.match(res.headers['Content-Disposition'], /^attachment; filename="bao-cao-[\w-]+\.csv"$/);
   const lines = csv.split('\r\n');
   assert.ok(csv.startsWith('﻿'));
-  assert.equal(lines[0], '﻿Mục,Kỹ năng,Số học viên,Số lượt,Số sai,Tỉ lệ sai');
-  assert.equal(lines[1], "'=cmd,name:vi,2,3,2,0.667");
+  assert.equal(lines[0], '﻿Mục,Kỹ năng,Số học viên,Số lượt,Số sai,Tỉ lệ sai,Mã mục');
+  assert.equal(lines[1], "'=cmd,name:vi,2,3,2,0.667,item-A");
   assert.equal(lines.length, 3);
   assert.ok(!/s1|s2|name-/.test(csv));
+});
+
+const oldRows = (n: number, minutesAgo: number, actorId = 'flood') => {
+  for (let i = 0; i < n; i++)
+    feedback.push({
+      id: `${actorId}-${minutesAgo}-${i}`,
+      actorId: `${actorId}-${i}`,
+      userId: null,
+      role: 'learner',
+      kind: 'idea',
+      message: 'x',
+      page: '/',
+      context: {},
+      createdAt: new Date(NOW - minutesAgo * 60_000),
+      seenAt: null,
+      seenBy: null,
+    });
+};
+
+test('POST /feedback: global cap of 200 per hour across all sessions', async () => {
+  assert.equal(FEEDBACK_GLOBAL_PER_HOUR, 200);
+  reset();
+  oldRows(50, 61); // older than an hour: never counted
+  oldRows(198, 30);
+  // The 199th row of the hour passes.
+  assert.equal(await status(() => sender.create(asStudent, body())), 200);
+  // With 199 rows in the hour the next one (the 200th) still passes.
+  assert.equal(await status(() => sender.create(asTrial, body())), 200);
+  let err: HttpException | undefined;
+  try {
+    await sender.create(req('learner', 'auth-new'), body());
+  } catch (e) {
+    err = e as HttpException;
+  }
+  assert.equal(err?.getStatus(), 429);
+  assert.equal(err?.message, 'Bạn đã gửi quá nhiều góp ý; thử lại sau.');
+  assert.equal(feedback.filter((f) => f.createdAt >= new Date(NOW - HOUR)).length, 200);
+});
+
+test('POST /feedback: 199 rows in the hour pass, 200 is 429; the per-session limit still applies', async () => {
+  reset();
+  oldRows(199, 10);
+  assert.equal(await status(() => sender.create(asStudent, body())), 200); // 200th row stored
+  assert.equal(await status(() => sender.create(req('learner', 'auth-x'), body())), 429);
+  reset();
+  oldRows(100, 10);
+  for (let i = 0; i < 10; i++) await sender.create(asStudent, body());
+  assert.equal(await status(() => sender.create(asStudent, body())), 429); // per session
+  assert.equal(await status(() => sender.create(asTrial, body())), 200);
+});
+
+test("POST /feedback: server adds targetId and itemLabel for the sender's own question", async () => {
+  reset();
+  const send = (questionId: string, r = asStudent, extra: Record<string, string> = {}) =>
+    sender.create(
+      r,
+      body('sai', {
+        context: { sessionId: 'gs-1', questionId, targetLabel: 'Ảnh này là loài nào?', ...extra },
+      }),
+    );
+  await send('q-image');
+  await send('q-flash');
+  await send('q-hs');
+  assert.deepEqual(
+    feedback.map((f) => {
+      const c = f.context as Record<string, string>;
+      return [c.targetId, c.itemLabel, c.targetLabel];
+    }),
+    [
+      ['item-image', 'Cá ngừ vây vàng', 'Ảnh này là loài nào?'],
+      ['item-flash', 'Tôm sú', 'Ảnh này là loài nào?'],
+      ['case-1', 'Lô cá ngừ đông lạnh nguyên con', 'Ảnh này là loài nào?'],
+    ],
+  );
+});
+
+test('POST /feedback: foreign, expired or missing questions add no server keys; client values ignored', async () => {
+  reset();
+  const ctxs = [
+    { sessionId: 'gs-2', questionId: 'q-other' }, // another actor's question
+    { sessionId: 'gs-1', questionId: 'q-gone' }, // expired / deleted
+    { sessionId: 'gs-2', questionId: 'q-image' }, // wrong session for the question
+    { questionId: 'q-image' }, // no session id
+    { targetId: 'forged', itemLabel: 'forged' }, // client-supplied server keys
+  ];
+  for (const context of ctxs) await sender.create(asStudent, body('x', { context }));
+  for (const f of feedback) {
+    const c = f.context as Record<string, string>;
+    assert.equal(c.targetId, undefined);
+    assert.equal(c.itemLabel, undefined);
+  }
+  assert.equal(feedback.length, ctxs.length);
+  // A forged value next to a real question is replaced by the server's.
+  await sender.create(
+    asStudent,
+    body('x', {
+      context: {
+        sessionId: 'gs-1',
+        questionId: 'q-flash',
+        targetId: 'forged',
+        itemLabel: 'forged',
+      },
+    }),
+  );
+  const last = feedback[feedback.length - 1].context as Record<string, string>;
+  assert.deepEqual([last.targetId, last.itemLabel], ['item-flash', 'Tôm sú']);
+});
+
+test('GET /manager/report: HS rows named by the case prompt; missing case keeps the stored label', async () => {
+  const hs = (userId: string, n: number, targetId: string, label: string) =>
+    attempt(userId, n, { targetId, skill: 'hs', mode: 'hs', label });
+  attempts = [
+    hs('s1', 1, 'case-1', '0303.42'),
+    hs('s2', 2, 'case-1', '0303.42'),
+    hs('s2', 3, 'case-1', '0303.42'),
+    hs('s1', 4, 'case-2', 'Chưa đủ thông tin'),
+    hs('s2', 5, 'case-2', 'Chưa đủ thông tin'),
+    hs('s4', 6, 'case-2', 'Chưa đủ thông tin'),
+    attempt('s1', 7),
+    attempt('s2', 8),
+    attempt('s4', 9),
+  ];
+  scenarios = [
+    { id: 'case-1', data: { prompt: 'Lô cá ngừ đông lạnh nguyên con\nBên bán: ...' } },
+    { id: 'case-other', data: { prompt: 'Không có trong báo cáo' } },
+  ];
+  scenarioCalls = [];
+  const r = await manager.report(asManager, '30');
+  const byId = Object.fromEntries(r.weakest.map((w) => [w.targetId, w.label]));
+  assert.deepEqual(byId, {
+    'case-1': 'Lô cá ngừ đông lạnh nguyên con',
+    'case-2': 'Chưa đủ thông tin', // case gone: stored label
+    'item-A': 'Cá ngừ',
+  });
+  assert.equal(scenarioCalls.length, 1);
+  assert.deepEqual([...scenarioCalls[0]].sort(), ['case-1', 'case-2']);
+  const csv = (await manager.reportCsv(asManager, '30', fakeRes())).split('\r\n');
+  assert.equal(csv[0], '﻿Mục,Kỹ năng,Số học viên,Số lượt,Số sai,Tỉ lệ sai,Mã mục');
+  assert.ok(csv.includes('Lô cá ngừ đông lạnh nguyên con,hs,2,3,3,1,case-1'), csv.join('\n'));
+  assert.ok(csv.includes('Chưa đủ thông tin,hs,3,3,3,1,case-2'), csv.join('\n'));
+  // No HS rows: no scenario lookup.
+  attempts = [attempt('s1', 1), attempt('s2', 2), attempt('s4', 3)];
+  scenarioCalls = [];
+  await manager.report(asManager, '30');
+  assert.equal(scenarioCalls.length, 0);
 });

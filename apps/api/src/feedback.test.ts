@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BadRequestException } from '@nestjs/common';
-import { FEEDBACK_KINDS, parseFeedback } from './feedback';
+import { FEEDBACK_KINDS, itemLabelOf, parseFeedback } from './feedback';
 
 const ok = { kind: 'bug', message: 'Ảnh bị mờ', page: '/learn/flashcard' };
 const rejects = (body: unknown, pattern: RegExp) =>
@@ -67,4 +67,42 @@ test('unknown kind, long page, bad context values and non-object bodies are reje
   rejects({ ...ok, context: 'x' }, /ngữ cảnh/i);
   for (const body of [null, undefined, 'text', 5, ['bug'], () => ok])
     rejects(body, /góp ý không hợp lệ/i);
+});
+
+test('parseFeedback drops client-supplied server keys targetId and itemLabel', () => {
+  const r = parseFeedback({ ...ok, context: { questionId: 'q1', targetId: 't', itemLabel: 'x' } });
+  assert.deepEqual(r.context, { questionId: 'q1' });
+});
+
+test('itemLabelOf: the item name per question type; HS uses the prompt first line', () => {
+  const opts = [
+    { id: 'a', label: 'Cá ngừ' },
+    { id: 'b', label: 'Cá thu' },
+  ];
+  const base = { targetId: 't', prompt: 'Chọn tên đúng\ndòng hai' };
+  assert.equal(
+    itemLabelOf({ ...base, type: 'flashcard', front: 'Tôm sú', prompt: 'Tên khoa học' }),
+    'Tôm sú',
+  );
+  assert.equal(itemLabelOf({ ...base, type: 'image', options: opts, correct: 'b' }), 'Cá thu');
+  assert.equal(itemLabelOf({ ...base, type: 'listening', options: opts, correct: 'a' }), 'Cá ngừ');
+  assert.equal(
+    itemLabelOf({ ...base, type: 'match', prompt: 'Ghép tên thương mại' }),
+    'Ghép tên thương mại',
+  );
+  assert.equal(
+    itemLabelOf({
+      ...base,
+      type: 'hs',
+      prompt: 'Lô cá ngừ đông lạnh nguyên con\nChi tiết',
+      options: [{ id: 'c', label: '0303.42' }],
+      correct: 'c',
+    }),
+    'Lô cá ngừ đông lạnh nguyên con',
+  );
+  // No front and no matching option: the prompt's first line.
+  assert.equal(
+    itemLabelOf({ ...base, type: 'image', options: opts, correct: 'zz' }),
+    'Chọn tên đúng',
+  );
 });
