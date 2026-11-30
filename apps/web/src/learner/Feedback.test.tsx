@@ -75,19 +75,63 @@ describe('FeedbackButton', () => {
     expect(document.activeElement).toBe(opener);
   });
 
-  it('keeps Tab inside the dialog', async () => {
+  it('wraps Tab from the last control to the first and Shift+Tab back', async () => {
     await open();
     type('Có lỗi');
-    const focusables = [
-      ...dialog()!.querySelectorAll<HTMLElement>('button:not([disabled]), textarea, input:checked'),
-    ];
-    const first = focusables[0];
-    const last = focusables[focusables.length - 1];
+    // Named independently of the implementation: the checked kind opens the order, sending ends it.
+    const first = radio('Lỗi');
+    const last = send();
     act(() => last.focus());
     tab();
     expect(document.activeElement).toBe(first);
     tab(true);
     expect(document.activeElement).toBe(last);
+  });
+
+  it('pulls Tab and Shift+Tab into the dialog when focus is outside it (clicked sheet text)', async () => {
+    await open();
+    type('Có lỗi');
+    act(() => (document.activeElement as HTMLElement).blur());
+    expect(document.activeElement).toBe(document.body);
+    tab();
+    expect(document.activeElement).toBe(radio('Lỗi'));
+    act(() => (document.activeElement as HTMLElement).blur());
+    tab(true);
+    expect(document.activeElement).toBe(send());
+  });
+
+  it('keeps Tab on the only control after sending', async () => {
+    await open();
+    type('Cảm ơn');
+    await click(send());
+    const done = button(dialog()!, 'Đóng');
+    expect(document.activeElement).toBe(done);
+    tab();
+    expect(document.activeElement).toBe(done);
+    tab(true);
+    expect(document.activeElement).toBe(done);
+    act(() => done.blur());
+    tab();
+    expect(document.activeElement).toBe(done);
+  });
+
+  it('a press that starts in the text box and ends on the backdrop does not close', async () => {
+    await open();
+    type('Nội dung dài đang chọn');
+    const backdrop = dialog()!.parentElement!;
+    act(() => void textarea().dispatchEvent(new Event('pointerdown', { bubbles: true })));
+    act(() => void backdrop.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(dialog()).not.toBeNull();
+    expect(textarea().value).toBe('Nội dung dài đang chọn');
+  });
+
+  it('a press and click on the backdrop closes and returns focus', async () => {
+    const host = await open();
+    const backdrop = dialog()!.parentElement!;
+    act(() => void backdrop.dispatchEvent(new Event('pointerdown', { bubbles: true })));
+    act(() => void backdrop.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(dialog()).toBeNull();
+    expect(document.activeElement).toBe(button(host, 'Góp ý'));
   });
 
   it('offers the three kinds as one radio group, "Lỗi" by default', async () => {

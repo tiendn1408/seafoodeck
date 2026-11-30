@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { MessageSquareText } from 'lucide-react';
 import { api, type FeedbackCreated, type FeedbackKind, type FeedbackRequest } from '../pilot/api';
@@ -49,6 +49,7 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
   const [sent, setSent] = useState(false);
   const sheet = useRef<HTMLDivElement>(null);
   const done = useRef<HTMLButtonElement>(null);
+  const pressedOutside = useRef(false);
   const close = useRef(onClose);
   useEffect(() => {
     close.current = onClose;
@@ -58,11 +59,30 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     sheet.current?.querySelector<HTMLElement>('input:checked')?.focus();
   }, []);
-  // Escape is heard on the document: Safari gives a clicked button no focus, so a key event on
-  // the dialog itself might never come.
+  // Escape and Tab are heard on the document: Safari gives a clicked button no focus, and a click
+  // on plain sheet text leaves focus on <body>, so a key event on the dialog might never come.
+  // Tab wraps last -> first and Shift+Tab first -> last; from outside it is pulled back in.
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') close.current();
+      if (e.key === 'Escape') {
+        close.current();
+        return;
+      }
+      const root = sheet.current;
+      if (e.key !== 'Tab' || !root) return;
+      const stops = tabStops(root);
+      if (!stops.length) return;
+      const first = stops[0];
+      const last = stops[stops.length - 1];
+      const at = document.activeElement;
+      const outside = !root.contains(at);
+      if (e.shiftKey && (outside || at === first)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (outside || at === last)) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -71,22 +91,6 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     if (sent) done.current?.focus();
   }, [sent]);
-
-  function trapTab(e: KeyboardEvent<HTMLDivElement>) {
-    if (e.key !== 'Tab' || !sheet.current) return;
-    const stops = tabStops(sheet.current);
-    if (!stops.length) return;
-    const first = stops[0];
-    const last = stops[stops.length - 1];
-    const at = document.activeElement;
-    if (e.shiftKey && (at === first || !sheet.current.contains(at))) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && (at === last || !sheet.current.contains(at))) {
-      e.preventDefault();
-      first.focus();
-    }
-  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -114,8 +118,15 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
   return (
     <div
       className="feedback-backdrop"
+      // Closes only for a press that both starts and ends on the backdrop: selecting text in the
+      // box and releasing outside the sheet must not throw the draft away.
+      onPointerDown={(e) => {
+        pressedOutside.current = e.target === e.currentTarget;
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        const outside = pressedOutside.current;
+        pressedOutside.current = false;
+        if (outside && e.target === e.currentTarget) onClose();
       }}
     >
       <div
@@ -124,7 +135,6 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
         aria-modal="true"
         aria-labelledby={titleId}
         ref={sheet}
-        onKeyDown={trapTab}
       >
         <h2 className="feedback-title" id={titleId}>
           Góp ý
