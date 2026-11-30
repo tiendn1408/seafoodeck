@@ -27,6 +27,7 @@ import {
   type Game,
   type Reveal,
   type Score,
+  type StepResult,
 } from '../../pilot/api';
 import { Pronunciation } from '../../pilot/Media';
 import { MachineVoice } from '../../pilot/MachineVoice';
@@ -36,6 +37,7 @@ import { lightItem, useCatalogItem, type SpeciesRef } from './species';
 import type { Job } from './submitQueue';
 import { pairCombo } from './combo';
 import { timeoutKey } from './sessionTimer';
+import { HsSteps, HsStepsResult } from './HsSteps';
 
 /** The flashcard prompt names the language being asked; the code and lang follow from it. */
 const answerLanguage: Record<string, { code: string; lang: string; skill: string }> = {
@@ -172,6 +174,7 @@ function Feedback({ q, result }: { q: ApiQuestion; result: Score }) {
           </span>
         </p>
       )}
+      {result.steps?.length ? <HsStepsResult steps={result.steps} view={q.steps} /> : null}
       {result.correctPairs && (
         <ul>
           {Object.entries(result.correctPairs).map(([l, r]) => (
@@ -253,6 +256,8 @@ export function QuestionView({
       followUpId?: string;
       pairs?: Record<string, string>;
       flipped?: boolean;
+      /** HS guide step: the pick of the current step, not yet committed. */
+      stepOptionId?: string;
     }>(draftKey, {}),
   );
   const [reveal, setReveal] = useState<Reveal | null>(null),
@@ -261,7 +266,9 @@ export function QuestionView({
     [left, setLeft] = useState(''),
     [image, setImage] = useState(q.image?.url),
     [broken, setBroken] = useState(q.unavailable),
-    [refreshed, setRefreshed] = useState(false);
+    [refreshed, setRefreshed] = useState(false),
+    [stepError, setStepError] = useState(''),
+    [stepPending, setStepPending] = useState(false);
   const [imageGeneration, setImageGeneration] = useState(0);
   const tokenKey = draftKey + ':key';
   const [token] = useState(() => readLocal(tokenKey, '') || crypto.randomUUID());
@@ -280,6 +287,14 @@ export function QuestionView({
   useEffect(() => {
     writeLocal(tokenKey, token);
   }, [token, tokenKey]);
+  // After a step commit the pressed button unmounts (or is disabled): move keyboard and screen
+  // reader focus to the new current step's heading, or to "Bước cuối" once every step is in.
+  // Only after a successful commit; never on mount, reload or error.
+  const [stepFocus, setStepFocus] = useState(0);
+  useEffect(() => {
+    if (!stepFocus) return;
+    section.current?.querySelector<HTMLElement>('[data-step-focus]')?.focus();
+  }, [stepFocus]);
   async function flip() {
     try {
       setReveal(await api<Reveal>(`/learning/sessions/${game.id}/questions/${q.id}/reveal`, {}));
@@ -366,6 +381,31 @@ export function QuestionView({
   }
   const done = !!q.result;
   const result = q.result;
+  // HS guide steps: the code question (options and its actions) opens once every step is
+  // committed; a step pick is final on the server, so the next step comes from a refresh.
+  const codeOpen = !q.steps?.length || q.steps.every((s) => s.picked);
+  async function submitStep() {
+    const n = q.steps?.findIndex((s) => !s.picked) ?? -1;
+    const optionId = draft.stepOptionId;
+    if (n < 0 || !optionId || stepPending || timeUp) return;
+    setStepPending(true);
+    setStepError('');
+    try {
+      await api<StepResult>(`/learning/sessions/${game.id}/questions/${q.id}/steps/${n}`, {
+        optionId,
+      });
+      await onRefresh();
+      // Read the draft as stored: the question may have changed while the request was out.
+      const stored = readLocal<typeof draft>(draftKey, {});
+      delete stored.stepOptionId;
+      update(stored);
+      setStepFocus((n) => n + 1);
+    } catch (e) {
+      setStepError((e as Error).message);
+    } finally {
+      setStepPending(false);
+    }
+  }
   // Per left option in displayed order: an unpaired option counts as wrong. The streak (display
   // only) is shown only once an answered, not skipped, result exists, so nothing leaks early.
   const pairRight = (q.left ?? []).map((o) => {
@@ -441,7 +481,19 @@ export function QuestionView({
         </select>
       </label>
     ) : null;
-  const actions = !done && (
+  const steps =
+    q.steps?.length && !done ? (
+      <HsSteps
+        steps={q.steps}
+        current={draft.stepOptionId}
+        pending={stepPending}
+        error={stepError}
+        locked={timeUp}
+        onPick={(optionId) => update({ ...draft, stepOptionId: optionId })}
+        onSubmitStep={() => void submitStep()}
+      />
+    ) : null;
+  const actions = !done && codeOpen && (
     <div className="pilot-actions study-actions">
       <button
         className="btn primary"
@@ -716,9 +768,21 @@ export function QuestionView({
             </div>
           </div>
         ) : (
-          options
+          <>
+            {steps}
+            {codeOpen && (
+              <>
+                {q.steps?.length && !done ? (
+                  <p className="hs-step-label" tabIndex={-1} data-step-focus="">
+                    Bước cuối
+                  </p>
+                ) : null}
+                {options}
+              </>
+            )}
+          </>
         )}
-        {followUp}
+        {codeOpen && followUp}
         {actions}
         {feedback}
         {next}

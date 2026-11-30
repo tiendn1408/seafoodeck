@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from '@web/pilot/api';
+import { StepFields, stepProblem, stepsPayload, type StepDraft } from './StepFields';
 import './admin.css';
 export interface AdminTariff {
   id: string;
@@ -23,6 +24,14 @@ const factLabels: Record<string, string> = {
   seasoned: 'Tẩm ướp',
   smoked: 'Hun khói',
 };
+interface StoredStep {
+  prompt?: unknown;
+  options?: { label: string; correct: boolean }[];
+  trap?: unknown;
+}
+/** Guide steps live under `guideSteps`; the older `steps` key of legacy content is not read. */
+const guideSteps = (s: AdminScenario): StoredStep[] =>
+  Array.isArray(s.data.guideSteps) ? (s.data.guideSteps as StoredStep[]) : [];
 export function HsAdmin({
   revisionId,
   tariffs,
@@ -48,6 +57,7 @@ export function HsAdmin({
     [wrong, setWrong] = useState(''),
     [requiredFact, setRequiredFact] = useState('filleted'),
     [followUp, setFollowUp] = useState(''),
+    [steps, setSteps] = useState<StepDraft[]>([]),
     [message, setMessage] = useState(''),
     [busy, setBusy] = useState(false);
   const [facts, setFacts] = useState<Record<string, string>>({
@@ -169,6 +179,12 @@ export function HsAdmin({
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            const activeSteps = kind === 'code' ? steps : [];
+            const problem = stepProblem(activeSteps);
+            if (problem) {
+              setMessage(problem);
+              return;
+            }
             const options = [
               ...(kind === 'code'
                 ? [{ label: referenceCode, correct: true }]
@@ -196,6 +212,7 @@ export function HsAdmin({
                   ]),
                 ),
                 options,
+                ...(activeSteps.length ? { guideSteps: stepsPayload(activeSteps) } : {}),
                 ...(kind === 'insufficient'
                   ? {
                       requiredFact,
@@ -277,6 +294,7 @@ export function HsAdmin({
               </label>
             </>
           )}
+          {kind === 'code' && <StepFields steps={steps} onChange={setSteps} />}
           <label>
             Mã gây nhiễu, cách nhau bằng dấu phẩy
             <input value={wrong} onChange={(e) => setWrong(e.target.value)} />
@@ -302,6 +320,7 @@ export function HsAdmin({
             {s.status === 'approved' ? 'Đã duyệt' : 'Chờ duyệt'} ·{' '}
             {tariffs.find((t) => t.id === s.tariffId)?.code ?? 'Chưa có tham chiếu'}
           </p>
+          {guideSteps(s).length > 0 && <p>Bước dẫn: {guideSteps(s).length}</p>}
           <details>
             <summary>Dữ kiện, đáp án và giải thích để duyệt</summary>
             <ul>
@@ -319,6 +338,22 @@ export function HsAdmin({
                 </li>
               ))}
             </ul>
+            {guideSteps(s).map((st, i) => (
+              <div key={`step-${i}`}>
+                <p>
+                  Bước {i + 1}: {String(st.prompt ?? '')}
+                </p>
+                <ul>
+                  {(Array.isArray(st.options) ? st.options : []).map((o, j) => (
+                    <li key={j}>
+                      {o.label}
+                      {o.correct ? ' · Đáp án đúng' : ''}
+                    </li>
+                  ))}
+                </ul>
+                {typeof st.trap === 'string' && st.trap.trim() && <p>Bẫy: {st.trap}</p>}
+              </div>
+            ))}
             <p>{String(s.data.explanation ?? '')}</p>
           </details>
           <button

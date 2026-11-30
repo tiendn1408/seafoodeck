@@ -26,7 +26,33 @@ import {
   studentId,
   summarize,
 } from './progress.service';
+import { validateSteps, type HsStep } from './hs';
 type Option = { id: string; label: string };
+/** A guide step in a question's private JSON; `picked` is the learner's first, final pick. */
+export interface PrivateStep {
+  prompt: string;
+  options: Option[];
+  correct: string;
+  trap?: string;
+  picked?: string;
+}
+/** A guide step as the session view sends it: answers only once the step is committed. */
+export interface ViewStep {
+  prompt: string;
+  options: Option[];
+  picked?: string;
+  correct?: boolean;
+  correctOption?: string;
+  trap?: string;
+}
+export interface StepResult {
+  step: number;
+  picked: string;
+  correct: boolean;
+  correctOption: string;
+  trap?: string;
+  allCommitted: boolean;
+}
 export interface PrivateQuestion {
   type: string;
   targetId: string;
@@ -47,6 +73,7 @@ export interface PrivateQuestion {
   correctFollowUp?: string;
   followUpRequiredFor?: string;
   catalog?: string;
+  steps?: PrivateStep[];
 }
 export function shuffled<T>(rows: T[]) {
   const result = [...rows];
@@ -120,6 +147,41 @@ export function selectHsCases<
   }
   return rows.slice(0, 3);
 }
+/** Session copy of a case's guide steps: options shuffled, random ids, nothing picked yet. */
+export function buildPrivateSteps(steps: HsStep[]): PrivateStep[] {
+  return steps.map((step) => {
+    const opts = shuffled(step.options.map((o) => ({ ...o, id: randomUUID() })));
+    return {
+      prompt: step.prompt,
+      options: opts.map((o) => ({ id: o.id, label: o.label })),
+      correct: opts.find((o) => o.correct)!.id,
+      // A blank (whitespace-only) trap counts as no trap.
+      ...(step.trap?.trim() ? { trap: step.trap } : {}),
+    };
+  });
+}
+const stepFeedback = (s: PrivateStep) => ({
+  picked: s.picked!,
+  correct: s.picked === s.correct,
+  correctOption: s.correct,
+  ...(s.trap ? { trap: s.trap } : {}),
+});
+/**
+ * Committed steps with their feedback, then the first uncommitted step without answers; later
+ * steps are not sent. Once the case has an attempt every step is sent (a step left uncommitted by
+ * a skip still carries no answer, like a skipped question).
+ */
+export function viewSteps(steps: PrivateStep[], attempted: boolean): ViewStep[] {
+  const out: ViewStep[] = [];
+  for (const s of steps) {
+    if (s.picked) out.push({ prompt: s.prompt, options: s.options, ...stepFeedback(s) });
+    else {
+      out.push({ prompt: s.prompt, options: s.options });
+      if (!attempted) break;
+    }
+  }
+  return out;
+}
 export function canonical(value: unknown): string {
   if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
   if (value && typeof value === 'object')
@@ -146,6 +208,11 @@ export function grade(q: PrivateQuestion, answer: Record<string, unknown>) {
     if (!['known', 'again'].includes(String(answer.rating)))
       throw new BadRequestException('Cần tự đánh giá thẻ.');
     return { answered: true, skipped: false, correct: answer.rating === 'known', selfRated: true };
+  }
+  let stepsRight = true;
+  if (q.steps?.length) {
+    if (q.steps.some((s) => !s.picked)) throw new BadRequestException('Cần nộp xong các bước dẫn.');
+    stepsRight = q.steps.every((s) => s.picked === s.correct);
   }
   let correct: boolean;
   if (q.type === 'match') {
@@ -180,7 +247,7 @@ export function grade(q: PrivateQuestion, answer: Record<string, unknown>) {
       answer.optionId === q.correct &&
       (!q.correctFollowUp || answer.followUpId === q.correctFollowUp);
   }
-  return { answered: true, skipped: false, correct, selfRated: false };
+  return { answered: true, skipped: false, correct: correct && stepsRight, selfRated: false };
 }
 /**
  * Content fingerprints for logged targets: HS targets are TradeScenario ids; every other target
@@ -305,7 +372,11 @@ export class Learning {
       const old = await this.session(actor, reviewOf);
       questions = old.questions
         .filter((q) => q.attempt && !(q.attempt.result as { correct: boolean }).correct)
-        .map((q) => q.private as unknown as PrivateQuestion);
+        .map((q) => q.private as unknown as PrivateQuestion)
+        // A retry answers the guide steps again: the old session's picks stay in that session.
+        .map((q) =>
+          q.steps ? { ...q, steps: q.steps.map((st) => ({ ...st, picked: undefined })) } : q,
+        );
       if (!questions.length) throw new BadRequestException('Không có câu cần làm lại.');
       if (old.releaseId !== release.id)
         throw new ConflictException('Bộ học đã đổi; lịch sử cũ giữ riêng.');
@@ -486,12 +557,18 @@ export class Learning {
         const scenarios = selectHsCases(availableScenarios, focusCaseId);
         if (scenarios.length < 3) throw new BadRequestException('Chưa đủ 3 hồ sơ HS cho bộ này.');
         for (const s of scenarios) {
-          const data = s.data as {
+          const data = s.data as unknown as {
             prompt: string;
+            kind?: string;
             options: { label: string; correct: boolean }[];
             followUps?: { label: string; correct: boolean }[];
             explanation: string;
+            // Legacy content may carry an older `steps` key of another shape; it is not read.
+            guideSteps?: HsStep[];
           };
+          // A stored case with broken steps (or steps on a non-code case) is a 400 like any
+          // other unusable case; server-chosen review skips it.
+          if (data.guideSteps !== undefined) validateSteps(data.guideSteps, String(data.kind));
           const opts = data.options.map((o) => ({ ...o, id: randomUUID() })),
             fups = (
               data.followUps ?? [
@@ -515,6 +592,7 @@ export class Learning {
             catalog: s.tariff
               ? `${s.tariff.market} · ${s.tariff.version} · Cấp ${s.tariff.level} số`
               : 'VN · Cần đối chiếu nguồn',
+            ...(data.guideSteps?.length ? { steps: buildPrivateSteps(data.guideSteps) } : {}),
           });
         }
       }
@@ -570,12 +648,14 @@ export class Learning {
             if (!a || a.revokedAt) unavailable = true;
             else image = await this.media.url(a);
           }
+          // The code options wait until every guide step is committed (or the case is answered).
+          const showOptions = !q.steps?.length || q.steps.every((st) => st.picked) || !!row.attempt;
           return {
             id: row.id,
             type: q.type,
             prompt: q.prompt,
             front: q.front,
-            options: q.options,
+            options: showOptions ? q.options : undefined,
             left: q.left,
             right: q.right,
             followUps: q.followUps,
@@ -584,6 +664,7 @@ export class Learning {
             audio: q.type === 'listening' ? image : undefined,
             unavailable,
             result: row.attempt?.result,
+            ...(q.steps?.length ? { steps: viewSteps(q.steps, !!row.attempt) } : {}),
           };
         }),
       ),
@@ -604,6 +685,55 @@ export class Learning {
       ? await this.db.mediaAsset.findUnique({ where: { id: detail.audioAssetId } })
       : null;
     return { ...detail, audio: asset && !asset.revokedAt ? await this.media.url(asset) : null };
+  }
+  /**
+   * Commits guide step `n` of an HS case. The first stored pick is final: a later call (any option
+   * of that step) returns the stored result. Steps go in order and close once the case has an
+   * attempt.
+   */
+  async commitStep(
+    actor: AuthSession,
+    sessionId: string,
+    questionId: string,
+    n: number,
+    optionId: string,
+  ): Promise<StepResult> {
+    const s = await this.session(actor, sessionId);
+    if (!s.questions.some((q) => q.id === questionId)) throw new NotFoundException();
+    return withSerializableRetry(() =>
+      this.db.$transaction(
+        async (tx) => {
+          const row = await tx.question.findFirst({
+            where: { id: questionId, sessionId: s.id },
+            include: { attempt: true },
+          });
+          if (!row) throw new NotFoundException();
+          const q = row.private as unknown as PrivateQuestion;
+          if (!q.steps?.length) throw new BadRequestException('Câu này không có bước dẫn.');
+          if (row.attempt) throw new BadRequestException('Câu đã nộp; không nộp thêm bước.');
+          if (!Number.isInteger(n) || n < 0 || n >= q.steps.length)
+            throw new BadRequestException('Bước không hợp lệ.');
+          const step = q.steps[n];
+          if (typeof optionId !== 'string' || !step.options.some((o) => o.id === optionId))
+            throw new BadRequestException('Lựa chọn không thuộc bước này.');
+          if (!step.picked) {
+            if (n > 0 && !q.steps[n - 1].picked)
+              throw new BadRequestException('Cần nộp bước trước.');
+            step.picked = optionId;
+            await tx.question.update({
+              where: { id: questionId },
+              data: { private: JSON.parse(JSON.stringify(q)) as Prisma.InputJsonValue },
+            });
+          }
+          return {
+            step: n,
+            ...stepFeedback(step),
+            allCommitted: q.steps.every((st) => st.picked),
+          };
+        },
+        { isolationLevel: 'Serializable' },
+      ),
+    );
   }
   /** Graded entries of the actor's own session with the student's next review in days. */
   async summary(actor: AuthSession, sessionId: string) {
@@ -703,6 +833,9 @@ export class Learning {
         : {}),
       ...(!scored.skipped
         ? { source: q.source, correctOption: q.correct, correctPairs: q.pairs, reveal: q.reveal }
+        : {}),
+      ...(q.steps?.length && !scored.skipped
+        ? { steps: q.steps.map((st) => ({ prompt: st.prompt, ...stepFeedback(st) })) }
         : {}),
     };
     const userId = actor.role === 'student' ? actor.userId : null;

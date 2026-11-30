@@ -76,3 +76,12 @@ Chủ dự án muốn **xong hết giai đoạn 3 rồi mới đưa lên VPS m�
 - Đã kiểm trong Chromium và WebKit thật: hết giờ khi mất mạng thì không đổi được lựa chọn, có nút "Thử lại", nối mạng lại thì nộp đủ và sang tổng kết với cùng khóa; thanh học ở 320 px không tràn, nút công tắc cao 44 px.
 - API đã đổi (câu trả lời timeout): khi deploy phải đưa ảnh API lên trước web; không có migration.
 - Còn lại: 4 HS nhiều bước có "bẫy" (cần nội dung từ chủ dự án). Deploy một lần sau khi xong phần 4.
+
+## Cập nhật 30/11/2026: phần 4 giai đoạn 3 (HS nhiều bước có ghi chú "bẫy") xong và đã merge vào `main`
+
+- Hồ sơ HS có thể có 1–3 bước dẫn (khóa dữ liệu `guideSteps`: `prompt`, `options`, `trap?`) rồi tới câu chọn mã. Nộp từng bước qua `POST /learning/sessions/:id/questions/:qid/steps/:n`; lựa chọn đầu của bước được khóa; ghi chú bẫy chỉ hiện sau khi nộp bước đó, trên đề không có gì. Cả hồ sơ đúng khi mọi bước và mã đều đúng; tiến độ, lịch ôn, combo vẫn coi là một câu. Hồ sơ không có bước chạy như cũ.
+- Khóa `steps` cũ trong dữ liệu (đặc tả 18/11, dạng `question`/`explanation`, 26 hồ sơ nháp ở DB local) KHÔNG được đọc, tránh đụng nhau; muốn dùng nội dung cũ thì chuyển sang `guideSteps` (bỏ bước cuối vì đó là câu chọn mã).
+- Studio có form thêm bước và ghi chú bẫy, khối duyệt hiện đủ từng bước. Nội dung mẫu nháp (chưa kiểm chứng, cần người rành biểu thuế): `docs/content/hs-trap-samples.md`.
+- Đã kiểm trong Chromium và WebKit thật ở 320 px (dữ liệu tạm ở DB local, đã khôi phục nguyên trạng): không lộ bẫy trước khi nộp, tải lại giữa chừng giữ nguyên, tiêu điểm chuyển đúng, kết quả liệt kê bước và bẫy một lần, không tràn ngang.
+- Deploy: API đổi (điểm gọi mới), không migration; đưa API lên trước web; chỉ duyệt hồ sơ có bước dẫn SAU khi web mới đã lên (bản web cũ không hiện được câu có bước).
+- Còn lại của giai đoạn 3: không còn tính năng nào. Việc kế tiếp: deploy một lần lên VPS rồi chủ dự án test trên điện thoại.

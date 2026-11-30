@@ -34,10 +34,22 @@ export function scenarioFingerprint(data: {
   prompt?: string;
   options?: Labeled[];
   followUps?: Labeled[];
+  guideSteps?: { prompt?: string; options?: Labeled[]; trap?: string }[];
 }): string {
   return sha256({
     prompt: norm(data.prompt ?? ''),
     options: normalizeChoices(data.options),
     followUps: normalizeChoices(data.followUps),
+    // Only present when the case has guide steps, so older fingerprints keep their value. The
+    // legacy `steps` key of older content is ignored.
+    ...(data.guideSteps?.length
+      ? {
+          guideSteps: data.guideSteps.map((s) => ({
+            prompt: norm(s.prompt ?? ''),
+            options: normalizeChoices(s.options),
+            trap: norm(s.trap ?? ''),
+          })),
+        }
+      : {}),
   });
 }
