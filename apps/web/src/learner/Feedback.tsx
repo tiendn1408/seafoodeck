@@ -64,6 +64,9 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
   // Tab wraps last -> first and Shift+Tab first -> last; from outside it is pulled back in.
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
+      // An IME composition (Vietnamese Telex, Japanese) uses Escape to cancel the candidate: it
+      // must not close the dialog and discard the draft. Keys another handler took are left alone.
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
       if (e.key === 'Escape') {
         close.current();
         return;

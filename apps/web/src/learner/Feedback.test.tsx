@@ -75,6 +75,42 @@ describe('FeedbackButton', () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it('keeps the dialog and the draft when Escape or Tab belongs to an IME composition', async () => {
+    await open();
+    type('Ca ngu');
+    const keydown = (init: KeyboardEventInit) =>
+      act(() => {
+        const e = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+        textarea().dispatchEvent(e);
+      });
+    act(() => textarea().focus());
+    keydown({ key: 'Escape', isComposing: true });
+    expect(dialog()).not.toBeNull();
+    keydown({ key: 'Escape', keyCode: 229 });
+    expect(dialog()).not.toBeNull();
+    expect(textarea().value).toBe('Ca ngu');
+    // An Escape another handler already took is left alone too.
+    act(() => {
+      const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      e.preventDefault();
+      textarea().dispatchEvent(e);
+    });
+    expect(dialog()).not.toBeNull();
+    // Tab during composition does not wrap.
+    const last = send();
+    act(() => last.focus());
+    act(
+      () =>
+        void last.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Tab', isComposing: true, bubbles: true }),
+        ),
+    );
+    expect(document.activeElement).toBe(last);
+    // A plain Escape after the composition still closes.
+    escape();
+    expect(dialog()).toBeNull();
+  });
+
   it('wraps Tab from the last control to the first and Shift+Tab back', async () => {
     await open();
     type('Có lỗi');

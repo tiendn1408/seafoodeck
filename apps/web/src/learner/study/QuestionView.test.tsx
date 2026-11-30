@@ -730,6 +730,33 @@ describe('QuestionView HS guide steps', () => {
     expect(focused.textContent).toBe(step1.prompt);
   });
 
+  it('keeps focus on "Nộp bước" while the step is pending and posts a second click once', async () => {
+    calls = [];
+    let release!: (r: Response) => void;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        calls.push({ url: String(url), body: init?.body ? JSON.parse(String(init.body)) : null });
+        return new Promise<Response>((resolve) => (release = resolve));
+      }),
+    );
+    const host = mount(
+      <Live first={hsQ({ steps: [step0] })} after={hsQ({ steps: [step0Done, step1] })} />,
+    );
+    await click(button(host, 'Hấp chín, còn vỏ'));
+    const submit = button(host, 'Nộp bước');
+    submit.focus();
+    await click(submit);
+    expect(submit.disabled).toBe(false);
+    expect(submit.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(submit);
+    await click(submit);
+    expect(calls.filter((c) => c.url.includes('/steps/'))).toHaveLength(1);
+    await act(async () => release(stepReply(false)()));
+    expect(calls.filter((c) => c.url.includes('/steps/'))).toHaveLength(1);
+    expect((document.activeElement as HTMLElement).textContent).toBe(step1.prompt);
+  });
+
   it('moves focus to "Bước cuối" once every step is committed', async () => {
     stubFetch(stepReply(true));
     const host = mount(
