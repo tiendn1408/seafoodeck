@@ -32,6 +32,8 @@ export function stepProblem(steps: StepDraft[]): string | null {
     if (s.trap.trim().length > MAX_TRAP) return `${at}ghi chú bẫy tối đa ${MAX_TRAP} ký tự.`;
     if (wrong.some((l) => l.toLowerCase() === correct.toLowerCase()))
       return `${at}đáp án sai không được trùng đáp án đúng.`;
+    const lowered = wrong.map((l) => l.toLowerCase());
+    if (new Set(lowered).size !== lowered.length) return `${at}hai đáp án sai bị trùng nhau.`;
   }
   return null;
 }

@@ -12,13 +12,19 @@ const tariff: AdminTariff = {
   source: 's',
   reviewedBy: 'x',
 };
-let bodies: { path: string; body: Record<string, any> }[];
+interface Posted {
+  data: { kind?: string; guideSteps?: { prompt: string; trap?: string }[] } & Record<
+    string,
+    unknown
+  >;
+}
+let bodies: { path: string; body: Posted }[];
 beforeEach(() => {
   bodies = [];
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string, init?: RequestInit) => {
-      bodies.push({ path: String(url), body: JSON.parse(String(init?.body ?? '{}')) });
+      bodies.push({ path: String(url), body: JSON.parse(String(init?.body ?? '{}')) as Posted });
       return Promise.resolve(new Response('{}', { status: 201 }));
     }),
   );
@@ -72,7 +78,7 @@ it('posts exactly the old payload when no step is added', async () => {
   fillBase(host);
   await submit(host);
   expect(bodies.at(-1)!.path).toContain('/admin/scenarios');
-  expect('steps' in lastData()).toBe(false);
+  expect('guideSteps' in lastData()).toBe(false);
   expect(bodies.at(-1)!.body).toEqual({
     revisionId: 'r1',
     tariffId: 't1',
@@ -113,7 +119,7 @@ it('adds steps up to 3, removes them, and posts the correct option flagged', asy
   setText(labelled(host, 'Đáp án đúng', 1), 'Rồi');
   setText(labelled(host, 'Đáp án sai', 1), 'Chưa');
   await submit(host);
-  expect(lastData().steps).toEqual([
+  expect(lastData().guideSteps).toEqual([
     {
       prompt: 'Còn vỏ?',
       options: [
@@ -160,17 +166,70 @@ it('hides the block and drops steps for kind insufficient', async () => {
   setText(labelled(host, 'Câu hỏi cần bổ sung'), 'Hỏi?');
   await submit(host);
   expect(bodies).toHaveLength(1);
-  expect('steps' in lastData()).toBe(false);
+  expect('guideSteps' in lastData()).toBe(false);
 });
 
-it('shows the step count only for scenarios that have steps', () => {
+it('shows the step count only for scenarios that have guideSteps (legacy steps ignored)', () => {
+  const legacy = [{ question: 'LEGACY-Q', options: [], explanation: 'LEGACY-E' }];
   const host = render([
-    { id: 's1', status: 'draft', tariffId: 't1', data: { prompt: 'A', steps: [{}, {}] } },
+    { id: 's1', status: 'draft', tariffId: 't1', data: { prompt: 'A', guideSteps: [{}, {}] } },
     { id: 's2', status: 'draft', tariffId: 't1', data: { prompt: 'B' } },
+    { id: 's3', status: 'draft', tariffId: 't1', data: { prompt: 'C', steps: legacy } },
   ]);
   const articles = [...host.querySelectorAll('article')].filter((a) => a.querySelector('h3'));
   expect(articles[0]!.textContent).toContain('Bước dẫn: 2');
   expect(articles[1]!.textContent).not.toContain('Bước dẫn');
+  expect(articles[2]!.textContent).not.toContain('Bước dẫn');
+  expect(articles[2]!.textContent).not.toContain('LEGACY');
+});
+
+it('lists every guide step with its options, correct answer and trap in the review block', () => {
+  const host = render([
+    {
+      id: 's1',
+      status: 'draft',
+      tariffId: 't1',
+      data: {
+        prompt: 'A',
+        options: [{ label: '160521', correct: true }],
+        guideSteps: [
+          {
+            prompt: 'Tươi hay chế biến?',
+            options: [
+              { label: 'Tươi', correct: false },
+              { label: 'Đã hấp chín', correct: true },
+            ],
+            trap: 'Hấp chín là chế biến.',
+          },
+          {
+            prompt: 'Còn vỏ hay bóc vỏ?',
+            options: [
+              { label: 'Còn vỏ', correct: true },
+              { label: 'Bóc vỏ', correct: false },
+            ],
+          },
+        ],
+      },
+    },
+  ]);
+  const review = [...host.querySelectorAll('details')].find((d) =>
+    d.querySelector('summary')?.textContent?.startsWith('Dữ kiện, đáp án và giải thích'),
+  )!;
+  const text = review.textContent!;
+  expect(text).toContain('Bước 1: Tươi hay chế biến?');
+  expect(text).toContain('Bước 2: Còn vỏ hay bóc vỏ?');
+  const items = [...review.querySelectorAll('li')].map((li) => li.textContent);
+  expect(items).toEqual(
+    expect.arrayContaining([
+      'Tươi',
+      'Đã hấp chín · Đáp án đúng',
+      'Còn vỏ · Đáp án đúng',
+      'Bóc vỏ',
+      '160521 · Đáp án đúng',
+    ]),
+  );
+  const traps = [...review.querySelectorAll('p')].filter((p) => p.textContent?.startsWith('Bẫy:'));
+  expect(traps.map((p) => p.textContent)).toEqual(['Bẫy: Hấp chín là chế biến.']);
 });
 
 function addStep(host: HTMLElement, n: number, q: string, ok: string, wrong: string, trap = '') {
@@ -196,7 +255,7 @@ it('removing a middle step keeps the others intact', async () => {
   addStep(host, 2, 'Q3', 'A3', 'W3', 'T3');
   await click([...host.querySelectorAll('button')].filter((b) => b.textContent === 'Xóa bước')[1]!);
   await submit(host);
-  const steps = lastData().steps;
+  const steps = lastData().guideSteps!;
   expect(steps.map((s: { prompt: string }) => s.prompt)).toEqual(['Q1', 'Q3']);
   expect(steps[1].trap).toBe('T3');
   expect('trap' in steps[0]).toBe(false);
@@ -213,7 +272,7 @@ it('keeps the step drafts when switching insufficient back to code', async () =>
   expect(labelled(host, 'Câu hỏi của bước').value).toBe('Q');
   await submit(host);
   expect(lastData().kind).toBe('code');
-  expect(lastData().steps).toHaveLength(1);
+  expect(lastData().guideSteps).toHaveLength(1);
 });
 
 it('blocks more than 5 wrong answers, over-long fields and wrong equal to correct', async () => {
@@ -240,5 +299,8 @@ it('blocks more than 5 wrong answers, over-long fields and wrong equal to correc
   setText(labelled(host, 'Đáp án sai'), 'b,  a ');
   await submit(host);
   expect(status(host)).toContain('không được trùng');
+  setText(labelled(host, 'Đáp án sai'), 'b, B ');
+  await submit(host);
+  expect(status(host)).toContain('hai đáp án sai bị trùng nhau');
   expect(bodies).toHaveLength(0);
 });

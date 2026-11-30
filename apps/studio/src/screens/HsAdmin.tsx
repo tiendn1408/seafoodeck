@@ -24,6 +24,14 @@ const factLabels: Record<string, string> = {
   seasoned: 'Tẩm ướp',
   smoked: 'Hun khói',
 };
+interface StoredStep {
+  prompt?: unknown;
+  options?: { label: string; correct: boolean }[];
+  trap?: unknown;
+}
+/** Guide steps live under `guideSteps`; the older `steps` key of legacy content is not read. */
+const guideSteps = (s: AdminScenario): StoredStep[] =>
+  Array.isArray(s.data.guideSteps) ? (s.data.guideSteps as StoredStep[]) : [];
 export function HsAdmin({
   revisionId,
   tariffs,
@@ -204,7 +212,7 @@ export function HsAdmin({
                   ]),
                 ),
                 options,
-                ...(activeSteps.length ? { steps: stepsPayload(activeSteps) } : {}),
+                ...(activeSteps.length ? { guideSteps: stepsPayload(activeSteps) } : {}),
                 ...(kind === 'insufficient'
                   ? {
                       requiredFact,
@@ -312,9 +320,7 @@ export function HsAdmin({
             {s.status === 'approved' ? 'Đã duyệt' : 'Chờ duyệt'} ·{' '}
             {tariffs.find((t) => t.id === s.tariffId)?.code ?? 'Chưa có tham chiếu'}
           </p>
-          {Array.isArray(s.data.steps) && s.data.steps.length > 0 && (
-            <p>Bước dẫn: {s.data.steps.length}</p>
-          )}
+          {guideSteps(s).length > 0 && <p>Bước dẫn: {guideSteps(s).length}</p>}
           <details>
             <summary>Dữ kiện, đáp án và giải thích để duyệt</summary>
             <ul>
@@ -332,6 +338,22 @@ export function HsAdmin({
                 </li>
               ))}
             </ul>
+            {guideSteps(s).map((st, i) => (
+              <div key={`step-${i}`}>
+                <p>
+                  Bước {i + 1}: {String(st.prompt ?? '')}
+                </p>
+                <ul>
+                  {(Array.isArray(st.options) ? st.options : []).map((o, j) => (
+                    <li key={j}>
+                      {o.label}
+                      {o.correct ? ' · Đáp án đúng' : ''}
+                    </li>
+                  ))}
+                </ul>
+                {typeof st.trap === 'string' && st.trap.trim() && <p>Bẫy: {st.trap}</p>}
+              </div>
+            ))}
             <p>{String(s.data.explanation ?? '')}</p>
           </details>
           <button
