@@ -397,3 +397,76 @@ export class BulkCreateUsersResponse {
   @ApiProperty({ description: 'Rows with status invalid.' }) failed!: number;
   @ApiProperty({ type: [BulkUserResultRowResponse] }) rows!: BulkUserResultRowResponse[];
 }
+export class FeedbackCreatedResponse {
+  @ApiProperty() id!: string;
+  @ApiProperty() createdAt!: string;
+}
+export class FeedbackContextResponse {
+  @ApiProperty({ required: false }) userAgent?: string;
+  @ApiProperty({ required: false }) viewport?: string;
+  @ApiProperty({ required: false }) sessionId?: string;
+  @ApiProperty({ required: false }) questionId?: string;
+  @ApiProperty({ required: false }) targetLabel?: string;
+}
+export class FeedbackSenderResponse {
+  @ApiProperty({ enum: ['student', 'trial'] }) type!: 'student' | 'trial';
+  @ApiProperty({ required: false, description: 'Student accounts only.' }) username?: string;
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    type: String,
+    description: 'Student accounts only.',
+  })
+  displayName?: string | null;
+}
+export class FeedbackItemResponse {
+  @ApiProperty() id!: string;
+  @ApiProperty({ enum: ['bug', 'content', 'idea'] }) kind!: 'bug' | 'content' | 'idea';
+  @ApiProperty({ description: 'Plain text as sent; render escaped.' }) message!: string;
+  @ApiProperty() page!: string;
+  @ApiProperty({ type: FeedbackContextResponse }) context!: FeedbackContextResponse;
+  @ApiProperty() createdAt!: string;
+  @ApiProperty() seen!: boolean;
+  @ApiProperty({ nullable: true, type: String }) seenAt!: string | null;
+  @ApiProperty({ type: FeedbackSenderResponse }) sender!: FeedbackSenderResponse;
+}
+export class FeedbackPageResponse {
+  @ApiProperty({ type: [FeedbackItemResponse] }) items!: FeedbackItemResponse[];
+  @ApiProperty() total!: number;
+  @ApiProperty() page!: number;
+  @ApiProperty() limit!: number;
+}
+export class FeedbackSeenResponse {
+  @ApiProperty() id!: string;
+  @ApiProperty() seen!: boolean;
+}
+export class SkillAccuracyResponse {
+  @ApiProperty() skill!: string;
+  @ApiProperty() attempts!: number;
+  @ApiProperty() correct!: number;
+}
+export class ReportSummaryResponse {
+  @ApiProperty({ description: 'Distinct students with a non-skipped answer in the last 7 days.' })
+  activeLearners7d!: number;
+  @ApiProperty({ description: 'Distinct sessions in the selected window.' }) sessions!: number;
+  @ApiProperty({ type: [SkillAccuracyResponse] }) accuracyBySkill!: SkillAccuracyResponse[];
+}
+export class WeakRowResponse {
+  @ApiProperty() targetId!: string;
+  @ApiProperty() skill!: string;
+  @ApiProperty() label!: string;
+  @ApiProperty() learners!: number;
+  @ApiProperty() attempts!: number;
+  @ApiProperty() wrong!: number;
+  @ApiProperty({ description: 'wrong / attempts, rounded to 3 decimals.' }) wrongRate!: number;
+}
+export class ReportResponse {
+  @ApiProperty({ enum: ['7', '30', 'all'] }) days!: '7' | '30' | 'all';
+  @ApiProperty() generatedAt!: string;
+  @ApiProperty({ type: ReportSummaryResponse }) summary!: ReportSummaryResponse;
+  @ApiProperty({
+    type: [WeakRowResponse],
+    description: 'At least 3 first attempts by 2 learners; most-missed first, at most 50.',
+  })
+  weakest!: WeakRowResponse[];
+}
