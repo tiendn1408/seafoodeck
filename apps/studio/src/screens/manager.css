@@ -360,6 +360,11 @@ th[aria-sort='descending'] {
   margin: 0;
   font-size: var(--text-sm);
 }
+.manager-feedback-id {
+  display: block;
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
 .manager-feedback-actions {
   display: flex;
   justify-content: flex-end;

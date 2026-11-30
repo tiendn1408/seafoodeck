@@ -167,7 +167,12 @@ describe('ClassReport', () => {
 
   it('says which answers count', async () => {
     const host = await open();
-    expect(host.textContent).toContain('lượt trả lời đầu tiên');
-    expect(host.textContent).toContain('Khách dùng thử');
+    const text = host.textContent!;
+    expect(text).toContain('câu trả lời đầu tiên cho mỗi mục trong một phiên học thường');
+    expect(text).toContain('không tính phiên làm lại câu sai, câu bỏ qua và thẻ tự đánh giá');
+    expect(text).toContain('mỗi phiên tính một lượt; Ghép tên tính từng cặp');
+    expect(text).toContain('kể cả làm lại và thẻ) trong 168 giờ');
+    expect(text).toContain('Khách dùng thử');
+    expect(text).not.toContain('lượt làm lại.');
   });
 });

@@ -184,6 +184,25 @@ describe('FeedbackInbox list', () => {
     for (const absent of ['Phiên', 'Câu hỏi', 'Mục']) expect(f2, absent).not.toContain(absent);
   });
 
+  it('names the item by the server-derived itemLabel with its targetId in a muted line', async () => {
+    store[0].context = {
+      sessionId: 's-1',
+      questionId: 'q-7',
+      targetLabel: 'Ảnh này là loài nào?',
+      itemLabel: 'Cá ngừ vây vàng',
+      targetId: 'item-42',
+    };
+    const host = await open();
+    const lines = [...row(host, 'f1').querySelectorAll('.manager-feedback-context > div')].map(
+      (d) => [d.querySelector('dt')!.textContent, d.querySelector('dd')!.textContent],
+    );
+    expect(lines).toContainEqual(['Mục', 'Cá ngừ vây vàng' + 'item-42']);
+    expect(lines).toContainEqual(['Đề bài', 'Ảnh này là loài nào?']);
+    const id = row(host, 'f1').querySelector('.manager-feedback-id')!;
+    expect(id.textContent).toBe('item-42');
+    expect(id.classList.contains('users-muted')).toBe(true);
+  });
+
   it('the filters Mới, Đã xem and Tất cả reload with the matching status, one pressed at a time', async () => {
     const host = await open();
     expect(chip(host, 'Mới').getAttribute('aria-pressed')).toBe('true');

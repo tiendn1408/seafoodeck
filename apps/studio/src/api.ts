@@ -56,6 +56,9 @@ export interface FeedbackItem {
     sessionId?: string;
     questionId?: string;
     targetLabel?: string;
+    /** Server-derived from the sender's own question; absent when it had expired. */
+    targetId?: string;
+    itemLabel?: string;
   };
   createdAt: string;
   seen: boolean;

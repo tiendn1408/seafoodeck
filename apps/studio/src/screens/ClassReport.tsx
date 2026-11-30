@@ -72,9 +72,13 @@ export function ClassReport() {
         <div>
           <h1>Báo cáo</h1>
           <p>
-            Cả nhóm học viên đang nhầm ở đâu. Chỉ tính lượt trả lời đầu tiên của học viên có tài
-            khoản đang mở; không tính câu bỏ qua, câu tự chấm và lượt làm lại. Khách dùng thử không
-            có trong báo cáo.
+            Cả nhóm học viên đang nhầm ở đâu. Bảng và độ chính xác tính câu trả lời đầu tiên cho mỗi
+            mục trong một phiên học thường của học viên có tài khoản đang mở; không tính phiên làm
+            lại câu sai, câu bỏ qua và thẻ tự đánh giá. Cùng học viên làm cùng mục ở nhiều phiên (kể
+            cả phiên ôn) thì mỗi phiên tính một lượt; Ghép tên tính từng cặp. Số học viên có học
+            trong 7 ngày tính mọi câu trả lời không bỏ qua (kể cả làm lại và thẻ) trong 168 giờ gần
+            nhất, nên có thể lệch nhẹ so với bảng Học viên (tính theo ngày giờ Việt Nam). Khách dùng
+            thử không có trong báo cáo.
           </p>
         </div>
         <a className="users-secondary manager-csv" href={csvHref}>

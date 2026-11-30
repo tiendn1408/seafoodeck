@@ -75,18 +75,26 @@ function When({ at }: { at: string }) {
 /** The context lines that were sent; absent fields are left out. All plain text. */
 function Context({ item }: { item: FeedbackItem }) {
   const c = item.context ?? {};
-  const lines: [string, string, string?][] = [['Trang', item.page || '—']];
+  const lines: [string, string, string?, string?][] = [['Trang', item.page || '—']];
   if (c.userAgent) lines.push(['Thiết bị', deviceOf(c.userAgent), c.userAgent]);
   if (c.viewport) lines.push(['Màn hình', c.viewport]);
   if (c.sessionId) lines.push(['Phiên', c.sessionId]);
   if (c.questionId) lines.push(['Câu hỏi', c.questionId]);
-  if (c.targetLabel) lines.push(['Mục', c.targetLabel]);
+  // The server names the item when the question was still there; the client's line is the
+  // prompt (generic for most question types), kept as "Đề bài" when it says something else.
+  if (c.itemLabel) {
+    lines.push(['Mục', c.itemLabel, undefined, c.targetId]);
+    if (c.targetLabel && c.targetLabel !== c.itemLabel) lines.push(['Đề bài', c.targetLabel]);
+  } else if (c.targetLabel) lines.push(['Mục', c.targetLabel]);
   return (
     <dl className="manager-feedback-context">
-      {lines.map(([label, value, title]) => (
+      {lines.map(([label, value, title, id]) => (
         <div key={label}>
           <dt>{label}</dt>
-          <dd title={title}>{value}</dd>
+          <dd title={title}>
+            {value}
+            {id && <small className="users-muted manager-feedback-id">{id}</small>}
+          </dd>
         </div>
       ))}
     </dl>
