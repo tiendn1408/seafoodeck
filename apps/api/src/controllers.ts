@@ -526,7 +526,7 @@ export class AdminController {
       explanation?: string;
       kind?: string;
       options?: { label: string; correct: boolean }[];
-      steps?: unknown;
+      guideSteps?: unknown;
     };
     if (
       typeof data.prompt !== 'string' ||
@@ -538,7 +538,7 @@ export class AdminController {
       data.options.some((o) => typeof o.label !== 'string' || typeof o.correct !== 'boolean')
     )
       throw new BadRequestException('Case cần đề, giải thích và đúng một đáp án.');
-    if (data.steps !== undefined) validateSteps(data.steps, String(data.kind));
+    if (data.guideSteps !== undefined) validateSteps(data.guideSteps, String(data.kind));
     return this.db.$transaction(
       async (tx) => {
         const latest = await tx.revision.findUniqueOrThrow({ where: { id: dto.revisionId } });

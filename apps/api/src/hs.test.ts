@@ -135,7 +135,7 @@ const codeCase = (over: Partial<HsData> = {}): HsData => ({
     { label: '1605.21', correct: true },
     { label: '0306.17', correct: false },
   ],
-  steps: [step()],
+  guideSteps: [step()],
   ...over,
 });
 
@@ -154,15 +154,15 @@ test('validateHs: a code case with valid steps passes with an approved tariff on
 });
 
 test('validateHs: a code case with invalid steps is rejected', () => {
-  assert.throws(() => validateHs(codeCase({ steps: [] }), tariff), isStepsError);
+  assert.throws(() => validateHs(codeCase({ guideSteps: [] }), tariff), isStepsError);
   assert.throws(
-    () => validateHs(codeCase({ steps: [step({ trap: 't'.repeat(401) })] }), tariff),
+    () => validateHs(codeCase({ guideSteps: [step({ trap: 't'.repeat(401) })] }), tariff),
     isStepsError,
   );
 });
 
 test('validateHs: a case without steps behaves as before; an insufficient case with steps is rejected', () => {
-  validateHs(codeCase({ steps: undefined }), tariff);
+  validateHs(codeCase({ guideSteps: undefined }), tariff);
   const insufficient: HsData = {
     prompt: 'Tôm đông lạnh',
     explanation: 'Thiếu dữ kiện.',
@@ -176,5 +176,60 @@ test('validateHs: a case without steps behaves as before; an insufficient case w
     followUps: [{ label: 'Đã hấp chưa?', correct: true, fact: 'cooked' }],
   };
   validateHs(insufficient, null);
-  assert.throws(() => validateHs({ ...insufficient, steps: [step()] }, null), isStepsError);
+  assert.throws(() => validateHs({ ...insufficient, guideSteps: [step()] }, null), isStepsError);
+});
+
+test('validateSteps rejects duplicate option labels in one step (trimmed, case-insensitive)', () => {
+  assert.throws(
+    () =>
+      validateSteps(
+        [
+          step({
+            options: [
+              { label: 'Đã hấp chín', correct: true },
+              { label: '  đã HẤP chín ', correct: false },
+            ],
+          }),
+        ],
+        'code',
+      ),
+    (e: unknown) =>
+      e instanceof BadRequestException &&
+      e.message === 'Các bước dẫn không hợp lệ: bước 1 có hai lựa chọn trùng nhau.',
+  );
+  // The same label in two different steps is fine.
+  validateSteps([step(), step()], 'code');
+});
+
+/** Older content stores `steps: [{ question, options, explanation }]`; it must be ignored. */
+const legacySteps = [
+  {
+    question: 'Hàng đã qua chế biến chưa?',
+    options: [
+      { label: 'Rồi', correct: true },
+      { label: 'Chưa', correct: false },
+    ],
+    explanation: 'Đã hấp chín.',
+  },
+];
+
+test('validateHs: a legacy `steps` key (older shape) is ignored, with or without guideSteps', () => {
+  const legacy = { ...codeCase({ guideSteps: undefined }), steps: legacySteps } as HsData;
+  validateHs(legacy, tariff);
+  validateHs({ ...codeCase(), steps: legacySteps } as HsData, tariff);
+  // Even a legacy key on an insufficient case is not read as guide steps.
+  const insufficient = {
+    prompt: 'Tôm đông lạnh',
+    explanation: 'Thiếu dữ kiện.',
+    kind: 'insufficient',
+    facts: { cooked: 'unknown' },
+    requiredFact: 'cooked',
+    options: [
+      { label: 'Chưa đủ thông tin', correct: true },
+      { label: '0306.17', correct: false },
+    ],
+    followUps: [{ label: 'Đã hấp chưa?', correct: true, fact: 'cooked' }],
+    steps: legacySteps,
+  } as HsData;
+  validateHs(insufficient, null);
 });

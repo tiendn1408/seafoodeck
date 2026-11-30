@@ -535,3 +535,137 @@ test('no steps: view, commit and grading as before', async () => {
     selfRated: false,
   });
 });
+
+// ---- (i) legacy `steps` key of older content (another shape) is never read ----
+
+/** Older content stores `data.steps = [{ question, options, explanation }]`; never used at runtime. */
+const legacySteps = [
+  {
+    question: 'LEGACY-QUESTION',
+    options: [
+      { label: 'LEGACY-A', correct: true },
+      { label: 'LEGACY-B', correct: false },
+    ],
+    explanation: 'LEGACY-EXPLANATION',
+  },
+];
+const scenarioData = (i: number, extra: Record<string, unknown> = {}) => ({
+  prompt: `CASE-${i}`,
+  explanation: 'Giải thích.',
+  kind: 'code',
+  facts: { cooked: true },
+  options: [
+    { label: '1605.21', correct: true },
+    { label: '0306.17', correct: false },
+  ],
+  ...extra,
+});
+/** Starts an hs session over three stored scenarios and returns what the session stored. */
+async function startHs(datas: Record<string, unknown>[]) {
+  let created: PrivateQuestion[] = [];
+  const names = ['vi', 'en', 'ja', 'scientific'].map((kind) => ({ kind, label: `n-${kind}` }));
+  const db = {
+    revision: {
+      findMany: async () => [{ id: 'rev1', itemId: 'item1', names, media: [] }],
+    },
+    tradeScenario: {
+      findMany: async () =>
+        datas.map((data, i) => ({
+          id: `case-${i}`,
+          revisionId: 'rev1',
+          tariffId: `t${i}`,
+          data,
+          tariff: { source: 'Biểu thuế', market: 'VN', version: '2026', level: 6 },
+        })),
+    },
+    gameSession: {
+      create: async ({ data }: { data: { questions: { create: { private: unknown }[] } } }) => {
+        created = data.questions.create.map((c) => clone(c.private) as PrivateQuestion);
+        return { id: 'sess' };
+      },
+      findFirst: async () => ({
+        id: 'sess',
+        actorId: 'a1',
+        releaseId: 'r1',
+        mode: 'hs',
+        reviewOfId: null,
+        expiresAt: new Date(Date.now() + DAY),
+        release: { internal: false },
+        questions: created.map((p, position) => ({
+          id: `q${position}`,
+          sessionId: 'sess',
+          position,
+          private: clone(p),
+          attempt: null,
+        })),
+      }),
+    },
+    mediaAsset: { findUnique: async () => null },
+  } as unknown as Db;
+  const catalog = { current: async () => ({ id: 'r1', internal: false }) } as unknown as Catalog;
+  const learning = new Learning(db, catalog, {} as Media, {} as ProgressService);
+  await learning.start(student, 'hs');
+  const view = (await learning.view(student, 'sess')) as unknown as { questions: ViewQ[] };
+  return { created, view: view.questions };
+}
+const sortById = (qs: PrivateQuestion[]) =>
+  [...qs].sort((a, b) => a.targetId.localeCompare(b.targetId));
+
+test('legacy steps: a case with only the older `steps` key starts, views and grades as a case without steps', async () => {
+  const legacy = await startHs([0, 1, 2].map((i) => scenarioData(i, { steps: legacySteps })));
+  const plain = await startHs([0, 1, 2].map((i) => scenarioData(i)));
+  assert.equal(legacy.created.length, 3);
+  for (const q of legacy.created) assert.ok(!('steps' in q));
+  // Same shape as a case without steps (ids are random, so compare without them).
+  const strip = (q: PrivateQuestion) =>
+    JSON.parse(
+      JSON.stringify({ ...q, options: q.options?.map((o) => o.label), correct: undefined }),
+    ) as unknown;
+  const strips = (qs: PrivateQuestion[]) =>
+    sortById(qs).map((q) => {
+      const s = strip(q) as Record<string, unknown>;
+      delete s.followUps;
+      delete s.correctFollowUp;
+      return s;
+    });
+  assert.deepEqual(strips(legacy.created), strips(plain.created));
+  for (const v of legacy.view) assert.ok(!('steps' in v));
+  assert.ok(!JSON.stringify(legacy.view).includes('LEGACY'));
+  for (const q of legacy.created)
+    assert.deepEqual(grade(q, { optionId: q.correct as string }), {
+      answered: true,
+      skipped: false,
+      correct: true,
+      selfRated: false,
+    });
+});
+
+test('legacy steps: a case with both the older `steps` and valid `guideSteps` uses only guideSteps', async () => {
+  const { created, view } = await startHs(
+    [0, 1, 2].map((i) => scenarioData(i, { steps: legacySteps, guideSteps: source })),
+  );
+  for (const q of created) {
+    assert.deepEqual(
+      q.steps!.map((s) => s.prompt),
+      source.map((s) => s.prompt),
+    );
+    assert.ok(!JSON.stringify(q).includes('LEGACY'));
+  }
+  for (const v of view) assert.equal(v.steps![0].prompt, source[0].prompt);
+});
+
+test('legacy steps: broken guideSteps still fail start with the steps 400', async () => {
+  await assert.rejects(
+    () => startHs([0, 1, 2].map((i) => scenarioData(i, { guideSteps: [] }))),
+    (e: unknown) =>
+      e instanceof BadRequestException && e.message.startsWith('Các bước dẫn không hợp lệ: '),
+  );
+});
+
+test('buildPrivateSteps: a blank (whitespace-only) trap is not copied', () => {
+  const built = buildPrivateSteps([
+    { ...source[1], trap: '   ' },
+    { ...source[1], trap: '' },
+  ]);
+  for (const s of built) assert.ok(!('trap' in s));
+});

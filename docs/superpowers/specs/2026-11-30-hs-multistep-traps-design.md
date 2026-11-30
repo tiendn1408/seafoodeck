@@ -22,7 +22,7 @@ Tra mã HS thật là một chuỗi quyết định (tươi/đông/chế biến,
 
 ## Cách làm (đã cân nhắc)
 
-- **Chọn A:** dữ liệu hồ sơ thêm `steps?: { prompt, options: {label, correct}[], trap?: string }[]` (tối đa 3). API kiểm hợp lệ khi lưu (đúng một đáp án mỗi bước, độ dài, ghi chú bẫy ≤ 400 ký tự). Khi tạo phiên, mỗi bước được xáo thứ tự và gắn id ngẫu nhiên trong dữ liệu riêng của câu; đề gửi cho trình duyệt chỉ có bước hiện tại, không có đáp án, không có ghi chú bẫy.
+- **Chọn A:** dữ liệu hồ sơ thêm `guideSteps?: { prompt, options: {label, correct}[], trap?: string }[]` (tối đa 3). Khóa `steps` đã có trong nội dung cũ với dạng khác (`{ question, options, explanation }`, spec 2026-11-18 §7.1) nên không dùng; mọi đường xử lý của tính năng này bỏ qua `steps` cũ. API kiểm hợp lệ khi lưu (đúng một đáp án mỗi bước, độ dài, ghi chú bẫy ≤ 400 ký tự). Khi tạo phiên, mỗi bước được xáo thứ tự và gắn id ngẫu nhiên trong dữ liệu riêng của câu; đề gửi cho trình duyệt chỉ có bước hiện tại, không có đáp án, không có ghi chú bẫy.
 - Bước dẫn nộp qua điểm gọi mới `POST /learning/sessions/:id/questions/:qid/steps/:n` (`{ optionId }`): server **ghi lại lựa chọn đầu tiên** của bước vào dữ liệu riêng của câu (không đổi được; gọi lại với lựa chọn khác trả kết quả đã lưu), trả `{ correct, correctOption, trap, nextStep }`. Phải nộp bước n−1 mới được nộp bước n.
 - Nộp bước cuối đi qua điểm `attempts` hiện có; server chấm: mọi bước đã nộp đúng **và** mã đúng. Chưa nộp đủ bước thì 400. Lời giải cuối thêm danh sách các ghi chú bẫy đã gặp.
 - Loại: B (một màn nhiều ô chọn nộp một lần, mất thông tin sai ở bước nào), C (chỉ thêm ghi chú bẫy ở lời giải một bước, không phải nhiều bước).

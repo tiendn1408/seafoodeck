@@ -155,7 +155,8 @@ export function buildPrivateSteps(steps: HsStep[]): PrivateStep[] {
       prompt: step.prompt,
       options: opts.map((o) => ({ id: o.id, label: o.label })),
       correct: opts.find((o) => o.correct)!.id,
-      ...(step.trap ? { trap: step.trap } : {}),
+      // A blank (whitespace-only) trap counts as no trap.
+      ...(step.trap?.trim() ? { trap: step.trap } : {}),
     };
   });
 }
@@ -562,11 +563,12 @@ export class Learning {
             options: { label: string; correct: boolean }[];
             followUps?: { label: string; correct: boolean }[];
             explanation: string;
-            steps?: HsStep[];
+            // Legacy content may carry an older `steps` key of another shape; it is not read.
+            guideSteps?: HsStep[];
           };
           // A stored case with broken steps (or steps on a non-code case) is a 400 like any
           // other unusable case; server-chosen review skips it.
-          if (data.steps !== undefined) validateSteps(data.steps, String(data.kind));
+          if (data.guideSteps !== undefined) validateSteps(data.guideSteps, String(data.kind));
           const opts = data.options.map((o) => ({ ...o, id: randomUUID() })),
             fups = (
               data.followUps ?? [
@@ -590,7 +592,7 @@ export class Learning {
             catalog: s.tariff
               ? `${s.tariff.market} · ${s.tariff.version} · Cấp ${s.tariff.level} số`
               : 'VN · Cần đối chiếu nguồn',
-            ...(data.steps?.length ? { steps: buildPrivateSteps(data.steps) } : {}),
+            ...(data.guideSteps?.length ? { steps: buildPrivateSteps(data.guideSteps) } : {}),
           });
         }
       }

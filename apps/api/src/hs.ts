@@ -7,7 +7,8 @@ export interface HsData {
   requiredFact?: string;
   options: { label: string; correct: boolean }[];
   followUps?: { label: string; correct: boolean; fact?: string }[];
-  steps?: HsStep[];
+  /** Guide steps (key `guideSteps`; the legacy `steps` key of older content is never read). */
+  guideSteps?: HsStep[];
 }
 /** A guide step before the code question: one prompt, 2–6 choices, exactly one right. */
 export interface HsStep {
@@ -46,6 +47,8 @@ export function validateSteps(steps: unknown, kind: string): void {
       fail(`bước ${n} có lựa chọn trống, quá 200 ký tự hoặc thiếu đúng/sai.`);
     if (options.filter((o) => (o as { correct: boolean }).correct).length !== 1)
       fail(`bước ${n} cần đúng một đáp án.`);
+    const labels = options.map((o) => (o as { label: string }).label.trim().toLowerCase());
+    if (new Set(labels).size !== labels.length) fail(`bước ${n} có hai lựa chọn trùng nhau.`);
     if (step.trap !== undefined && (typeof step.trap !== 'string' || step.trap.length > 400))
       fail(`ghi chú bẫy của bước ${n} tối đa 400 ký tự.`);
   });
@@ -71,7 +74,7 @@ export function validateHs(
     data.options.filter((o) => o.correct).length !== 1
   )
     throw new BadRequestException('Hồ sơ HS thiếu đề, dữ kiện hoặc đúng một đáp án.');
-  if (data.steps !== undefined) validateSteps(data.steps, data.kind);
+  if (data.guideSteps !== undefined) validateSteps(data.guideSteps, data.kind);
   if (data.kind === 'insufficient') {
     if (
       !data.requiredFact ||
