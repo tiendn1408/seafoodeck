@@ -42,7 +42,9 @@ type View = { remainingMs: number; expired: boolean };
 const viewOf = (ms: number): View => ({ remainingMs: ms, expired: ms <= 0 });
 
 // Counts a session budget down by wall-clock deltas (so a throttled background tab stays
-// accurate) and persists what is left per game id.
+// accurate) and persists what is left per game id. Only for sessions without a server clock
+// (untimed, or an older API): a timed session's time comes from the server (`serverClock.ts`),
+// and the stored value is never read for it.
 export function useSessionTimer({ gameId, totalMs, enabled, running, onExpire }: Opts): View {
   const key = `${gameId}|${totalMs}`;
   const [view, setView] = useState<{ key: string; v: View }>(() => ({

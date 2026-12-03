@@ -29,6 +29,8 @@ export function buildLogRows(
   result: {
     skill: string;
     skipped: boolean;
+    /** A timed-out answer is logged like a skip: no review schedule, out of the class report. */
+    timedOut?: boolean;
     correct: boolean;
     selfRated: boolean;
     targetId: string;
@@ -39,6 +41,7 @@ export function buildLogRows(
 ): LogRowDraft[] {
   const attemptNumber = ctx.reviewOfId != null ? 2 : 1;
   const isReview = ctx.mode === 'review';
+  const skipped = result.skipped || result.timedOut === true;
   const parts = result.items
     ? result.items.map((i) => ({ targetId: i.targetId, correct: i.correct, label: i.label }))
     : [{ targetId: result.targetId, correct: result.correct, label: result.targetLabel }];
@@ -49,8 +52,8 @@ export function buildLogRows(
       {
         targetId: p.targetId,
         skill: result.skill,
-        correct: result.skipped ? false : p.correct,
-        skipped: result.skipped,
+        correct: skipped ? false : p.correct,
+        skipped,
         selfRated: result.selfRated,
         label: p.label ?? '',
         contentVersion,

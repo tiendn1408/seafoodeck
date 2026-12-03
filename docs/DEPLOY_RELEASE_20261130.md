@@ -1,27 +1,34 @@
-# Bản phát hành giai đoạn 3 (30/11/2026): ghi chú triển khai đầy đủ
+# Bản phát hành giai đoạn 3 (30/11/2026, cập nhật 03/12/2026): ghi chú triển khai đầy đủ
 
-Dành cho chủ dự án tự chạy trên VPS. Đây là bản tổng hợp; các lệnh chi tiết nằm ở [DEPLOY_STUDIO_HOST.md](DEPLOY_STUDIO_HOST.md) (mục 3.1, 3.2, 4 và **mục 7**). Bản đang chạy trên VPS là bản tách ba container ngày 26/11/2026 (tag `studio-web-tier-20261126-r1`). Mã trên `main` ở origin (kiểm bằng `git log -1`).
+Dành cho chủ dự án tự chạy trên VPS. Đây là bản tổng hợp; các lệnh chi tiết nằm ở [DEPLOY_STUDIO_HOST.md](DEPLOY_STUDIO_HOST.md) (mục 3.1, 3.2, 4, **mục 7** và **mục 8**). Cập nhật 03/12/2026 gộp thêm đồng hồ theo server, nhật ký phiên và gia cố (thiết kế: `docs/superpowers/specs/2026-12-03-server-clock-and-hardening-design.md`) vào cùng lần triển khai. Bản đang chạy trên VPS là bản tách ba container ngày 26/11/2026 (tag `studio-web-tier-20261126-r1`). Mã trên `main` ở origin (kiểm bằng `git log -1`).
 
 ## 1. Bản này gồm gì
 
-| Phần                 | Người học thấy gì                                                                                                  | Đụng tới                                        |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
-| Giọng máy            | Nút nghe đọc tên bằng giọng của máy (nhãn "giọng máy, tham khảo")                                                  | web học viên                                    |
-| Combo                | Nhãn "Combo ×N", nhãn ×2/×3 trên cặp Ghép tên, "Combo cao nhất" ở tổng kết; chỉ hiển thị, không đổi điểm           | web học viên                                    |
-| Tính giờ Đoán hình   | Một đồng hồ cho cả phiên (15 giây × số câu), công tắc "Tính giờ" (mặc định bật); hết giờ thì câu chưa làm tính sai | web học viên **và API** (câu trả lời `timeout`) |
-| HS nhiều bước có bẫy | Bước dẫn rồi mới tới chọn mã; ghi chú "Bẫy:" chỉ hiện sau khi nộp từng bước; Studio có form thêm bước              | web, Studio **và API** (đường nộp bước)         |
-| Góp ý + báo cáo      | Nút "Góp ý" trong app; Studio có tab "Góp ý" (hộp thư) và "Báo cáo" (mục hay sai nhất, CSV)                        | web, Studio, API và **một migration**           |
-| Backup hằng ngày     | Script cron có sẵn trong repo (`scripts/backup-pilot-daily.sh`)                                                    | chỉ VPS                                         |
-| Hiệu ứng âm thanh    | **Tắt** (mã có sẵn, bật lại bằng cờ build `VITE_SOUND_EFFECTS=on`)                                                 | không bật                                       |
+| Phần                 | Người học thấy gì                                                                                                                                               | Đụng tới                                          |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| Giọng máy            | Nút nghe đọc tên bằng giọng của máy (nhãn "giọng máy, tham khảo")                                                                                               | web học viên                                      |
+| Combo                | Nhãn "Combo ×N", nhãn ×2/×3 trên cặp Ghép tên, "Combo cao nhất" ở tổng kết; chỉ hiển thị, không đổi điểm                                                        | web học viên                                      |
+| Tính giờ Đoán hình   | Một đồng hồ cho cả phiên (15 giây × số câu), công tắc "Tính giờ" (mặc định bật); hết giờ thì câu chưa làm tính sai                                              | web học viên **và API** (câu trả lời `timeout`)   |
+| Đồng hồ theo server  | Đồng hồ Đoán hình do server giữ: vẫn chạy khi khóa máy/đổi tab; nộp quá giờ thì server tự chấm hết giờ; câu hết giờ không vào lịch ôn và báo cáo                | web học viên, API và **migration thứ hai**        |
+| Phiên gần đây        | Studio, chi tiết học viên (manager/admin): 20 phiên gần nhất với bắt đầu, hoạt động cuối, kết thúc, trạng thái (Hoàn thành, Hết giờ, Đang học, Bỏ dở), thiết bị | Studio, API (bảng `SessionLog`)                   |
+| Đăng nhập trượt      | Đang dùng thì phiên đăng nhập tự gia hạn (tối đa 7 ngày kể từ lúc đăng nhập)                                                                                    | API                                               |
+| Header bảo mật       | Không thấy gì khác (nếu CSP đúng): CSP, HSTS, giới hạn body 2 MB (trừ tải media và nhập CSV ở Studio)                                                           | **`edge`** (ảnh mới) và `compose.pilot.ghcr.yaml` |
+| HS nhiều bước có bẫy | Bước dẫn rồi mới tới chọn mã; ghi chú "Bẫy:" chỉ hiện sau khi nộp từng bước; Studio có form thêm bước                                                           | web, Studio **và API** (đường nộp bước)           |
+| Góp ý + báo cáo      | Nút "Góp ý" trong app; Studio có tab "Góp ý" (hộp thư) và "Báo cáo" (mục hay sai nhất, CSV)                                                                     | web, Studio, API và **một migration**             |
+| Backup hằng ngày     | Script cron có sẵn trong repo (`scripts/backup-pilot-daily.sh`); dòng cron theo giờ Việt Nam; chạy hai lần cùng phút không xóa bản đầu                          | chỉ VPS                                           |
+| Hiệu ứng âm thanh    | **Tắt** (mã có sẵn, bật lại bằng cờ build `VITE_SOUND_EFFECTS=on`)                                                                                              | không bật                                         |
 
-Không đổi: `edge` (Caddy), `compose.pilot.ghcr.yaml`, DNS, biến môi trường. Một migration cộng thêm: `202611300001_feedback` (bảng mới `Feedback`, không đổi bảng cũ).
+Không đổi: DNS, biến trong `.local/pilot.env` (ngoài bốn dòng ảnh). Đổi `deploy/compose.pilot.ghcr.yaml`: `edge` nhận thêm `S3_PUBLIC_ENDPOINT` (có sẵn trong env, không có thì lấy `PUBLIC_ORIGIN`) cho CSP của Studio; `git pull` ở bước 2 mang nó về. Hai migration cộng thêm, chỉ thêm, không xóa hay đổi dữ liệu cũ:
 
-**Ba ảnh đổi: API, `web-learner`, `web-studio`. Giữ nguyên `EDGE_IMAGE_REF` và container `edge`** (thay `edge` làm mất cổng 80/443). Không dùng mục 6 (một ảnh) cho bản này.
+- `202611300001_feedback`: bảng mới `Feedback`.
+- `202612030001_session_clock`: cột `Question.shownAt`, `GameSession.timeBudgetMs`, `AuthSession.createdAt` (mặc định giờ chạy migration) và bảng mới `SessionLog`.
+
+**Bốn ảnh đổi: API, `web-learner`, `web-studio` và `edge`.** Cấu hình Caddy (CSP, HSTS, giới hạn body) nằm **trong ảnh** `edge` (`Dockerfile` chép `deploy/edge/Caddyfile` vào ảnh), nên `EDGE_IMAGE_REF` **phải** đổi sang digest mới thì header mới có hiệu lực. Thay `edge` làm cả hai host ngừng vài giây (cổng 80/443 nằm ở `edge`): làm sau cùng, bằng `--force-recreate`, theo [DEPLOY_STUDIO_HOST.md](DEPLOY_STUDIO_HOST.md) mục 8. Không dùng mục 6 (một ảnh) cho bản này.
 
 ## 2. Trước khi bắt đầu (kiểm trên máy build)
 
 - [ ] Ở thư mục repo: `git fetch origin && git checkout main && git pull --ff-only` và `git status` **sạch**. Hiện trên máy này có một thay đổi chưa commit ở `apps/web/src/learner/study/study.css` (CSS chip flashcard, có từ trước, không thuộc bản này). Docker build lấy cả file chưa commit, nên **hoặc** `git stash` trước khi build rồi `git stash pop` sau, **hoặc** build từ một bản clone sạch. Nếu muốn giữ thay đổi đó, hãy commit nó thành một việc riêng rồi build lại.
-- [ ] Chạy một lần: `npm test`, `npm run lint`, `npm run build`, `npm run check:bundle` đều qua (lúc merge: web 618, studio 172, API 521, scripts 71).
+- [ ] Chạy một lần: `npm test`, `npm run lint`, `npm run build`, `npm run check:bundle` đều qua (ghi số test lúc build cùng tag).
 - [ ] Chọn tag mới, ví dụ `phase3-20261130-r1` (không ghi đè tag đã bàn giao).
 - [ ] Chọn lúc ít người dùng (backup dừng API vài chục giây; web/API thay từng ảnh, vài giây gián đoạn mỗi host).
 
@@ -36,7 +43,7 @@ Không đổi: `edge` (Caddy), `compose.pilot.ghcr.yaml`, DNS, biến môi trư�
     echo "$GHCR_TOKEN" | docker login ghcr.io -u tiendn1408 --password-stdin
     sh scripts/publish-pilot.sh <TAG>     # in digest; từ chối ảnh không phải amd64
 
-Kiểm digest trên registry trùng digest đã in và là `amd64/linux` (vòng `for n in api edge web-learner web-studio` ở mục 3.1). Bản này chỉ dùng digest của **api, web-learner, web-studio**.
+Kiểm digest trên registry trùng digest đã in và là `amd64/linux` (vòng `for n in api edge web-learner web-studio` ở mục 3.1). Bản này dùng cả bốn digest: **api, edge, web-learner, web-studio**.
 
 **VPS** (alias `dc` và `P` như mục 3.2 và 3.6; chủ dự án tự chạy từng lệnh):
 
@@ -45,60 +52,73 @@ Kiểm digest trên registry trùng digest đã in và là `amd64/linux` (vòng 
         sudo env PILOT_COMPOSE_FILE=deploy/compose.pilot.ghcr.yaml sh scripts/backup-pilot.sh _backups/before-phase3-20261130
         ls -la _backups/before-phase3-20261130      # phải thấy db.sql, objects.json, images.txt
 
-2. Kéo mã (để có script backup hằng ngày và tài liệu) và ghi lại dòng ảnh đang chạy:
+2. Kéo mã (script backup, compose mới cho `edge`, tài liệu) và ghi lại dòng ảnh đang chạy:
 
         git pull --ff-only origin main
-        sudo grep -E '^(API|LEARNER|STUDIO)_IMAGE_REF=' .local/pilot.env     # LƯU lại để quay về
+        sudo grep -E '^(API|EDGE|LEARNER|STUDIO)_IMAGE_REF=' .local/pilot.env     # LƯU lại để quay về
 
-3. Đổi ba dòng ảnh sang digest mới (không in cả file env):
+3. Đổi bốn dòng ảnh sang digest mới (không in cả file env):
 
-        sudo -e .local/pilot.env      # chỉ sửa API_IMAGE_REF, LEARNER_IMAGE_REF, STUDIO_IMAGE_REF
+        sudo -e .local/pilot.env      # chỉ sửa API_IMAGE_REF, EDGE_IMAGE_REF, LEARNER_IMAGE_REF, STUDIO_IMAGE_REF
         dc config --quiet && echo compose-ok
         dc config --images
 
-4. Thứ tự bắt buộc **migrate → api → web** (mọi lệnh đều `--no-deps`):
+4. Thứ tự bắt buộc **migrate → api → web** (`web-learner`, `web-studio`, rồi `edge` sau cùng; mọi lệnh đều `--no-deps`):
 
         dc pull
-        dc run --rm --no-deps migrate        # mong đợi: áp dụng 202611300001_feedback, không lỗi. DỪNG nếu lỗi.
+        dc run --rm --no-deps migrate        # mong đợi: áp dụng 202611300001_feedback và 202612030001_session_clock (chỉ cái sau nếu cái trước đã có), không lỗi. DỪNG nếu lỗi.
         dc up -d --no-deps api
         dc ps                                # api healthy
         dc up -d --no-deps web-learner web-studio
-        dc ps                                # cả hai healthy; edge KHÔNG bị khởi động lại
+        dc ps                                # cả hai healthy; edge chưa bị khởi động lại
+        dc up -d --no-deps --force-recreate edge     # vài giây ngừng cả hai host
+        dc ps                                # edge healthy VÀ cột PORTS của edge có 80/443
 
-5. Kiểm sau deploy: các lệnh chỉ-đọc ở mục 4 của DEPLOY_STUDIO_HOST.md (hai host trả 200, `/api/v1/admin` ở host học viên trả 404, cổng chỉ ở `edge`) cộng thêm:
-   - Host Studio, đăng nhập admin: thấy các tab **Góp ý** và **Báo cáo** và mở được.
-   - Host học viên, đăng nhập một học viên: thấy nút **Góp ý** ở đầu trang.
+5. Kiểm sau deploy: các lệnh chỉ-đọc ở mục 4 của DEPLOY_STUDIO_HOST.md (hai host trả 200, `/api/v1/admin` ở host học viên trả 404, cổng chỉ ở `edge`), hai lệnh `curl -sI` ở mục 8 (thấy `content-security-policy` và `strict-transport-security: max-age=31536000` ở cả hai host) cộng thêm:
+   - Host Studio, đăng nhập admin: thấy các tab **Góp ý** và **Báo cáo** và mở được; mở chi tiết một học viên: có bảng **Phiên gần đây** (học viên chưa học thì "Chưa có phiên nào.").
+   - Host học viên, đăng nhập một học viên: thấy nút **Góp ý** ở đầu trang; chơi một phiên Đoán hình có tính giờ rồi xem phiên đó hiện ở Studio.
+   - **CSP và HSTS phải được xem lần đầu trên trình duyệt thật** ở cả hai host (máy tính và điện thoại): ảnh và tiếng ở Đoán hình, ảnh/media xem trước và tải ảnh lên ở Studio, DevTools Console không có dòng `Refused to load` / `Content-Security-Policy`. Chặn nhầm thì quay lại theo mục 6 (bỏ hai dòng header rồi `caddy reload`).
 
 ## 4. Việc của anh ngay sau deploy
 
-- [ ] **Backup tự động** (một lần): chạy thử `sudo env PILOT_COMPOSE_FILE=deploy/compose.pilot.ghcr.yaml sh scripts/backup-pilot-daily.sh`, rồi đặt cron theo [DEPLOY_PILOT.md](DEPLOY_PILOT.md) mục "Backup tự động hằng ngày". Bản backup nằm cùng ổ đĩa VPS: chống mất VPS cần đặt `BACKUP_OFFSITE_CMD` (chép sang máy khác).
+- [ ] **Backup tự động** (một lần): chạy thử `sudo env PILOT_COMPOSE_FILE=deploy/compose.pilot.ghcr.yaml sh scripts/backup-pilot-daily.sh`, rồi đặt cron theo [DEPLOY_PILOT.md](DEPLOY_PILOT.md) mục "Backup tự động hằng ngày", có dòng `CRON_TZ` ở trên:
+
+        CRON_TZ=Asia/Ho_Chi_Minh
+        15 3 * * * cd /home/USER/seafood-deck && PILOT_COMPOSE_FILE=deploy/compose.pilot.ghcr.yaml sh scripts/backup-pilot-daily.sh >> _backups/daily.log 2>&1
+
+  Kiểm `date` trên VPS (thường là UTC) và kiểm cron có dùng `CRON_TZ` hay không theo DEPLOY_PILOT.md (cron mặc định của Ubuntu có thể bỏ qua nó; khi đó bỏ dòng `CRON_TZ` và dùng `15 20` nếu VPS chạy UTC). Bản backup nằm cùng ổ đĩa VPS: chống mất VPS cần đặt `BACKUP_OFFSITE_CMD` (chép sang máy khác).
+
 - [ ] **Tạo tài khoản "An"** ở màn Người dùng của Studio (anh đặt mật khẩu, không gửi vào chat).
 - [ ] **`ALLOW_INTERNAL_DEMO`** đang bật: giữ khi còn demo; tắt trước khi cho người ngoài dùng.
 - [ ] **Duyệt hồ sơ HS có bước dẫn chỉ SAU khi web học viên mới đã chạy** (web cũ không hiện được câu có bước). Nội dung bẫy thật cần người rành biểu thuế; file `docs/content/hs-trap-samples.md` chỉ là nháp chưa kiểm chứng.
-- [ ] Ghi lại tag và ba digest mới vào nơi anh lưu bản bàn giao (để quay lại lần sau).
+- [ ] Ghi lại tag và bốn digest mới (api, web-learner, web-studio, edge) vào nơi anh lưu bản bàn giao (để quay lại lần sau).
 
 ## 5. Danh sách test trên điện thoại (iPhone Safari, Android Chrome)
 
 Mình mới kiểm bằng Chromium và WebKit trên máy Mac; điện thoại thật chưa ai kiểm.
 
 - [ ] **Giọng máy:** nghe tên Anh, Nhật, khoa học; có tiếng không; có bị cắt giữa chừng; nhấn hai nút liên tiếp.
-- [ ] **Đoán hình có tính giờ:** đồng hồ chạy, đổi tab/khóa máy rồi quay lại (đồng hồ giữ đúng), hết giờ sang tổng kết có dòng "Hết giờ", tắt công tắc "Tính giờ".
+- [ ] **Đoán hình có tính giờ:** đồng hồ chạy; khóa máy hoặc đổi tab khoảng 20 giây rồi quay lại: **đồng hồ vẫn chạy khi khóa máy** (đã trừ đúng khoảng đó, không đứng lại); tải lại trang giữa phiên thì đồng hồ lấy lại giờ còn lại từ server; hết giờ sang tổng kết có dòng "Hết giờ"; tắt công tắc "Tính giờ".
 - [ ] **Combo:** trả lời đúng liên tiếp ở nhiều câu (nhãn "Combo ×N"), Ghép tên (×2, ×3).
 - [ ] **HS nhiều bước:** nộp từng bước, bẫy chỉ hiện sau khi nộp, tải lại giữa chừng không mất bước, câu cuối chọn mã.
 - [ ] **Nút "Góp ý":** mở, gõ tiếng Việt có dấu (Telex/VNI), bàn phím ảo không che nút Gửi, gửi được; góp ý hiện ở tab Góp ý của Studio kèm tên mục.
 - [ ] **Studio trên điện thoại:** thanh tab dưới của admin (6 mục) bấm được, màn Báo cáo cuộn bảng trong khung.
+- [ ] **Studio, Phiên gần đây:** bảng cuộn trong khung trên màn hẹp; phiên vừa chơi hiện đúng trạng thái và thiết bị.
+- [ ] **CSP:** không có ảnh, tiếng hay chữ nào bị thiếu so với trước khi deploy (cả hai host).
 - [ ] Màn hình hẹp (iPhone SE/mini) và chế độ tối.
 
 ## 6. Quay lại nếu cần
 
-- Trả `API_IMAGE_REF`, `LEARNER_IMAGE_REF`, `STUDIO_IMAGE_REF` về dòng đã lưu ở bước 2, rồi `dc up -d --no-deps api` và `dc up -d --no-deps web-learner web-studio`. Ảnh API cũ chạy bình thường trên schema mới (không bao giờ đụng bảng `Feedback`); không cần gỡ migration. Không chạy `migrate` bằng ảnh cũ.
-- Gỡ hẳn bảng (mất mọi góp ý đã nhận) chỉ khi cần: `DROP TABLE "Feedback";` và `DELETE FROM "_prisma_migrations" WHERE migration_name = '202611300001_feedback';`. Diễn tập trên bản sao DB trước.
+- **Chỉ CSP/HSTS chặn nhầm** (app không hiện ảnh, tiếng, chữ): gỡ hai dòng header trong `edge` rồi `caddy reload`, không ngừng dịch vụ (lệnh ở [DEPLOY_STUDIO_HOST.md](DEPLOY_STUDIO_HOST.md) mục 8; mất khi `edge` được tạo lại). Bền hơn: trả `EDGE_IMAGE_REF` về dòng đã lưu rồi `dc up -d --no-deps --force-recreate edge` (vài giây ngừng, kiểm cột PORTS). HSTS đã gửi thì trình duyệt nhớ một năm; vô hại vì hai host chỉ chạy HTTPS.
+- Trả `LEARNER_IMAGE_REF`, `STUDIO_IMAGE_REF`, `API_IMAGE_REF` về dòng đã lưu ở bước 2, rồi `dc up -d --no-deps web-learner web-studio` **trước**, `dc up -d --no-deps api` **sau** (web mới với API cũ: Đoán hình bật tính giờ không bắt đầu được, nên đưa web cũ về trước; tab đang mở bản web mới phải tải lại trang). Ảnh API cũ chạy bình thường trên schema mới (không đụng bảng `Feedback`, `SessionLog` và các cột mới; các cột mới đều cho phép trống hoặc có mặc định); không cần gỡ migration. Không chạy `migrate` bằng ảnh cũ.
+- Gỡ hẳn bảng (mất mọi góp ý đã nhận) chỉ khi cần: `DROP TABLE "Feedback";` và `DELETE FROM "_prisma_migrations" WHERE migration_name = '202611300001_feedback';`. Gỡ nhật ký phiên (mất mọi dòng Phiên gần đây): `DROP TABLE "SessionLog"; ALTER TABLE "Question" DROP COLUMN "shownAt"; ALTER TABLE "GameSession" DROP COLUMN "timeBudgetMs"; ALTER TABLE "AuthSession" DROP COLUMN "createdAt";` và `DELETE FROM "_prisma_migrations" WHERE migration_name = '202612030001_session_clock';`. Diễn tập trên bản sao DB trước.
 - Nếu hỏng dữ liệu: khôi phục từ `_backups/before-phase3-20261130` theo "Backup và phục hồi" ở DEPLOY_PILOT.md.
 
 ## 7. Nếu làm sai thứ tự (không nguy hiểm, không mất dữ liệu)
 
-- API mới chạy trước khi migrate: chỉ `POST /feedback` và hộp thư góp ý trả 500; mọi thứ khác chạy. Chạy `dc run --rm --no-deps migrate` là hết.
-- Web mới lên trước API mới: nút "Góp ý" báo không gửi được, tab Góp ý/Báo cáo ở Studio báo lỗi tải, câu HS có bước và hết giờ Đoán hình có thể lỗi cho đến khi API mới lên. Đưa API mới lên là hết.
+- API mới chạy trước khi migrate: có thể lỗi 500 ở nhiều chỗ, không chỉ Góp ý (API mới đọc các cột và bảng của `202612030001_session_clock`, ví dụ khi đăng nhập và khi học). Chạy ngay `dc run --rm --no-deps migrate` là hết; không mất dữ liệu.
+- Web mới lên trước API mới: nút "Góp ý" báo không gửi được, tab Góp ý/Báo cáo và bảng Phiên gần đây ở Studio báo lỗi tải, câu HS có bước có thể lỗi; Đoán hình **có bật tính giờ** không bắt đầu được (API cũ từ chối trường `timed`), còn tắt tính giờ thì chạy như cũ. Đưa API mới lên là hết.
+- `edge` mới lên trước (hoặc không lên): chỉ header đổi; app chạy như cũ. Quên đổi `EDGE_IMAGE_REF` thì không có CSP/HSTS/giới hạn body (không hỏng gì, nhưng phần gia cố chưa có).
 
 ## 8. Biết trước (nói thẳng)
 
@@ -107,4 +127,7 @@ Mình mới kiểm bằng Chromium và WebKit trên máy Mac; điện thoại th
 - Không có nhắc học (thông báo đẩy), không có trả lời góp ý trong app.
 - Báo cáo "mục hay sai nhất" chỉ tính lượt làm đầu tiên ở phiên thường, từ 3 lượt và 2 học viên; khách thử bằng mã mời không có nhật ký nên không vào báo cáo (góp ý của họ vẫn nhận).
 - Xóa tài khoản học viên không xóa góp ý của họ; các dòng góp ý giữ cho đến khi admin xóa tay (xem README).
-- Mục 7 của DEPLOY_STUDIO_HOST.md và bước migration chưa được diễn tập trên VPS.
+- Mục 7 và 8 của DEPLOY_STUDIO_HOST.md và bước migration chưa được diễn tập trên VPS.
+- **Trình duyệt sập, hết pin, mất mạng** không tự báo về server: chỉ suy ra được từ "Phiên gần đây" (phiên không kết thúc, im quá 30 phút thành **Bỏ dở**, xem cột Hoạt động cuối). Chỉ phiên của học viên có tài khoản được ghi; khách mã mời và nhân sự không có dòng nào.
+- **Web cũ với API mới** (ví dụ điện thoại còn giữ trang cũ, chưa tải lại): web cũ không báo câu đã hiện, nên server **không trừ giờ** các câu đó; đồng hồ trên trình duyệt cũ vẫn chạy như trước và vẫn lách được bằng khóa máy cho tới khi trang được tải lại.
+- **CSP và HSTS mới chỉ kiểm bằng cấu hình và test tự động**; lần xem đầu tiên trên trình duyệt thật là ngay sau deploy (mục 3 bước 5). Cách quay lại: mục 6, bullet đầu.

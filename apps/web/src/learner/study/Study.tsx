@@ -22,6 +22,7 @@ import { findSpecies, useSpeciesIndex } from './species';
 import { sessionQueue, withResult, type GameUpdate } from './submitQueues';
 import { useSessionSummary } from './useSessionSummary';
 import { timeoutKey, timerBudgetMs, useSessionTimer } from './sessionTimer';
+import { adoptServerTime, reportShown, RESYNC_FLOOR_MS, useServerClock } from './serverClock';
 import { setTimerOn, useTimerOn } from './timerSetting';
 import { TimerBar, WARM_MS } from './TimerBar';
 import './study.css';
@@ -119,26 +120,42 @@ export function Study({
   // Đoán hình session clock (15 s per question for the whole session). It measures recognition:
   // it runs only while the question on screen is open and its image is ready (loaded, failed, or
   // there is none), so feedback and a slow image do not eat the budget. It stops for good once
-  // every question has a result; leaving the screen pauses it (the hook saves the time left).
+  // every question has a result.
+  // A timed session (started with "Tính giờ" on) carries the server's clock: the server charges
+  // each question from its `shown` report to its answer and owns the time left; this screen only
+  // displays it, and hidden pages, "Góp ý" or leaving the screen never stop it. A session without
+  // a server clock (untimed, or an older API) keeps the local timer, which "Tính giờ" turns on and
+  // off and leaving the screen pauses (the hook saves the time left).
   const imageSession = isImageSession(game);
+  const serverTimed = imageSession && !!game.clock;
   const timerOn = useTimerOn();
   const feedbackOpen = useFeedbackOpen();
   const allDone = game.questions.every((x) => !!x.result);
-  const timerEnabled = imageSession && timerOn && !allDone;
+  const timerEnabled = imageSession && (serverTimed || timerOn) && !allDone;
   // The question whose image last settled; a new question waits for its own image.
   const [settledFor, setSettledFor] = useState<string | null>(null);
   const settleImage = useCallback((id: string) => setSettledFor(id), []);
   const current = game.questions[cursor];
-  const totalMs = timerBudgetMs(game.questions.length);
+  const questionOpen = !!current && settledFor === current.id && !current.result && !allDone;
+  const totalMs = game.clock?.budgetMs ?? timerBudgetMs(game.questions.length);
   // The expiry is driven by `expired` (below), not by `onExpire`: a budget restored as 0 (it ran
   // out as the screen closed, or the closing failed before a reload) is expired without a call.
-  const timer = useSessionTimer({
+  const localTimer = useSessionTimer({
     gameId: game.id,
     totalMs,
-    enabled: timerEnabled,
-    running: !!current && settledFor === current.id && !current.result && !allDone && !feedbackOpen,
+    enabled: timerEnabled && !serverTimed,
+    running: questionOpen && !feedbackOpen,
     onExpire: noop,
   });
+  const serverTimer = useServerClock(
+    game.id,
+    serverTimed ? game.clock : undefined,
+    timerEnabled && questionOpen,
+  );
+  const timer = serverTimer ?? localTimer;
+  // The server starts charging the question once it is on screen; answering never waits for it.
+  const shownId = serverTimed && questionOpen ? current.id : null;
+  useEffect(() => (shownId ? reportShown(game.id, shownId) : undefined), [game.id, shownId]);
   const [timedOut, setTimedOut] = useState(false);
   const [closeError, setCloseError] = useState('');
   const [closingNow, setClosingNow] = useState(false);
@@ -179,10 +196,25 @@ export function Study({
       }),
     );
     const failed = outcomes.flatMap((o, i) =>
-      o.status === 'rejected' ? [{ id: open[i].id, error: o.reason as Error }] : [],
+      o.status === 'rejected' ? [{ id: open[i].id, error: o.reason as ApiError }] : [],
     );
-    let errors = failed.filter((f) => (f.error as ApiError).status !== 409);
-    const conflicts = failed.filter((f) => (f.error as ApiError).status === 409);
+    // The server clock still runs (timeouts refused with its time left): take that time and
+    // carry on; the next expiry closes again. At least a second later, whatever the server says.
+    const refused = failed.filter(
+      (f) => f.error.status === 409 && f.error.remainingMs !== undefined,
+    );
+    if (refused.length) {
+      adoptServerTime(
+        g.id,
+        Math.max(RESYNC_FLOOR_MS, ...refused.map((f) => f.error.remainingMs ?? 0)),
+      );
+      closedFor.current = null;
+      setTimedOut(false);
+    }
+    let errors = failed.filter((f) => f.error.status !== 409);
+    const conflicts = failed.filter(
+      (f) => f.error.status === 409 && f.error.remainingMs === undefined,
+    );
     if (conflicts.length) {
       try {
         const fresh = await api<Game>('/learning/sessions/' + g.id);
@@ -192,12 +224,13 @@ export function Study({
           else errors.push(c);
         }
       } catch (e) {
-        errors = [...errors, ...conflicts.map((c) => ({ ...c, error: e as Error }))];
+        errors = [...errors, ...conflicts.map((c) => ({ ...c, error: e as ApiError }))];
       }
     }
     setClosingNow(closing.current.size > 0);
+    // After a refusal nothing is out of time yet: the next expiry sends the open ones again.
     setCloseError(
-      errors.length
+      errors.length && !refused.length
         ? `Chưa nộp được ${errors.length} câu khi hết giờ: ${errors[0].error.message}`
         : '',
     );
@@ -318,8 +351,13 @@ export function Study({
                 Câu {cursor + 1} / {game.questions.length}
               </span>
               <ComboChip current={combo.current} />
-              {imageSession && timerOn && (
+              {imageSession && (serverTimed || timerOn) && (
                 <TimerBar remainingMs={timer.remainingMs} totalMs={totalMs} />
+              )}
+              {serverTimed && !timerOn && !allDone && (
+                <span className="study-timer-note">
+                  Lượt này vẫn tính giờ; lượt sau sẽ không tính giờ.
+                </span>
               )}
               <span className="study-saving" role="status">
                 {saving ? 'Đang lưu…' : ''}
@@ -364,7 +402,11 @@ export function Study({
           index={cursor}
           species={lookup(coverName(q))}
           speciesSettled={settled}
-          onScore={(s) => onChange((g) => withResult(g, game.id, q.id, s))}
+          onScore={(s) => {
+            onChange((g) => withResult(g, game.id, q.id, s));
+            // The server forced a timeout: its clock is out, so is this one (the rest close).
+            if (serverTimed && s.timedOut) adoptServerTime(game.id, 0);
+          }}
           onQueue={(job, provisional) => {
             onChange((g) => withResult(g, game.id, q.id, provisional));
             queue.enqueue(job);

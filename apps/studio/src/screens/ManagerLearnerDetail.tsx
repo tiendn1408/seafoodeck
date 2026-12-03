@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '@web/pilot/api';
+import { SessionLogTable } from './SessionLogTable';
 import type { LearnerSummary } from '../api';
 import { ErrorNote } from '@web/learner/ErrorNote';
 import { Progress } from '@web/learner/Progress';
@@ -138,6 +139,7 @@ export function ManagerLearnerDetail({ id, userId }: { id: string; userId: strin
       </header>
       <Progress userId={userId} source={source} readOnly />
       <Review userId={userId} source={source} readOnly />
+      <SessionLogTable base={base} />
     </div>
   );
 }

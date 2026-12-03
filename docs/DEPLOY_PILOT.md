@@ -93,13 +93,24 @@ cd ~/seafood-deck   # thư mục repo trên VPS
 sudo env PILOT_COMPOSE_FILE=deploy/compose.pilot.ghcr.yaml sh scripts/backup-pilot-daily.sh
 ```
 
-Đặt lịch (3 giờ 15 mỗi ngày theo giờ của VPS; kiểm bằng `date`): `sudo crontab -e` rồi thêm một dòng, sửa đường dẫn cho đúng:
+Đặt lịch (3 giờ 15 mỗi ngày **giờ Việt Nam**): `sudo crontab -e` rồi thêm hai dòng, sửa đường dẫn cho đúng:
 
 ```cron
+CRON_TZ=Asia/Ho_Chi_Minh
 15 3 * * * cd /home/USER/seafood-deck && PILOT_COMPOSE_FILE=deploy/compose.pilot.ghcr.yaml sh scripts/backup-pilot-daily.sh >> _backups/daily.log 2>&1
 ```
 
-Đọc `_backups/daily.log` để xem lần chạy gần nhất (mỗi dòng có giờ). Mã thoát khác 0: 2 sai cấu hình, 3 đang có lần chạy khác, 4 thiếu đĩa, 5 `db.sql` rỗng, 6 bước sao chép ra ngoài lỗi (bản local vẫn giữ).
+VPS thường chạy giờ UTC: không có dòng `CRON_TZ`, `15 3` là 10 giờ 15 sáng giờ Việt Nam, giữa giờ học. `CRON_TZ` áp cho các dòng bên dưới nó trong crontab đó. cronie hiểu biến này; gói `cron` mặc định của Ubuntu (bản Debian) có thể bỏ qua nó mà không báo lỗi, nên phải kiểm:
+
+```sh
+date                                    # múi giờ của VPS (UTC hay +07)
+TZ=Asia/Ho_Chi_Minh date                # giờ Việt Nam lúc này
+sudo crontab -l                         # dòng CRON_TZ nằm TRÊN dòng backup
+```
+
+Kiểm nhanh không phải chờ tới sáng: thêm tạm vào crontab (dưới dòng `CRON_TZ`) một dòng `MM HH * * * date >> /tmp/crontz-check.txt` với `HH:MM` là giờ Việt Nam 3 phút sau lúc này, chờ qua phút đó rồi `cat /tmp/crontz-check.txt`. Có dòng là `CRON_TZ` được dùng; xóa dòng tạm và file đó. Không có dòng (và cron có chạy: `journalctl -u cron --since '10 min ago'`): bỏ dòng `CRON_TZ` và đổi `15 3` thành `15 20` (20:15 UTC = 03:15 giờ Việt Nam; chỉ đúng khi `date` báo UTC). Sáng hôm sau vẫn đọc giờ ở `_backups/daily.log` (ghi theo giờ của VPS) cho chắc.
+
+Đọc `_backups/daily.log` để xem lần chạy gần nhất (mỗi dòng có giờ). Chạy hai lần trong cùng một phút (ví dụ chạy tay đúng lúc cron chạy) thì lần sau thấy thư mục cùng tên, giữ nguyên bản đã có và thoát 0 mà không backup. Mã thoát khác 0: 2 sai cấu hình, 3 đang có lần chạy khác, 4 thiếu đĩa, 5 `db.sql` rỗng, 6 bước sao chép ra ngoài lỗi (bản local vẫn giữ).
 
 **Giới hạn cần biết:** các bản nằm cùng ổ đĩa với VPS, nên chúng cứu được lỗi deploy, hỏng dữ liệu hay xóa nhầm, nhưng KHÔNG cứu được khi mất cả VPS. Muốn chống mất VPS, đặt `BACKUP_OFFSITE_CMD` (chạy sau mỗi bản tốt, nhận đường dẫn bản backup làm đối số `$1`), ví dụ một script `rsync`/`scp` sang máy khác. Bản backup chứa dữ liệu riêng tư và không chứa secrets (`.local/pilot.env` phải lưu riêng); không đưa lên chỗ công khai. Mỗi quý nên thử phục hồi một bản vào project trống theo phần trên; trên máy local có `scripts/restore-check-pilot.mjs` (chỉ chạy vào project tách riêng, không bao giờ vào stack đang chạy).
 

@@ -1,6 +1,7 @@
 #!/bin/sh
 # Daily backup for the pilot VPS: one snapshot per run under _backups/daily-YYYYMMDD-HHMM, then
-# keep only the newest BACKUP_KEEP (default 7). Meant for cron; see docs/DEPLOY_PILOT.md.
+# keep only the newest BACKUP_KEEP (default 7). Meant for cron; see docs/DEPLOY_PILOT.md. A second run in
+# the same minute leaves the existing snapshot alone and exits 0 without backing up.
 # Env: PILOT_COMPOSE_FILE (as backup-pilot.sh), BACKUP_KEEP, BACKUP_MIN_FREE_MB (default 2048),
 #      BACKUP_OFFSITE_CMD (optional, run after a good snapshot with the snapshot path as $1),
 #      BACKUP_CMD (default "sh scripts/backup-pilot.sh"; tests replace it).
@@ -33,7 +34,14 @@ if [ "$free_mb" -lt "$min_free_mb" ]; then
   log "Not enough free disk: ${free_mb} MB available, ${min_free_mb} MB required. No backup made, no old backup removed."
   exit 4
 fi
-dir=_backups/daily-$(date '+%Y%m%d-%H%M')
+target=_backups/daily-$(date '+%Y%m%d-%H%M')
+# A second run in the same minute would get the same name: writing into (or, on failure, removing) that folder
+# would destroy the first snapshot. Keep it and stop; `dir` stays empty so cleanup removes nothing.
+if [ -e "$target" ]; then
+  log "$target already exists (a backup already ran this minute); keeping it, nothing to do."
+  exit 0
+fi
+dir=$target
 log "Backup start: $dir"
 # shellcheck disable=SC2086
 $backup_cmd "$dir"

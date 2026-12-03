@@ -97,6 +97,7 @@ const EXPECTED: Record<string, Role[] | 'public'> = {
   'GET /learning/sessions/:id/summary': SIGNED_IN,
   'POST /learning/sessions/:id/questions/:qid/reveal': SIGNED_IN,
   'POST /learning/sessions/:id/questions/:qid/attempts': SIGNED_IN,
+  'POST /learning/sessions/:id/questions/:qid/shown': SIGNED_IN,
   'POST /learning/sessions/:id/questions/:qid/steps/:n': SIGNED_IN,
   'POST /feedback': ['learner', 'student'],
 
@@ -106,6 +107,7 @@ const EXPECTED: Record<string, Role[] | 'public'> = {
   'GET /manager/learners/:id/review': MANAGER,
   'GET /manager/learners/:id/progress': MANAGER,
   'GET /manager/learners/:id/mastery': MANAGER,
+  'GET /manager/learners/:id/sessions': MANAGER,
   'GET /manager/feedback': MANAGER,
   'POST /manager/feedback/:id/seen': MANAGER,
   'GET /manager/report': MANAGER,

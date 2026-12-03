@@ -81,7 +81,8 @@ services:
     <<: *web-tier
     image: ${EDGE_IMAGE_REF:?Set EDGE_IMAGE_REF in .local/pilot.env}
     # Unset STUDIO_SITE_ADDRESS -> placeholder host (Studio site off); an empty value would break the Caddyfile.
-    environment: {SITE_ADDRESS: '${SITE_ADDRESS:-:80}',STUDIO_SITE_ADDRESS: '${STUDIO_SITE_ADDRESS:-http://studio.invalid}',S3_BUCKET: '${S3_BUCKET:-seafoodeck-private}'}
+    # S3_PUBLIC_ENDPOINT: origin of signed media URLs, allowed in the Studio CSP (same fallback as the API).
+    environment: {SITE_ADDRESS: '${SITE_ADDRESS:-:80}',STUDIO_SITE_ADDRESS: '${STUDIO_SITE_ADDRESS:-http://studio.invalid}',S3_BUCKET: '${S3_BUCKET:-seafoodeck-private}',S3_PUBLIC_ENDPOINT: '${S3_PUBLIC_ENDPOINT:-${PUBLIC_ORIGIN:-}}'}
     # The only published ports of the stack. 443/udp is HTTP/3.
     ports: ['80:80', '443:443', '443:443/udp']
     # Same volumes the old `web` mounted: certificates and ACME state survive the switch.

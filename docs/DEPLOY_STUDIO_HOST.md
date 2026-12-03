@@ -4,8 +4,8 @@
 
 Từ 2.5e tầng web là ba container, ba ảnh, chỉ `edge` mở cổng: `edge` (Caddy: TLS, header bảo mật, `/api/*` tới API, proxy S3, site Studio chưa cấu hình thì đóng kết nối; cấu hình `deploy/edge/Caddyfile`, không chứa file app) chuyển mọi request còn lại theo host tới `web-learner` (chỉ bản build học viên) hoặc `web-studio` (chỉ bản build Studio); hai container web chạy Caddy HTTP thuần (`deploy/web/Caddyfile`), không publish cổng. Dừng hoặc quay lại một container web không ảnh hưởng host kia (host kia vẫn chạy, host bị dừng trả 502). Hai site của `edge`:
 
-- **Host học viên** `seafoodeck.tiendn.io.vn` (`SITE_ADDRESS`, `PUBLIC_ORIGIN`): chỉ app học viên. `/api/v1/admin*`, `/api/v1/manager*`, `/api/v1/docs*`, `/api/v1/openapi*` trả 404 giống hệt một đường API không tồn tại: cùng status, cùng body JSON (`Cannot <METHOD> <đường dẫn>`), cùng header, cùng cách xử lý body lỗi (JSON hỏng → 400, body quá 5 MB → 413). Caddy gắn header `X-Edge: learner` (ghi đè giá trị client gửi) cho mọi request `/api/*` từ host này; API (`apps/api/src/learner-edge.ts`) biến các đường nhân sự thành route không tồn tại sau bộ đọc body và trước khi định tuyến, nên 404 đi đúng pipeline của một đường không tồn tại. Container API không publish cổng nào: Caddy là đường vào duy nhất, nên header này không giả được từ ngoài.
-- **Host Studio** `seafoodeckstudio.tiendn.io.vn` (`STUDIO_SITE_ADDRESS`, `STUDIO_ORIGIN`): chỉ app Studio, thêm `X-Robots-Tag: noindex, nofollow` (header bảo mật giống host học viên), toàn bộ `/api/*` tới API (Caddy xóa mọi `X-Edge` client gửi).
+- **Host học viên** `seafoodeck.tiendn.io.vn` (`SITE_ADDRESS`, `PUBLIC_ORIGIN`): chỉ app học viên. `/api/v1/admin*`, `/api/v1/manager*`, `/api/v1/docs*`, `/api/v1/openapi*` trả 404 giống hệt một đường API không tồn tại: cùng status, cùng body JSON (`Cannot <METHOD> <đường dẫn>`), cùng header, cùng cách xử lý body lỗi (JSON hỏng → 400; body quá giới hạn → 413; từ bản 03/12/2026 giới hạn JSON của API là 100 kB cho mọi đường của host này, và Caddy chặn mọi body quá 2 MB trước khi tới API). Caddy gắn header `X-Edge: learner` (ghi đè giá trị client gửi) cho mọi request `/api/*` từ host này; API (`apps/api/src/learner-edge.ts`) biến các đường nhân sự thành route không tồn tại sau bộ đọc body và trước khi định tuyến, nên 404 đi đúng pipeline của một đường không tồn tại. Container API không publish cổng nào: Caddy là đường vào duy nhất, nên header này không giả được từ ngoài.
+- **Host Studio** `seafoodeckstudio.tiendn.io.vn` (`STUDIO_SITE_ADDRESS`, `STUDIO_ORIGIN`): chỉ app Studio, thêm `X-Robots-Tag: noindex, nofollow` (header bảo mật giống host học viên), toàn bộ `/api/*` tới API (Caddy xóa mọi `X-Edge` client gửi). Body tối đa 2 MB, trừ tải media lên (`/api/v1/admin/revisions/*/media`, 11 MiB) và nhập CSV (`/api/v1/admin/import`, `/api/v1/admin/import/preview`, 5 MiB). CSP và HSTS ở cả hai host: mục 8.
 
 Vai trò editor/reviewer/publisher/manager/admin chỉ đăng nhập được ở host Studio; student/learner và mã mời chỉ ở host học viên. Đăng nhập sai host nhận đúng phản hồi của sai mật khẩu. Cookie theo từng host, không dùng chung.
 
@@ -33,10 +33,10 @@ Chờ DNS phân giải đúng rồi mới sang bước 2. Caddy tự lấy chứ
 
 Thêm vào `.local/pilot.env` trên VPS (file quyền 600; không `cat`, không in cả file, không dán nội dung vào chat/log):
 
-| Biến | Giá trị (dạng) | Dùng bởi |
-| --- | --- | --- |
-| `STUDIO_ORIGIN` | origin HTTPS của host Studio (scheme + host, không có `/` cuối) | API (realm đăng nhập, kiểm Origin khi ghi), kho S3 (CORS) |
-| `STUDIO_SITE_ADDRESS` | tên host Studio, không scheme, không cổng (để Caddy tự cấp HTTPS) | `edge` (Caddy) |
+| Biến                  | Giá trị (dạng)                                                    | Dùng bởi                                                  |
+| --------------------- | ----------------------------------------------------------------- | --------------------------------------------------------- |
+| `STUDIO_ORIGIN`       | origin HTTPS của host Studio (scheme + host, không có `/` cuối)   | API (realm đăng nhập, kiểm Origin khi ghi), kho S3 (CORS) |
+| `STUDIO_SITE_ADDRESS` | tên host Studio, không scheme, không cổng (để Caddy tự cấp HTTPS) | `edge` (Caddy)                                            |
 
 **`STUDIO_ORIGIN` phải ghi đúng dạng chuẩn** `scheme://host[:cổng khác mặc định]`, chữ thường, không `/` cuối, không đường dẫn/query/thông tin đăng nhập, khác `PUBLIC_ORIGIN`. Giá trị sai không được sửa ngầm: API **từ chối khởi động** (log `API startup refused: …`) và `scripts/init-pilot.mjs` từ chối (thoát lỗi) với câu `STUDIO_ORIGIN must be written exactly as https://seafoodeckstudio.tiendn.io.vn (it is also the S3 CORS entry).` Đúng: `https://seafoodeckstudio.tiendn.io.vn`; sai: `https://seafoodeckstudio.tiendn.io.vn/`, `https://SeafoodeckStudio.tiendn.io.vn`, `https://seafoodeckstudio.tiendn.io.vn:443`. Lý do: compose chép nguyên chuỗi này vào CORS của kho S3. `PUBLIC_ORIGIN` vẫn được so sánh sau khi chuẩn hóa (không bị từ chối).
 
@@ -225,6 +225,7 @@ Mỗi lần thử sai tính vào giới hạn đăng nhập (20 lần / 10 phút
   Cả hai host ngừng từ vòng `rm` cho tới khi `web` lên (vài giây ở local; sẽ lâu hơn nếu còn phải kéo ảnh, vì thế `dc pull` chạy trước). Đổi compose và env trước khi gỡ là vô hại: lúc đó ba container mới chỉ thành container mồ côi của file compose cũ, vẫn chạy cho tới vòng `rm`. Thứ tự này đã suy luận từ các lệnh đã diễn tập, chưa diễn tập lại nguyên thứ tự mới.
 
   Vòng lặp xử lý từng service vì nhiều `--filter label=` trong một lệnh được hiểu là VÀ, không phải HOẶC. Service nào không có container thì `docker rm -f` của vòng đó báo `requires at least 1 argument`: vô hại, vòng lặp chạy tiếp. Lý do dùng `docker rm` thay `dc rm`: compose cũ không còn tên ba service này. **Giữ nguyên file compose cũ** (working tree lệch một file, `git status` hiện `M deploy/compose.pilot.ghcr.yaml`) chừng nào bản một container `web` còn chạy: trả file về bản mới khi env vẫn là `WEB_IMAGE_REF` thì mọi lệnh `dc` (kể cả `backup-pilot.sh`) lỗi `required variable LEARNER_IMAGE_REF is missing a value`. Khi nâng cấp lại sau một lần quay lại: ở mục 3.2, `git status --short` chỉ được hiện đúng dòng này; chạy `backup-pilot.sh` như viết (nó cần file cũ vì bản cũ đang chạy), rồi `git checkout HEAD -- deploy/compose.pilot.ghcr.yaml` ngay trước `git pull --ff-only`; `<previous-commit>` vẫn là commit đã ghi lần đầu (HEAD lúc này đã là commit mới). Ảnh web 2.5e với ảnh API cũ thì host học viên không còn chặn API nhân sự (chặn nằm trong API, edge chỉ gắn header): vì thế nâng cấp luôn chạy API trước web.
+
 - Bản ghi DNS của host Studio có thể giữ; không có site nào trả lời cho nó khi bản cũ chạy.
 
 ## 6. Cập nhật chỉ một ảnh web (sau lần chuyển ba container)
@@ -256,6 +257,8 @@ Quay lại: đặt lại dòng cũ trong `.local/pilot.env` rồi `dc up -d --no
 ## 7. Bản góp ý và báo cáo gộp (bản đầu tiên có migration kể từ khi tách ba container)
 
 Bản này thêm thư mục `apps/api/prisma/migrations/202611300001_feedback` (chỉ `CREATE TABLE "Feedback"` và hai index; không đổi bảng cũ). Đổi ba ảnh: API, `web-learner`, `web-studio`; giữ nguyên `EDGE_IMAGE_REF` và container `edge` (bản này không đổi cấu hình Caddy, và thay `edge` làm mất cổng 80/443 trong lúc thay). Không dùng mục 6 cho bản này. Chủ dự án tự chạy từng lệnh; `P`, alias `dc` như mục 3.2 và 3.6. Chưa diễn tập trên VPS.
+
+**Triển khai gộp với bản 03/12/2026** ([DEPLOY_RELEASE_20261130.md](DEPLOY_RELEASE_20261130.md)): có thêm migration `202612030001_session_clock` (cùng bước `migrate`) và ảnh `edge` **có** đổi (mục 8, làm sau cùng); câu "giữ nguyên `EDGE_IMAGE_REF`" ở trên chỉ đúng cho bản góp ý đứng riêng.
 
 1. **Sao lưu trước** (dừng API vài chục giây; làm lúc không ai dùng):
 
@@ -291,6 +294,34 @@ Bản này thêm thư mục `apps/api/prisma/migrations/202611300001_feedback` (
 - Chỉ khi muốn gỡ hẳn bảng (mất mọi góp ý đã nhận): `DROP TABLE "Feedback";` và xóa dòng `202611300001_feedback` trong bảng `_prisma_migrations` (`DELETE FROM "_prisma_migrations" WHERE migration_name = '202611300001_feedback';`). Diễn tập trên một bản sao DB trước (khôi phục bản sao lưu vào một DB thử), không chạy thẳng trên VPS lần đầu.
 
 Từ bản trước (bước dẫn HS): chỉ duyệt hồ sơ HS có bước dẫn **sau khi** web học viên mới đã lên (web cũ không hiện được câu có bước).
+
+## 8. Header bảo mật ở `edge` (bản 03/12/2026: CSP, HSTS, giới hạn body)
+
+Cấu hình Caddy nằm **trong ảnh** `edge` (`Dockerfile` chép `deploy/edge/Caddyfile` vào ảnh), nên đổi header là build ảnh `edge` mới, đổi `EDGE_IMAGE_REF` và tạo lại container `edge`: cả hai host ngừng vài giây trong lúc thay (như mục 3.6). Làm sau cùng, khi API và hai app web mới đã healthy.
+
+Hai host có chung `Strict-Transport-Security: max-age=31536000` (không `includeSubDomains`, không `preload`) và CSP riêng:
+
+- Host học viên: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`.
+- Host Studio: như trên, thêm `S3_PUBLIC_ENDPOINT` (host học viên, nơi link media đã ký trỏ tới) vào `img-src` và `media-src`. `deploy/compose.pilot.ghcr.yaml` đưa biến này vào `edge` (không có thì lấy `PUBLIC_ORIGIN`, như API). Thiếu cả hai thì ảnh/âm thanh ở Studio bị chặn (không bao giờ nới CSP).
+
+Thay `edge` (alias `dc`, `P` như mục 3.2 và 3.6; `EDGE_IMAGE_REF` đã đổi sang digest mới, dòng cũ đã lưu):
+
+    dc up -d --no-deps --force-recreate edge
+    dc ps                                  # edge healthy VÀ cột PORTS của edge có 80/443
+    curl -sI https://seafoodeck.tiendn.io.vn/ | grep -i -E '^HTTP|content-security|strict-transport'
+    curl -sI https://seafoodeckstudio.tiendn.io.vn/ | grep -i -E '^HTTP|content-security|strict-transport'   # img-src có https://seafoodeck.tiendn.io.vn
+
+**Bắt buộc xem trên trình duyệt thật ngay sau đó** (máy tính và điện thoại, cả hai host): app học viên mở, đăng nhập, Đoán hình hiện ảnh, nút nghe phát tiếng; Studio đăng nhập, xem trước ảnh/media, tải ảnh lên và nhập CSV (nếu thử) chạy. Mở DevTools, tab Console: không có dòng `Refused to load` / `Content-Security-Policy`.
+
+Quay lại khi CSP chặn nhầm (chọn một):
+
+- Nhanh, mất khi container `edge` được tạo lại: gỡ hai dòng header trong container rồi nạp lại cấu hình, không ngừng dịch vụ:
+
+        dc exec edge sh -c "sed -i '/Content-Security-Policy \"/d; /Strict-Transport-Security \"/d' /etc/caddy/Caddyfile && caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile"
+
+- Bền: trả `EDGE_IMAGE_REF` về dòng đã lưu rồi `dc up -d --no-deps --force-recreate edge` (vài giây ngừng, kiểm cột PORTS như trên). Ảnh `edge` cũ bỏ qua biến `S3_PUBLIC_ENDPOINT` mới.
+
+HSTS đã gửi thì trình duyệt nhớ một năm dù gỡ header; vô hại vì cả hai host chỉ chạy HTTPS. Giới hạn body gỡ cùng ảnh (quay ảnh cũ).
 
 ## Giới hạn (nói thẳng)
 

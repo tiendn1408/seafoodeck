@@ -146,9 +146,26 @@ function accountState(db: Pick<Db, 'user'>, req: Request, userId: string) {
 async function dropSession(db: Pick<Db, 'authSession'>, sessionId: string) {
   await db.authSession.deleteMany({ where: { id: sessionId } });
 }
+/** No session outlives this, counted from its creation, however often it is used. */
+export const SESSION_CAP_MS = 7 * 24 * 3600000;
+/**
+ * Sliding expiry: once less than half the TTL is left, the session runs a full TTL from now,
+ * but never past `createdAt` + 7 days. Null when nothing changes.
+ */
+export function extendedExpiry(
+  row: { expiresAt: Date; createdAt: Date },
+  now = Date.now(),
+): Date | null {
+  const ttl = ttlMs();
+  if (row.expiresAt.getTime() - now >= ttl / 2) return null;
+  const next = Math.min(now + ttl, row.createdAt.getTime() + SESSION_CAP_MS);
+  // NaN (a row without createdAt) compares false: no extension.
+  return next > row.expiresAt.getTime() ? new Date(next) : null;
+}
 /** A new session's token and row data (fresh CSRF); persist `data`, then `Auth.setCookie(token)`. */
 export function sessionDraft(role: string, internal: boolean, userId?: string) {
   const token = opaque();
+  const now = Date.now();
   return {
     token,
     data: {
@@ -157,40 +174,74 @@ export function sessionDraft(role: string, internal: boolean, userId?: string) {
       internal,
       userId,
       csrf: opaque(),
-      expiresAt: new Date(Date.now() + ttlMs()),
+      createdAt: new Date(now),
+      expiresAt: new Date(now + Math.min(ttlMs(), SESSION_CAP_MS)),
     },
   };
 }
 @Injectable()
 export class Auth {
   constructor(private db: Db) {}
-  async actor(req: Request, res?: Response) {
+  /**
+   * The request's live session, or null (no cookie, unknown, expired, or a locked account, whose
+   * row is dropped). A session past half its TTL is extended (same id, token and CSRF) and, when
+   * `res` is given, its cookie is sent again with the new lifetime.
+   */
+  async current(req: Request, res?: Response): Promise<AuthSession | null> {
     const token = req.cookies?.[cookie];
     const row = token && (await this.db.authSession.findUnique({ where: { id: hash(token) } }));
-    if (row && row.expiresAt.getTime() > Date.now()) {
-      // Account sessions only: invite learners and guests never cost a user lookup.
-      const account = row.userId && (await accountState(this.db, req, row.userId));
-      const locked = !!row.userId && (!account || !!account.disabledAt);
-      if (!locked)
-        return { ...row, internal: row.internal && process.env.ALLOW_INTERNAL_DEMO === 'true' };
+    if (!row || row.expiresAt.getTime() <= Date.now()) return null;
+    // Account sessions only: invite learners and guests never cost a user lookup.
+    const account = row.userId && (await accountState(this.db, req, row.userId));
+    const locked = !!row.userId && (!account || !!account.disabledAt);
+    if (locked) {
       await dropSession(this.db, row.id);
+      return null;
     }
-    if (!res) throw new UnauthorizedException(SESSION_EXPIRED);
+    const live = await this.slide(row, token, res);
+    return { ...live, internal: live.internal && process.env.ALLOW_INTERNAL_DEMO === 'true' };
+  }
+  /** Sliding expiry (see `extendedExpiry`); a failed write keeps the old expiry, never fails. */
+  private async slide(row: AuthSession, token: string, res?: Response): Promise<AuthSession> {
+    const now = Date.now();
+    const expiresAt = extendedExpiry(row, now);
+    if (!expiresAt) return row;
+    try {
+      await this.db.authSession.updateMany({ where: { id: row.id }, data: { expiresAt } });
+    } catch {
+      return row;
+    }
+    if (res) this.setCookie(res, token, expiresAt.getTime() - now);
+    return { ...row, expiresAt };
+  }
+  /**
+   * The live session. Without one: a new guest session when `res` is given (unless `guest` is
+   * false), after `beforeGuest` (which may throw, e.g. a rate limit); otherwise the 401.
+   */
+  async actor(
+    req: Request,
+    res?: Response,
+    opts: { guest?: boolean; beforeGuest?: () => void } = {},
+  ) {
+    const row = await this.current(req, res);
+    if (row) return row;
+    if (!res || opts.guest === false) throw new UnauthorizedException(SESSION_EXPIRED);
+    opts.beforeGuest?.();
     return this.create(res, 'guest', false);
   }
   async create(res: Response, role: string, internal: boolean, userId?: string) {
     const { token, data } = sessionDraft(role, internal, userId);
     const row = await this.db.authSession.create({ data });
-    this.setCookie(res, token);
+    this.setCookie(res, token, data.expiresAt.getTime() - data.createdAt.getTime());
     return row;
   }
-  setCookie(res: Response, token: string) {
+  setCookie(res: Response, token: string, maxAge = Math.min(ttlMs(), SESSION_CAP_MS)) {
     res.cookie(cookie, token, {
       httpOnly: true,
       secure: process.env.COOKIE_SECURE !== 'false',
       sameSite: 'strict',
       path: '/',
-      maxAge: ttlMs(),
+      maxAge,
     });
   }
   /**
@@ -219,7 +270,8 @@ export class AccessGuard implements CanActivate {
   constructor(private auth: Auth) {}
   async canActivate(ctx: ExecutionContext) {
     const req = ctx.switchToHttp().getRequest<ActorRequest>();
-    req.actor = await this.auth.actor(req);
+    // `req.res` only carries a refreshed cookie; a guard never creates a guest session.
+    req.actor = await this.auth.actor(req, req.res, { guest: false });
     if (req.actor.role === 'guest') throw new UnauthorizedException('Cần mã mời để mở bộ học.');
     if (!['GET', 'HEAD'].includes(req.method)) this.auth.checkWrite(req, req.actor);
     return true;
@@ -298,6 +350,19 @@ export class LoginLimiter {
     const bucket = this.buckets.get(ip);
     if (bucket && bucket.count > 0) bucket.count--;
     if (username !== undefined) this.names.delete(username.toLowerCase());
+  }
+  private guests = new Map<string, { count: number; until: number }>();
+  /**
+   * GET /auth/me without a live session creates a guest session row: 120 / minute per IP, then a
+   * generic 429 (no row). Requests that carry a live session never reach this.
+   */
+  checkGuest(ip: string, now = Date.now()) {
+    for (const [key, b] of this.guests) if (b.until <= now) this.guests.delete(key);
+    const bucket = this.guests.get(ip) ?? { count: 0, until: now + 60000 };
+    if (bucket.count >= 120)
+      throw new HttpException('Quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.', 429);
+    bucket.count++;
+    this.guests.set(ip, bucket);
   }
   private passwordChecks = new Map<string, { count: number; until: number }>();
   /** Current-password checks (POST /me/password): 10 / 10 min per user, apart from login buckets. */

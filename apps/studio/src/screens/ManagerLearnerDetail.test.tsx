@@ -71,11 +71,13 @@ beforeEach(() => {
     'GET /manager/learners/lan/progress': () => json(progress(11)),
     'GET /manager/learners/lan/mastery': () => json({ i1: { status: 'due', level: 1 } }),
     'GET /manager/learners/lan/review': () => json(review),
+    'GET /manager/learners/lan/sessions': () => json({ sessions: [] }),
     'GET /manager/learners/binh': () =>
       json(summary('binh', { disabled: true, lastLoginAt: null })),
     'GET /manager/learners/binh/progress': () => json(progress(77)),
     'GET /manager/learners/binh/mastery': () => json({}),
     'GET /manager/learners/binh/review': () => json({ due: [], scheduled: [] }),
+    'GET /manager/learners/binh/sessions': () => json({ sessions: [] }),
   };
   vi.stubGlobal(
     'fetch',
@@ -143,7 +145,18 @@ describe('ManagerLearnerDetail', () => {
       'GET /manager/learners/lan/mastery',
       'GET /manager/learners/lan/progress',
       'GET /manager/learners/lan/review',
+      'GET /manager/learners/lan/sessions',
     ]);
+  });
+
+  it('a failing session log shows its own retry note and keeps the rest of the page', async () => {
+    routes['GET /manager/learners/lan/sessions'] = () => json({ message: 'Phiên lỗi' }, 500);
+    const host = await open();
+    expect(host.textContent).toContain('Phiên lỗi');
+    expect(host.textContent).toContain('Phiên gần đây');
+    expect(host.querySelector('h1')?.textContent).toBe('Học viên: Lan Nguyễn');
+    expect(host.textContent).toContain('Bốn kỹ năng');
+    expect(host.textContent).toContain('Loài 1');
   });
 
   it('an unknown learner shows "Không tìm thấy học viên" with a way back, no progress calls', async () => {

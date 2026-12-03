@@ -7,6 +7,7 @@ import { api, setAuthRequiredHandler, type AuthView } from './api';
 import { clearMe } from '../learner/meStore';
 import { kindOf, routeAllowed, routesFor } from '../learner/role';
 import { disposeAll, pendingTotal, sessionQueue } from '../learner/study/submitQueues';
+import { resetTimerSettingForTests } from '../learner/study/timerSetting';
 import { button, click, field, mount, setValue, submit, unmountAll } from '../learner/testDom';
 
 const json = (body: unknown, status = 200) =>
@@ -497,6 +498,41 @@ describe('PilotApp role-aware routes', () => {
     await click(button(host, 'Đăng xuất'));
     await tick();
     expect(sessionStorage.getItem(TRIAL_SESSION_KEY)).toBeNull();
+  });
+
+  it('an image start asks for a timed session when "Tính giờ" is on; other modes never do', async () => {
+    routes['GET /auth/me'] = () => json(view('learner', { userId: undefined }));
+    routes['GET /catalog/overview'] = () => json(overview);
+    routes['POST /learning/sessions'] = () => json(studyGame('t8'));
+    const bodies = async (timerOn: boolean) => {
+      localStorage.setItem('seafoodeck.timer.on.v1', String(timerOn));
+      resetTimerSettingForTests();
+      location.hash = '#home';
+      const host = mount(<PilotApp />);
+      await tick();
+      await tick();
+      for (const label of ['Đoán hình nguyên liệu', 'Flashcard tên loài']) {
+        location.hash = '#home';
+        await tick();
+        await click(button(host, label));
+        await tick();
+      }
+      const sent = inits
+        .filter((_, i) => calls[i] === 'POST /learning/sessions')
+        .map((x) => JSON.parse(String(x!.body)));
+      unmountAll();
+      calls.length = 0;
+      inits.length = 0;
+      return sent;
+    };
+    const on = await bodies(true);
+    expect(on[0]).toMatchObject({ mode: 'image', timed: true });
+    expect(on[1].mode).toBe('flashcard');
+    expect(on[1]).not.toHaveProperty('timed');
+    const off = await bodies(false);
+    expect(off[0]).toMatchObject({ mode: 'image' });
+    expect(off[0]).not.toHaveProperty('timed');
+    resetTimerSettingForTests();
   });
 
   it('student reaches the account page; shell gets the display name', async () => {

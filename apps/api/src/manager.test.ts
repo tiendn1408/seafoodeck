@@ -114,10 +114,69 @@ const attempts = [
   attempt('s4', 'y1', 'item-A', '2026-05-31T00:00:00.000Z'),
   { ...attempt('s3', 'z1', 'item-A', '2026-06-09T00:00:00.000Z'), skipped: true },
 ];
+const MIN = 60_000;
+const IPHONE =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+const sessionLog = (userId: string, id: string, startedAgo: number, over = {}) => ({
+  id,
+  userId,
+  mode: 'image',
+  startedAt: new Date(NOW - startedAgo),
+  lastActivityAt: new Date(NOW - startedAgo),
+  endedAt: null as Date | null,
+  endReason: null as string | null,
+  userAgent: '',
+  timed: false,
+  budgetMs: null as number | null,
+  questionCount: 3,
+  answeredCount: 0,
+  timedOutCount: 0,
+  ...over,
+});
+const sessionLogs = [
+  // s1: 25 sessions, one an hour; the four newest carry each status.
+  ...Array.from({ length: 25 }, (_, i) =>
+    sessionLog('s1', `log-${String(i).padStart(2, '0')}`, (i + 1) * 60 * MIN, {
+      endedAt: new Date(NOW - (i + 1) * 60 * MIN + 5 * MIN),
+      endReason: 'completed',
+      answeredCount: 3,
+    }),
+  ),
+  sessionLog('s1', 'log-active', 10 * MIN, {
+    lastActivityAt: new Date(NOW - 30 * MIN),
+    userAgent: IPHONE,
+    answeredCount: 1,
+  }),
+  sessionLog('s1', 'log-abandoned', 40 * MIN, { lastActivityAt: new Date(NOW - 31 * MIN) }),
+  sessionLog('s1', 'log-timeout', 50 * MIN, {
+    lastActivityAt: new Date(NOW - 49 * MIN),
+    endedAt: new Date(NOW - 49 * MIN),
+    endReason: 'timeout',
+    timed: true,
+    budgetMs: 45_000,
+    answeredCount: 3,
+    timedOutCount: 2,
+  }),
+  sessionLog('s3', 'log-locked', 5 * MIN),
+];
+const sessionLogQueries: Record<string, unknown>[] = [];
 let queries = 0;
 const inIds = (w: { userId: string | { in: string[] } }) => (p: { userId: string }) =>
   typeof w.userId === 'string' ? p.userId === w.userId : w.userId.in.includes(p.userId);
 const db = {
+  sessionLog: {
+    findMany: async (arg: {
+      where: { userId: string };
+      orderBy: { startedAt?: 'desc'; id?: 'desc' }[];
+      take: number;
+    }) => {
+      sessionLogQueries.push(arg);
+      return sessionLogs
+        .filter((r) => r.userId === arg.where.userId)
+        .sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime() || (a.id < b.id ? 1 : -1))
+        .slice(0, arg.take);
+    },
+  },
   user: {
     findUnique: async (arg: { where: { id: string } }) =>
       users.find((u) => u.id === arg.where.id) ?? null,
@@ -164,6 +223,7 @@ const calls = (r: ActorRequest, id: string) => [
   () => controller.progress(r, id),
   () => controller.review(r, id),
   () => controller.mastery(r, id),
+  () => controller.sessions(r, id),
 ];
 
 test('manager endpoints: only manager and admin pass; others 403', async () => {
@@ -203,6 +263,7 @@ test('learner detail: safe fields only, ISO dates, disabled learners stay visibl
 });
 
 test('learner without answers: empty screens, no error', async () => {
+  assert.deepEqual(await controller.sessions(asManager, 's2'), { sessions: [] });
   const p = await controller.progress(asManager, 's2');
   assert.equal(p.figures.answered, 0);
   assert.deepEqual(p.sessions, []);
@@ -251,6 +312,64 @@ test('learner detail views read the injected clock, not the wall clock', async (
       await controller.mastery(asManager, 's1'),
       await svc.mastery(asManager.actor, NOW - 5 * DAY, 's1'),
     );
+  } finally {
+    controller.now = () => NOW;
+  }
+});
+
+test('learner sessions: newest first, at most 20, own rows only, status and device', async () => {
+  const { sessions } = await controller.sessions(asManager, 's1');
+  assert.equal(sessions.length, 20);
+  assert.deepEqual(sessionLogQueries.at(-1), {
+    where: { userId: 's1' },
+    orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
+    take: 20,
+  });
+  assert.deepEqual(
+    sessions.slice(0, 5).map((s) => [s.id, s.status]),
+    [
+      ['log-active', 'active'],
+      ['log-abandoned', 'abandoned'],
+      ['log-timeout', 'timeout'],
+      ['log-00', 'completed'],
+      ['log-01', 'completed'],
+    ],
+  );
+  assert.ok(sessions.every((s) => !s.id.startsWith('log-locked')));
+  assert.deepEqual(sessions[0], {
+    id: 'log-active',
+    mode: 'image',
+    startedAt: new Date(NOW - 10 * MIN).toISOString(),
+    lastActivityAt: new Date(NOW - 30 * MIN).toISOString(),
+    endedAt: null,
+    endReason: null,
+    status: 'active',
+    answered: 1,
+    total: 3,
+    timedOut: 0,
+    timed: false,
+    device: 'Safari · iPhone',
+  });
+  assert.deepEqual(
+    (({ endReason, answered, timedOut, timed, device }) => ({
+      endReason,
+      answered,
+      timedOut,
+      timed,
+      device,
+    }))(sessions[2]),
+    { endReason: 'timeout', answered: 3, timedOut: 2, timed: true, device: 'Không rõ' },
+  );
+  // A locked learner's sessions stay viewable.
+  assert.equal((await controller.sessions(asManager, 's3')).sessions.length, 1);
+});
+
+test('learner sessions: status follows the injected clock', async () => {
+  controller.now = () => NOW + 60 * MIN;
+  try {
+    const { sessions } = await controller.sessions(asManager, 's1');
+    assert.equal(sessions[0].status, 'abandoned');
+    assert.equal(sessions[2].status, 'timeout');
   } finally {
     controller.now = () => NOW;
   }

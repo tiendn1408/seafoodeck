@@ -96,6 +96,7 @@ function fakeDb(progress: Rec[] = [], extra: Record<string, unknown> = {}) {
       findFirst: async (arg: unknown) => (log('revision.findFirst', arg), null),
     },
     tradeScenario: { findMany: async () => scenarios },
+    sessionLog: { create: async (arg: unknown) => (log('sessionLog.create', arg), {}) },
     reviewProgress: {
       findMany: async (arg: { where: { userId: string } }) => (
         log('reviewProgress.findMany', arg),
@@ -234,7 +235,7 @@ test('student review with nothing due is a 400; limit outside 1..30 is rejected'
 function buildable(due: string[], fail: string[], empty: string[]) {
   const store = sessionStore();
   const tried: string[] = [];
-  const { db } = fakeDb([], {
+  const { db, calls } = fakeDb([], {
     gameSession: { ...store.gameSession, delete: async () => ({}) },
     revision: {
       findMany: async () => [],
@@ -262,15 +263,17 @@ function buildable(due: string[], fail: string[], empty: string[]) {
     db,
     due.map((targetId) => ({ targetId, skill: 'name:en' })),
   );
-  const real = l.start.bind(l);
-  l.start = (async (...args: Parameters<Learning['start']>) => {
+  // Per-target builds go through the private `build` with focusTarget (args[6]) set.
+  const inner = l as unknown as { build: (...args: unknown[]) => Promise<{ id: string }> };
+  const real = inner.build.bind(l);
+  inner.build = async (...args: unknown[]) => {
     if (args[6] !== true) return real(...args);
-    const itemId = args[3]!;
+    const itemId = args[3] as string;
     tried.push(itemId);
     if (fail.includes(itemId)) throw new BadRequestException('Chưa có mục đủ bốn tên để học.');
     return { id: 'tmp-' + itemId };
-  }) as Learning['start'];
-  return { l, asked, store, tried };
+  };
+  return { l, asked, store, tried, calls };
 }
 const builtTargets = (store: ReturnType<typeof sessionStore>) =>
   (store.created[0].data.questions as { create: { private: { targetId: string } }[] }).create.map(
@@ -278,7 +281,7 @@ const builtTargets = (store: ReturnType<typeof sessionStore>) =>
   );
 
 test('server-chosen review builds past unbuildable due items up to limit', async () => {
-  const { l, store, tried } = buildable(
+  const { l, store, tried, calls } = buildable(
     ['item-A', 'item-B', 'item-C', 'item-D', 'item-E', 'item-F'],
     ['item-A', 'item-B'],
     ['item-C'],
@@ -297,6 +300,11 @@ test('server-chosen review builds past unbuildable due items up to limit', async
   assert.deepEqual(builtTargets(store), ['item-D', 'item-E']);
   assert.equal(game.questions.length, 2);
   assert.equal(store.created[0].data.mode, 'review');
+  // One SessionLog, for the session the student gets; per-target builds write none.
+  assert.deepEqual(
+    (calls['sessionLog.create'] ?? []).map((c) => (c as { data: { id: string } }).data.id),
+    ['new'],
+  );
   assert.equal(store.created[0].data.reviewOfId, undefined);
   assert.deepEqual(tried, ['item-A', 'item-B', 'item-C', 'item-D', 'item-E'], 'stops at limit');
 });
@@ -547,6 +555,7 @@ function submitDb(progress: Rec[], existing?: { payloadHash: string; result: unk
     tradeScenario: { findMany: async () => scenarios },
     learningAttempt: { createMany: async () => ({ count: 1 }) },
     reviewProgress,
+    sessionLog: { findUnique: async () => null },
   };
   const { db } = fakeDb(progress, {
     gameSession: { findFirst: async () => session },
@@ -1043,4 +1052,35 @@ test('afterSubmit skips rows with a stale fingerprint and keeps the others', asy
     out.map((e) => e.targetId),
     ['item-B'],
   );
+});
+
+test('timed-out results touch no review row and show no next review, but count as not caught', () => {
+  const timedOut = {
+    targetId: 'item-B',
+    targetLabel: 'B',
+    skill: 'image',
+    correct: false,
+    skipped: false,
+    timedOut: true,
+  };
+  assert.deepEqual(touchedTargets(timedOut), []);
+  const rows = [
+    {
+      targetId: 'item-B',
+      skill: 'image',
+      stage: 2,
+      dueAt: iso(NOW + 4 * DAY),
+      lastAttemptAt: iso(NOW - DAY),
+      lastSessionId: 's',
+      contentVersion: 'v',
+      selfRated: false,
+    },
+  ];
+  assert.deepEqual(summarize([timedOut], rows, NOW), {
+    total: 1,
+    caught: 0,
+    entries: [
+      { targetId: 'item-B', label: 'B', correct: false, skipped: false, nextReviewInDays: null },
+    ],
+  });
 });

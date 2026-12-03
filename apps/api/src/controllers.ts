@@ -34,6 +34,7 @@ import {
   ApiOkResponse,
   ApiCreatedResponse,
   ApiCookieAuth,
+  ApiConflictResponse,
 } from '@nestjs/swagger';
 import { Db } from './db';
 import type { Prisma } from './generated/prisma/client';
@@ -47,6 +48,7 @@ import {
   RevealResponse,
   SessionSummaryResponse,
   StepResultResponse,
+  SessionClockResponse,
 } from './contract';
 import { validateHs, validateSteps, type HsData } from './hs';
 import { AccessGuard, ActorRequest, requireRole, AdminOnlyGuard, EditingGuard } from './security';
@@ -84,6 +86,14 @@ class StartDto {
   @Min(1)
   @Max(30)
   limit?: number;
+  @ApiProperty({
+    required: false,
+    description:
+      'Image mode only: run the server clock (15 s per question). Ignored for other modes.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  timed?: boolean;
 }
 class AnswerDto {
   @ApiProperty() @IsString() @MaxLength(100) key!: string;
@@ -187,6 +197,8 @@ export class LearningController {
       false,
       undefined,
       dto.limit,
+      dto.timed === true,
+      req.headers['user-agent'],
     );
   }
   @ApiOkResponse({ type: GameResponse })
@@ -204,7 +216,19 @@ export class LearningController {
   reveal(@Req() req: ActorRequest, @Param('id') id: string, @Param('qid') qid: string) {
     return this.learning.reveal(req.actor, id, qid);
   }
+  @ApiCreatedResponse({
+    type: SessionClockResponse,
+    description: 'First call stamps the question as shown; later calls only read the clock.',
+  })
+  @Post('sessions/:id/questions/:qid/shown')
+  shown(@Req() req: ActorRequest, @Param('id') id: string, @Param('qid') qid: string) {
+    return this.learning.shown(req.actor, id, qid);
+  }
   @ApiCreatedResponse({ type: ScoreResponse })
+  @ApiConflictResponse({
+    description:
+      'Timed session: a client timeout while the server clock has more than 3 s left; the body carries `remainingMs`. Also a reused key with a different payload.',
+  })
   @Post('sessions/:id/questions/:qid/attempts')
   answer(
     @Req() req: ActorRequest,

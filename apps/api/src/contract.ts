@@ -104,6 +104,12 @@ export class ScoreResponse {
   @ApiProperty() skipped!: boolean;
   @ApiProperty() correct!: boolean;
   @ApiProperty() selfRated!: boolean;
+  @ApiProperty({
+    required: false,
+    description:
+      'Image clock ran out (client or server): graded wrong, logged like a skip (no review schedule).',
+  })
+  timedOut?: boolean;
   @ApiProperty() questionId!: string;
   @ApiProperty() targetId!: string;
   @ApiProperty() skill!: string;
@@ -183,12 +189,24 @@ export class QuestionResponse {
   })
   steps?: StepResponse[];
 }
+export class SessionClockResponse {
+  @ApiProperty({ description: '15 s per image question.' }) budgetMs!: number;
+  @ApiProperty({ description: 'Time on screen so far (shown to answer, or to now).' })
+  usedMs!: number;
+  @ApiProperty({ description: 'Budget minus used, never negative.' }) remainingMs!: number;
+}
 export class GameResponse {
   @ApiProperty() id!: string;
   @ApiProperty() releaseId!: string;
   @ApiProperty() mode!: string;
   @ApiProperty() internal!: boolean;
   @ApiProperty() expiresAt!: string;
+  @ApiProperty({
+    type: SessionClockResponse,
+    required: false,
+    description: 'Timed image sessions only: the server clock.',
+  })
+  clock?: SessionClockResponse;
   @ApiProperty({ type: [QuestionResponse] }) questions!: QuestionResponse[];
 }
 export class RevealResponse {
@@ -333,6 +351,34 @@ export class ManagerLearnerResponse {
   @ApiProperty() disabled!: boolean;
   @ApiProperty() createdAt!: string;
   @ApiProperty({ nullable: true, type: String }) lastLoginAt!: string | null;
+}
+export class LearnerSessionResponse {
+  @ApiProperty({ description: 'Game session id (the session itself may already be deleted).' })
+  id!: string;
+  @ApiProperty() mode!: string;
+  @ApiProperty() startedAt!: string;
+  @ApiProperty() lastActivityAt!: string;
+  @ApiProperty({ nullable: true, type: String }) endedAt!: string | null;
+  @ApiProperty({ nullable: true, enum: ['completed', 'timeout'], type: String })
+  endReason!: 'completed' | 'timeout' | null;
+  @ApiProperty({
+    enum: ['completed', 'timeout', 'active', 'abandoned'],
+    description:
+      'completed/timeout once ended; otherwise active with activity in the last 30 min, else abandoned.',
+  })
+  status!: 'completed' | 'timeout' | 'active' | 'abandoned';
+  @ApiProperty() answered!: number;
+  @ApiProperty() total!: number;
+  @ApiProperty() timedOut!: number;
+  @ApiProperty() timed!: boolean;
+  @ApiProperty({
+    description: 'Short label from the User-Agent, e.g. "Safari · iPhone", or "Không rõ".',
+  })
+  device!: string;
+}
+export class LearnerSessionsResponse {
+  @ApiProperty({ type: [LearnerSessionResponse], description: 'Newest first, at most 20.' })
+  sessions!: LearnerSessionResponse[];
 }
 export class LearnerRowResponse {
   @ApiProperty() id!: string;

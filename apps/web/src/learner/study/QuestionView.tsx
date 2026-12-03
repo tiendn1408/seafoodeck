@@ -22,6 +22,7 @@ import { playSfx } from '../sound/sfx';
 import {
   api,
   readLocal,
+  type ApiError,
   writeLocal,
   type ApiQuestion,
   type Game,
@@ -351,8 +352,28 @@ export function QuestionView({
   }
   function submit(answer: unknown) {
     if (busy || timeUp) return;
-    send(answer).catch((e) => setError((e as Error).message));
+    send(answer).catch((e: ApiError) => {
+      // A final 409 (same key, other payload; already answered) means the server may already
+      // hold this question's result: read the session back and show it, as the time-up close
+      // does. A 409 with the server's time left is a refused timeout, not a stored result.
+      if (e.status !== 409 || e.remainingMs !== undefined) return setError(e.message);
+      setBusy(true);
+      api<Game>(`/learning/sessions/${game.id}`)
+        .then((fresh) => {
+          const stored = fresh.questions.find((x) => x.id === q.id)?.result;
+          if (!stored) return setError(e.message);
+          onScore(stored);
+          setAnsweredHere(true);
+        })
+        .catch(() => setError(e.message))
+        .finally(() => setBusy(false));
+    });
   }
+  // A refused close-out (the server clock still ran) unlocks the question: the next close-out
+  // sends what is picked by then.
+  useEffect(() => {
+    if (!timeUp) closeShot.current = null;
+  }, [timeUp]);
   useImperativeHandle(ref, () => ({
     closeOut: () => {
       closeShot.current ??=
