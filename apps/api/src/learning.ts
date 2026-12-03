@@ -303,13 +303,23 @@ export class Learning {
   ) {}
   /** Server clock source (replaced in tests). */
   now = () => Date.now();
-  /** The timed-session clock at `now`, or undefined for an untimed session. */
+  /**
+   * The timed-session clock at `now`, or undefined for an untimed session. `answering` is the
+   * question being submitted: it counts as answered at `now`, so one never reported shown is
+   * charged from the previous answer (or session creation) up to this submission.
+   */
   private clock(
     s: {
+      createdAt: Date;
       timeBudgetMs: number | null;
-      questions: { shownAt: Date | null; attempt: { result: unknown; createdAt?: Date } | null }[];
+      questions: {
+        id: string;
+        shownAt: Date | null;
+        attempt: { result: unknown; createdAt?: Date } | null;
+      }[];
     },
     now: number,
+    answering?: string,
   ): Clock | undefined {
     if (s.timeBudgetMs == null) return undefined;
     return clockOf(
@@ -318,10 +328,17 @@ export class Learning {
         const at = (q.attempt?.result as { at?: string } | null)?.at;
         return {
           shownAt: q.shownAt,
-          answeredAt: q.attempt ? (at ? new Date(at) : (q.attempt.createdAt ?? null)) : null,
+          answeredAt: q.attempt
+            ? at
+              ? new Date(at)
+              : (q.attempt.createdAt ?? null)
+            : q.id === answering
+              ? new Date(now)
+              : null,
         };
       }),
       now,
+      s.createdAt.getTime(),
     );
   }
   async start(
@@ -938,7 +955,7 @@ export class Learning {
     // Timed sessions: the server clock decides. A late answer (any content) becomes a timeout; a
     // client timeout while time remains is refused with the remaining time to resync.
     let forced = false;
-    const clock = unavailable ? undefined : this.clock(s, now);
+    const clock = unavailable ? undefined : this.clock(s, now, questionId);
     if (clock) {
       const kind = answer.timeout === true && answer.skip !== true ? 'timeout' : 'answer';
       const v = verdict(clock, kind);

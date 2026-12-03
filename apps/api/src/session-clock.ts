@@ -1,8 +1,10 @@
 /**
  * Server clock for timed image sessions. Time is charged only while a question is on screen:
  * from its `shownAt` (reported by the browser once the image is loaded and visible) to its answer,
- * or to `now` while it is still open. Feedback screens and image loading are never charged, and a
- * question that was never reported shown (old web) is never charged.
+ * or to `now` while it is still open. Feedback screens and image loading are not charged for a
+ * question reported shown. A question answered without `shownAt` (old or modified web that never
+ * calls `shown`) is charged from the previous answer (or session creation) to its own answer, so
+ * skipping `shown` cannot buy extra time.
  */
 export const PER_QUESTION_MS = 15_000;
 /** A late answer within this margin past the budget is still graded normally. */
@@ -21,11 +23,24 @@ export interface Clock {
 }
 export type Verdict = 'normal' | 'forceTimeout' | 'rejectTimeout';
 
-/** Charged time: the union of [shownAt, answeredAt ?? now] intervals, so overlaps count once. */
-export function usedMs(rows: ClockRow[], now: number): number {
+/**
+ * Charged time: the union of [shownAt, answeredAt ?? now] intervals, plus, for an answered row with
+ * no `shownAt`, [previous answer (by answer time) or `startedAt`, answeredAt]. Overlaps count once.
+ */
+export function usedMs(rows: ClockRow[], now: number, startedAt: number): number {
+  const answers = rows.filter((r) => r.answeredAt).map((r) => r.answeredAt!.getTime());
+  const previous = (t: number) => {
+    let p = startedAt;
+    for (const a of answers) if (a < t) p = Math.max(p, a);
+    return p;
+  };
   const spans = rows
-    .filter((r) => r.shownAt)
-    .map((r) => [r.shownAt!.getTime(), r.answeredAt ? r.answeredAt.getTime() : now] as const)
+    .flatMap((r): (readonly [number, number])[] => {
+      if (r.shownAt) return [[r.shownAt.getTime(), r.answeredAt ? r.answeredAt.getTime() : now]];
+      if (!r.answeredAt) return [];
+      const to = r.answeredAt.getTime();
+      return [[previous(to), to]];
+    })
     .filter(([from, to]) => to > from)
     .sort((a, b) => a[0] - b[0]);
   let total = 0,
@@ -38,16 +53,16 @@ export function usedMs(rows: ClockRow[], now: number): number {
   return total;
 }
 
-export function clockOf(budgetMs: number, rows: ClockRow[], now: number): Clock {
-  const used = usedMs(rows, now);
+export function clockOf(budgetMs: number, rows: ClockRow[], now: number, startedAt: number): Clock {
+  const used = usedMs(rows, now, startedAt);
   return { budgetMs, usedMs: used, remainingMs: Math.max(0, budgetMs - used) };
 }
 
 /**
  * What to do with a submission on a timed session. An answer past budget + grace becomes a
  * timeout whatever it carries; a client timeout is refused while more than 3 s remain. The rule is
- * the same for a never-shown question, so a lost `shown` or a client clock ending a little early
- * can never leave a session stuck refusing every remaining timeout.
+ * the same for a never-shown question (charged by the fallback in `usedMs`), so a lost `shown` or a
+ * client clock ending a little early can never leave a session stuck refusing every timeout.
  */
 export function verdict(clock: Clock, kind: 'answer' | 'timeout'): Verdict {
   if (kind === 'answer')

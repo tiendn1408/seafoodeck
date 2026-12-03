@@ -24,7 +24,7 @@ test('usedMs: answered questions count from shownAt to the answer', () => {
     { shownAt: at(0), answeredAt: at(4_000) },
     { shownAt: at(10_000), answeredAt: at(16_000) },
   ];
-  assert.equal(usedMs(rows, T0 + 60_000), 10_000);
+  assert.equal(usedMs(rows, T0 + 60_000, T0), 10_000);
 });
 
 test('usedMs: time between questions (feedback, image load) is not counted', () => {
@@ -33,7 +33,7 @@ test('usedMs: time between questions (feedback, image load) is not counted', () 
     // 55 s on the feedback screen and loading the next image
     { shownAt: at(60_000), answeredAt: at(63_000) },
   ];
-  assert.equal(usedMs(rows, T0 + 120_000), 8_000);
+  assert.equal(usedMs(rows, T0 + 120_000, T0), 8_000);
 });
 
 test('usedMs: the open (shown, unanswered) question counts up to now', () => {
@@ -41,15 +41,60 @@ test('usedMs: the open (shown, unanswered) question counts up to now', () => {
     { shownAt: at(0), answeredAt: at(5_000) },
     { shownAt: at(10_000), answeredAt: null },
   ];
-  assert.equal(usedMs(rows, T0 + 17_000), 12_000);
+  assert.equal(usedMs(rows, T0 + 17_000, T0), 12_000);
 });
 
-test('usedMs: a never-shown question is never charged, answered or not', () => {
+test('usedMs: a never-shown open question is not charged', () => {
+  assert.equal(usedMs([{ shownAt: null, answeredAt: null }], T0 + 100_000, T0), 0);
+});
+
+test('usedMs fallback: the first answer without shownAt is charged from session creation', () => {
   const rows = [
     { shownAt: null, answeredAt: at(50_000) },
     { shownAt: null, answeredAt: null },
   ];
-  assert.equal(usedMs(rows, T0 + 100_000), 0);
+  assert.equal(usedMs(rows, T0 + 100_000, T0), 50_000);
+});
+
+test('usedMs fallback: a later answer without shownAt is charged from the previous answer', () => {
+  const rows = [
+    { shownAt: at(0), answeredAt: at(4_000) },
+    // never reported shown: charged from the previous answer (4 s) to its own (20 s)
+    { shownAt: null, answeredAt: at(20_000) },
+  ];
+  assert.equal(usedMs(rows, T0 + 60_000, T0), 20_000);
+});
+
+test('usedMs fallback: "previous" is by answer time, not row order', () => {
+  const rows = [
+    { shownAt: null, answeredAt: at(30_000) },
+    { shownAt: null, answeredAt: at(10_000) },
+  ];
+  // [0, 10 s] and [10 s, 30 s]
+  assert.equal(usedMs(rows, T0 + 60_000, T0), 30_000);
+});
+
+test('usedMs fallback: overlap with a shown interval is counted once', () => {
+  const rows = [
+    { shownAt: at(0), answeredAt: at(10_000) },
+    // fallback span [10 s, 25 s] overlaps the open question shown at 20 s
+    { shownAt: null, answeredAt: at(25_000) },
+    { shownAt: at(20_000), answeredAt: null },
+  ];
+  // union: [0, 10] + [10, 25] + [25, 30] = 30 s
+  assert.equal(usedMs(rows, T0 + 30_000, T0), 30_000);
+});
+
+test('usedMs fallback: two answers at the same instant add nothing for the second', () => {
+  const rows = [
+    { shownAt: null, answeredAt: at(8_000) },
+    { shownAt: null, answeredAt: at(8_000) },
+  ];
+  assert.equal(usedMs(rows, T0 + 20_000, T0), 8_000);
+});
+
+test('usedMs fallback: an answer before session creation (skew) adds nothing', () => {
+  assert.equal(usedMs([{ shownAt: null, answeredAt: at(1_000) }], T0 + 9_000, T0 + 5_000), 0);
 });
 
 test('usedMs: overlapping intervals (two tabs) are counted once', () => {
@@ -57,22 +102,22 @@ test('usedMs: overlapping intervals (two tabs) are counted once', () => {
     { shownAt: at(0), answeredAt: at(10_000) },
     { shownAt: at(5_000), answeredAt: at(12_000) },
   ];
-  assert.equal(usedMs(rows, T0 + 20_000), 12_000);
+  assert.equal(usedMs(rows, T0 + 20_000, T0), 12_000);
 });
 
 test('usedMs: an answer before shownAt (clock skew) or a future shownAt adds nothing', () => {
-  assert.equal(usedMs([{ shownAt: at(5_000), answeredAt: at(1_000) }], T0 + 9_000), 0);
-  assert.equal(usedMs([{ shownAt: at(5_000), answeredAt: null }], T0 + 1_000), 0);
+  assert.equal(usedMs([{ shownAt: at(5_000), answeredAt: at(1_000) }], T0 + 9_000, T0), 0);
+  assert.equal(usedMs([{ shownAt: at(5_000), answeredAt: null }], T0 + 1_000, T0), 0);
 });
 
 test('clockOf: remaining is budget minus used, never negative', () => {
   const rows = [{ shownAt: at(0), answeredAt: null }];
-  assert.deepEqual(clockOf(30_000, rows, T0 + 10_000), {
+  assert.deepEqual(clockOf(30_000, rows, T0 + 10_000, T0), {
     budgetMs: 30_000,
     usedMs: 10_000,
     remainingMs: 20_000,
   });
-  assert.deepEqual(clockOf(30_000, rows, T0 + 45_000), {
+  assert.deepEqual(clockOf(30_000, rows, T0 + 45_000, T0), {
     budgetMs: 30_000,
     usedMs: 45_000,
     remainingMs: 0,
@@ -102,7 +147,7 @@ test('verdict timeout: rejected when more than 3000 ms remain; accepted at or un
 });
 
 test('verdict has no shown/never-shown distinction: one rule per kind', () => {
-  // A never-shown question is not charged (usedMs ignores it) but obeys the same thresholds.
+  // A never-shown question is charged by the fallback in usedMs; verdict has one rule per kind.
   assert.equal(verdict.length, 2);
   assert.equal(verdict(clock(45_000, 43_500), 'timeout'), 'normal'); // 1.5 s left: accepted
   assert.equal(verdict(clock(45_000, 10_000), 'answer'), 'normal');

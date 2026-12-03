@@ -116,6 +116,8 @@ function harness(
     budgetMs?: number;
     shownAt?: Date | null;
     now?: number;
+    /** GameSession.createdAt (default T0). */
+    createdAt?: Date;
     /** Extra never-shown image questions q2, q3, ... after q1. */
     extraUnshown?: number;
     /** Seed a SessionLog row for 'sess' (a session started after the log existed). */
@@ -171,6 +173,7 @@ function harness(
     mode: 'image',
     reviewOfId: null,
     timeBudgetMs: opts.budgetMs ?? null,
+    createdAt: opts.createdAt ?? new Date(T0),
     expiresAt: new Date(Date.now() + DAY),
     release: { internal: false },
     questions: rows,
@@ -519,19 +522,53 @@ test('clock: a client timeout is refused above 3 s remaining and accepted at 3 s
   assert.equal(r.timedOut, true);
 });
 
-test('clock: a never-shown question is not charged (old web) and its answer is graded', async () => {
-  const h = timed(600_000, false);
-  const r = await submit(h, 'option-key-0001', { optionId: 'o-right' });
-  assert.equal(r.correct, true);
-  assert.equal(r.timedOut, undefined);
+test('clock: a never-shown question is charged from session creation to its answer', async () => {
+  // The client never called `shown` (old or modified web): 10 s since creation is graded normally.
+  const ok = await submit(timed(10_000, false), 'option-key-0001', { optionId: 'o-right' });
+  assert.equal(ok.correct, true);
+  assert.equal(ok.timedOut, undefined);
+  // 600 s later the same answer is past budget + grace: forced timeout.
+  const late = await submit(timed(600_000, false), 'option-key-0001', { optionId: 'o-right' });
+  assert.equal(late.correct, false);
+  assert.equal(late.timedOut, true);
 });
 
 test('clock: a client timeout for a never-shown question follows the same 3 s rule', async () => {
-  // Nothing charged yet: the full budget remains, so the timeout is refused.
+  // 5 s since creation: 10 s remain, refused.
   const body = await conflictBody(
-    submit(timed(600_000, false), 'timeout-key-0001', { timeout: true }),
+    submit(timed(5_000, false), 'timeout-key-0001', { timeout: true }),
   );
-  assert.equal(body.remainingMs, 15_000);
+  assert.equal(body.remainingMs, 10_000);
+  const r = await submit(timed(12_000, false), 'timeout-key-0001', { timeout: true });
+  assert.equal(r.timedOut, true);
+});
+
+test('clock: a later never-shown question is charged from the previous answer, not from creation', async () => {
+  // Budget 2 x 15 s. q1 shown at T0 and answered at 4 s; q2 never shown, answered at 20 s:
+  // charged 4 s + 16 s = 20 s, so 10 s remain and a client timeout on q2 is refused.
+  const h = harness(imageQ, {
+    budgetMs: 30_000,
+    shownAt: new Date(T0),
+    now: T0 + 4_000,
+    extraUnshown: 1,
+  });
+  await submit(h, 'option-key-0001', { optionId: 'o-right' });
+  h.clock.now = T0 + 20_000;
+  const body = await conflictBody(
+    h.learning.submit(student, 'sess', 'q2', 'timeout-key-q2-01', { timeout: true }),
+  );
+  assert.equal(body.remainingMs, 10_000);
+  // After answering q2 at 20 s the view keeps charging nothing more while no question is open.
+  const answered = (await h.learning.submit(student, 'sess', 'q2', 'option-key-q2-01', {
+    optionId: 'o-right',
+  })) as Record<string, unknown>;
+  assert.equal(answered.timedOut, undefined);
+  h.clock.now = T0 + 90_000;
+  assert.deepEqual(await h.learning.shown(student, 'sess', 'q1'), {
+    budgetMs: 30_000,
+    usedMs: 20_000,
+    remainingMs: 10_000,
+  });
 });
 
 test('clock: 1.5 s left on the server and three never-shown questions: every timeout is accepted', async () => {
