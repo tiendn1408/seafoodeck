@@ -530,7 +530,8 @@ describe('PilotApp role-aware routes', () => {
     expect(on[1].mode).toBe('flashcard');
     expect(on[1]).not.toHaveProperty('timed');
     const off = await bodies(false);
-    expect(off[0]).toMatchObject({ mode: 'image', timed: false });
+    expect(off[0]).toMatchObject({ mode: 'image' });
+    expect(off[0]).not.toHaveProperty('timed');
     resetTimerSettingForTests();
   });
 

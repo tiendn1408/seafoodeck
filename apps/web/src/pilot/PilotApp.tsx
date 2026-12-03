@@ -167,7 +167,8 @@ export default function PilotApp() {
         ...(reviewTargets ? { reviewTargets } : {}),
         ...(limit !== undefined ? { limit } : {}),
         // Đoán hình with "Tính giờ" on: the server keeps the session clock.
-        ...(mode === 'image' ? { timed: getTimerOn() } : {}),
+        // Only sent when on: an API that predates the server clock rejects unknown fields.
+        ...(mode === 'image' && getTimerOn() ? { timed: true } : {}),
       });
       opened(next);
       refreshProgress();

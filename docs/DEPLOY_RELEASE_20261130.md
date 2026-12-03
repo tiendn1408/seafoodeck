@@ -91,7 +91,7 @@ Kiểm digest trên registry trùng digest đã in và là `amd64/linux` (vòng 
 - [ ] **Tạo tài khoản "An"** ở màn Người dùng của Studio (anh đặt mật khẩu, không gửi vào chat).
 - [ ] **`ALLOW_INTERNAL_DEMO`** đang bật: giữ khi còn demo; tắt trước khi cho người ngoài dùng.
 - [ ] **Duyệt hồ sơ HS có bước dẫn chỉ SAU khi web học viên mới đã chạy** (web cũ không hiện được câu có bước). Nội dung bẫy thật cần người rành biểu thuế; file `docs/content/hs-trap-samples.md` chỉ là nháp chưa kiểm chứng.
-- [ ] Ghi lại tag và ba digest mới vào nơi anh lưu bản bàn giao (để quay lại lần sau).
+- [ ] Ghi lại tag và bốn digest mới (api, web-learner, web-studio, edge) vào nơi anh lưu bản bàn giao (để quay lại lần sau).
 
 ## 5. Danh sách test trên điện thoại (iPhone Safari, Android Chrome)
 
@@ -110,14 +110,14 @@ Mình mới kiểm bằng Chromium và WebKit trên máy Mac; điện thoại th
 ## 6. Quay lại nếu cần
 
 - **Chỉ CSP/HSTS chặn nhầm** (app không hiện ảnh, tiếng, chữ): gỡ hai dòng header trong `edge` rồi `caddy reload`, không ngừng dịch vụ (lệnh ở [DEPLOY_STUDIO_HOST.md](DEPLOY_STUDIO_HOST.md) mục 8; mất khi `edge` được tạo lại). Bền hơn: trả `EDGE_IMAGE_REF` về dòng đã lưu rồi `dc up -d --no-deps --force-recreate edge` (vài giây ngừng, kiểm cột PORTS). HSTS đã gửi thì trình duyệt nhớ một năm; vô hại vì hai host chỉ chạy HTTPS.
-- Trả `API_IMAGE_REF`, `LEARNER_IMAGE_REF`, `STUDIO_IMAGE_REF` về dòng đã lưu ở bước 2, rồi `dc up -d --no-deps api` và `dc up -d --no-deps web-learner web-studio`. Ảnh API cũ chạy bình thường trên schema mới (không đụng bảng `Feedback`, `SessionLog` và các cột mới; các cột mới đều cho phép trống hoặc có mặc định); không cần gỡ migration. Không chạy `migrate` bằng ảnh cũ.
+- Trả `LEARNER_IMAGE_REF`, `STUDIO_IMAGE_REF`, `API_IMAGE_REF` về dòng đã lưu ở bước 2, rồi `dc up -d --no-deps web-learner web-studio` **trước**, `dc up -d --no-deps api` **sau** (web mới với API cũ: Đoán hình bật tính giờ không bắt đầu được, nên đưa web cũ về trước; tab đang mở bản web mới phải tải lại trang). Ảnh API cũ chạy bình thường trên schema mới (không đụng bảng `Feedback`, `SessionLog` và các cột mới; các cột mới đều cho phép trống hoặc có mặc định); không cần gỡ migration. Không chạy `migrate` bằng ảnh cũ.
 - Gỡ hẳn bảng (mất mọi góp ý đã nhận) chỉ khi cần: `DROP TABLE "Feedback";` và `DELETE FROM "_prisma_migrations" WHERE migration_name = '202611300001_feedback';`. Gỡ nhật ký phiên (mất mọi dòng Phiên gần đây): `DROP TABLE "SessionLog"; ALTER TABLE "Question" DROP COLUMN "shownAt"; ALTER TABLE "GameSession" DROP COLUMN "timeBudgetMs"; ALTER TABLE "AuthSession" DROP COLUMN "createdAt";` và `DELETE FROM "_prisma_migrations" WHERE migration_name = '202612030001_session_clock';`. Diễn tập trên bản sao DB trước.
 - Nếu hỏng dữ liệu: khôi phục từ `_backups/before-phase3-20261130` theo "Backup và phục hồi" ở DEPLOY_PILOT.md.
 
 ## 7. Nếu làm sai thứ tự (không nguy hiểm, không mất dữ liệu)
 
 - API mới chạy trước khi migrate: có thể lỗi 500 ở nhiều chỗ, không chỉ Góp ý (API mới đọc các cột và bảng của `202612030001_session_clock`, ví dụ khi đăng nhập và khi học). Chạy ngay `dc run --rm --no-deps migrate` là hết; không mất dữ liệu.
-- Web mới lên trước API mới: nút "Góp ý" báo không gửi được, tab Góp ý/Báo cáo và bảng Phiên gần đây ở Studio báo lỗi tải, câu HS có bước có thể lỗi; Đoán hình dùng lại đồng hồ trên trình duyệt như bản cũ (API cũ không trả đồng hồ). Đưa API mới lên là hết.
+- Web mới lên trước API mới: nút "Góp ý" báo không gửi được, tab Góp ý/Báo cáo và bảng Phiên gần đây ở Studio báo lỗi tải, câu HS có bước có thể lỗi; Đoán hình **có bật tính giờ** không bắt đầu được (API cũ từ chối trường `timed`), còn tắt tính giờ thì chạy như cũ. Đưa API mới lên là hết.
 - `edge` mới lên trước (hoặc không lên): chỉ header đổi; app chạy như cũ. Quên đổi `EDGE_IMAGE_REF` thì không có CSP/HSTS/giới hạn body (không hỏng gì, nhưng phần gia cố chưa có).
 
 ## 8. Biết trước (nói thẳng)
