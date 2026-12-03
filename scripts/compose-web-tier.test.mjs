@@ -94,6 +94,17 @@ test('web-learner and web-studio publish no ports in compose.yaml either', () =>
   assert.deepEqual(portsOf(local.services.edge), ['18089:80', '18090:8090']);
 });
 
+test('VPS edge gets the signed-media origin for the Studio CSP (S3_PUBLIC_ENDPOINT, else PUBLIC_ORIGIN)', () => {
+  assert.equal(vps.services.edge.environment.S3_PUBLIC_ENDPOINT, env.PUBLIC_ORIGIN);
+  const withEndpoint = JSON.parse(
+    execFileSync('docker', ['compose', '--project-directory', dummy, '-f', join(root, VPS), 'config', '--format', 'json'], {
+      env: { ...env, S3_PUBLIC_ENDPOINT: 'https://media.example' },
+      encoding: 'utf8',
+    }),
+  );
+  assert.equal(withEndpoint.services.edge.environment.S3_PUBLIC_ENDPOINT, 'https://media.example');
+});
+
 test('publish-pilot.sh loops over exactly api edge web-learner web-studio', () => {
   const m = text('scripts/publish-pilot.sh').match(/^for service in (.+); do$/m);
   assert.ok(m, 'for loop found');

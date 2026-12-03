@@ -32,6 +32,26 @@ test('a run makes one daily snapshot under _backups and releases the lock', () =
   } finally { clean(cwd); }
 });
 
+test('a second run in the same minute keeps the first snapshot and makes no backup', () => {
+  // The second run fails if it gets to back up, so a removal of "its" (= the first) folder would show.
+  const { cwd } = setup('mkdir -p "$1"; echo second > "$1/db.sql"; exit 1');
+  try {
+    // Seed this minute and the next, so the run hits an existing name even across a minute boundary.
+    const pad = (n) => String(n).padStart(2, '0');
+    const name = (d) => `daily-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
+    const now = new Date();
+    const names = [...new Set([name(now), name(new Date(now.getTime() + 60_000))])];
+    seed(cwd, names);
+    const r = run(cwd);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /already exists/);
+    assert.equal(calls(cwd).length, 0);
+    assert.deepEqual(daily(cwd), names.sort());
+    for (const n of names) assert.equal(readFileSync(join(cwd, '_backups', n, 'db.sql'), 'utf8'), 'x');
+    assert.equal(existsSync(join(cwd, '_backups', '.daily.lock')), false);
+  } finally { clean(cwd); }
+});
+
 test('retention keeps the newest BACKUP_KEEP daily snapshots and touches nothing else', () => {
   const { cwd } = setup();
   try {

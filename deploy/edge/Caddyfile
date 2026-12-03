@@ -8,7 +8,11 @@
         Referrer-Policy no-referrer
         X-Frame-Options DENY
         X-Robots-Tag "noindex, nofollow"
+        # One year, this host only: no includeSubDomains, no preload (both are hard to undo). Browsers
+        # ignore it over plain HTTP, so the local stack is unaffected.
+        Strict-Transport-Security "max-age=31536000"
     }
+    # Content-Security-Policy is per site (below): only the Studio site loads media from another origin.
     # Cache-Control, two cases. reverse_proxy appends upstream headers to the ones already set, so:
     # - /api/* and the S3 proxy: no-store set before proxying, exactly as the single web container did
     #   (the API's own no-store is appended, as before).
@@ -39,6 +43,15 @@
 {$SITE_ADDRESS::80} {
     encode zstd gzip
     import security_headers
+    # Learner CSP. Signed media URLs point at S3_PUBLIC_ENDPOINT, which is this host (PUBLIC_ORIGIN), so
+    # 'self' covers images and audio. data: = the inline SVG backgrounds in the CSS; fonts are self-hosted;
+    # style 'unsafe-inline' = React style attributes. Nothing uses blob:, eval or other hosts.
+    header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    # No learner request comes near 2 MB. The staff upload/import paths are 404 on this host anyway, so
+    # they get the same limit (a too-large body is 413 here for every path alike).
+    request_body {
+        max_size 2MB
+    }
     handle /api/* {
         # Staff API paths (admin, manager, docs/openapi) must answer exactly like an unknown path on
         # this host. Caddy only marks the request; the API (apps/api/src/learner-edge.ts) turns staff
@@ -60,6 +73,26 @@
 {$STUDIO_SITE_ADDRESS:http://studio.invalid} {
     encode zstd gzip
     import security_headers
+    # Studio CSP: as the learner one, plus the origin signed media URLs point at (S3_PUBLIC_ENDPOINT, the
+    # learner host; apps/api/src/media.ts) for <img> and Audio. compose passes it in (falls back to
+    # PUBLIC_ORIGIN, as the API does). Unset = Studio images/audio blocked, never a looser policy.
+    header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: {$S3_PUBLIC_ENDPOINT}; media-src 'self' {$S3_PUBLIC_ENDPOINT}; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    # Request bodies: 2 MB, except the two Studio paths that legitimately carry more (apps/api/src/controllers.ts):
+    # - media upload: multipart, file up to 10 MiB (Multer fileSize) plus small fields -> 11 MiB;
+    # - CSV import and its preview: JSON, the API's own express.json limit of 5 MiB.
+    # The three matchers never overlap (nested limits would keep the smallest).
+    @upload_body path /api/v1/admin/revisions/*/media
+    @import_body path /api/v1/admin/import /api/v1/admin/import/preview
+    @regular_body not path /api/v1/admin/revisions/*/media /api/v1/admin/import /api/v1/admin/import/preview
+    request_body @upload_body {
+        max_size 11MiB
+    }
+    request_body @import_body {
+        max_size 5MiB
+    }
+    request_body @regular_body {
+        max_size 2MB
+    }
     # Only two top-level handles so the guard is evaluated first (a named-matcher handle sorts
     # after path-matcher handles, but before the matcher-less one).
     @unconfigured expression `"{$STUDIO_SITE_ADDRESS:http://studio.invalid}" == "http://studio.invalid"`
