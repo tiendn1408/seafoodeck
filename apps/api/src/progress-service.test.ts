@@ -905,7 +905,7 @@ test('/me/progress: figures, sessions, streak and badge inputs from a sample log
     percent: 67,
   });
   assert.deepEqual(p.mastery, { unlearned: 3, level1: 0, level2: 1, level3: 0, level4: 1 });
-  assert.deepEqual(p.achievements.streak, { current: 1, longest: 7 });
+  assert.deepEqual(p.achievements.streak, { current: 1, longest: 7, studiedToday: false });
   const badge = Object.fromEntries(p.achievements.badges.map((b) => [b.id, b.earnedAt]));
   // 11 species (skipped s10 and HS cases excluded); first10 dated at the 10th species' first seen.
   assert.equal(badge.first10, '2026-06-09T03:00:00.000Z');

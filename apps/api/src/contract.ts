@@ -298,6 +298,7 @@ export class SessionHistoryResponse {
 export class StreakResponse {
   @ApiProperty() current!: number;
   @ApiProperty() longest!: number;
+  @ApiProperty() studiedToday!: boolean;
 }
 export class BadgeResponse {
   @ApiProperty() id!: string;
