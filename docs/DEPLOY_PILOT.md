@@ -86,6 +86,8 @@ Từ bản gia cố đợt 2, mật khẩu băm bằng scrypt N=2^15, r=8, p=3, 
 
 **Quay lại API cũ (rollback) sau khi băm lại.** Image API cũ **không** đọc được dạng băm mới: ai đã đăng nhập trên API mới sẽ không đăng nhập được trên API cũ cho tới khi admin đặt lại mật khẩu (Studio → Người dùng → Đặt lại mật khẩu; nếu chính admin bị kẹt, chạy `bootstrap` với một `ADMIN_USERNAME` mới). Nếu cần giữ đường quay lại, đặt `PASSWORD_REHASH=off` trong `.local/pilot.env` **trước** khi deploy API mới; khi đã chắc không quay lại, xóa dòng đó (mặc định bật) và khởi động lại API. Mật khẩu đặt mới hoặc đổi trên API mới luôn ở dạng mới, kể cả khi đã tắt băm lại.
 
+Mỗi lần băm/kiểm mật khẩu dùng khoảng 32 MiB RAM; API chỉ chạy tối đa `SCRYPT_CONCURRENCY` lần cùng lúc (mặc định 2, các lần khác xếp hàng), giữ vừa giới hạn bộ nhớ container; chỉ tăng khi đã nâng `mem_limit` của API.
+
 **Đổi tên admin `owner` trên VPS hiện có.** `init-pilot` chỉ đặt tên ngẫu nhiên cho cài mới và không ghi đè env cũ. Để bỏ tên dễ đoán `owner`:
 
 1. Đăng nhập Studio bằng `owner`, vào Người dùng, tạo tài khoản mới vai trò `admin` với tên khó đoán (ví dụ `admin-` + 6 ký tự ngẫu nhiên) và mật khẩu mạnh (ít nhất 16 ký tự).

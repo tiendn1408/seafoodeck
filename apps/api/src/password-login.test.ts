@@ -14,6 +14,8 @@ import {
   passwordMatches,
   storedPasswordParams,
   decoyPasswordParams,
+  concurrencyLimit,
+  scryptGate,
 } from './security';
 import { AuthController } from './auth.controller';
 import type { Db } from './db';
@@ -79,6 +81,11 @@ test('malformed or missing stored values never verify', async () => {
     `scrypt$32768$8$3$salt$${digest}$x`,
     `scrypt$30000$8$3$salt$${digest}`,
     `scrypt$1073741824$8$3$salt$${digest}`,
+    `scrypt$131072$8$3$salt$${digest}`,
+    `scrypt$32768$16$3$salt$${digest}`,
+    `scrypt$32768$9$3$salt$${digest}`,
+    `scrypt$32768$8$5$salt$${digest}`,
+    `scrypt$65536$8$4$salt$${digest}x`,
     `scrypt$32768$0$3$salt$${digest}`,
     `scrypt$32768$8$99$salt$${digest}`,
     `scrypt$32768$8$3$salt$${digest.slice(2)}`,
@@ -383,3 +390,79 @@ test('a disabled legacy account gets the generic 401 and no rehash', () =>
     assert.equal(await login(mem.db, PASSWORD), 401);
     assert.equal(mem.rehashes.length, 0);
   }));
+
+test('stored parameters at the upper bounds (N=2^16, r=8, p=4) still verify', async () => {
+  const salt = 'edge';
+  const key = scryptSync(PASSWORD, salt, 64, { N: 65536, r: 8, p: 4, maxmem: 256 * 65536 * 8 });
+  const stored = `scrypt$65536$8$4$${salt}$${key.toString('hex')}`;
+  assert.deepEqual(storedPasswordParams(stored), { N: 65536, r: 8, p: 4 });
+  assert.deepEqual(await passwordCheckAsync(PASSWORD, stored), { ok: true, needsRehash: true });
+  // One step past a bound: treated as malformed (decoy path), never a crash or a match.
+  for (const over of [
+    stored.replace('$65536$8$4$', '$131072$8$4$'),
+    stored.replace('$65536$8$4$', '$65536$9$4$'),
+    stored.replace('$65536$8$4$', '$65536$8$5$'),
+  ]) {
+    assert.equal(storedPasswordParams(over), null, over);
+    assert.deepEqual(await passwordCheckAsync(PASSWORD, over), { ok: false, needsRehash: false });
+  }
+});
+
+// ---- scrypt concurrency ----
+
+const deferred = () => {
+  let resolve!: () => void, reject!: (e: Error) => void;
+  const promise = new Promise<void>((res, rej) => ((resolve = res), (reject = rej)));
+  return { promise, resolve, reject };
+};
+const tick = () => new Promise((r) => setImmediate(r));
+
+test('concurrencyLimit runs at most max jobs, in FIFO order, and frees a slot on failure', async () => {
+  const gate = concurrencyLimit(2);
+  const started: number[] = [];
+  const jobs = Array.from({ length: 5 }, () => deferred());
+  const results = jobs.map((job, i) =>
+    gate.run(() => {
+      started.push(i);
+      return job.promise.then(() => i);
+    }),
+  );
+  await tick();
+  assert.deepEqual(started, [0, 1]);
+  assert.equal(gate.active, 2);
+  assert.equal(gate.waiting, 3);
+  jobs[1].reject(new Error('scrypt failed'));
+  await assert.rejects(results[1], /scrypt failed/);
+  await tick();
+  assert.deepEqual(started, [0, 1, 2], 'the failed job released its slot to the oldest waiter');
+  jobs[0].resolve();
+  assert.equal(await results[0], 0);
+  await tick();
+  assert.deepEqual(started, [0, 1, 2, 3]);
+  // A job that throws synchronously also releases its slot.
+  const sync = gate.run(() => {
+    throw new Error('boom');
+  });
+  for (const i of [2, 3]) jobs[i].resolve();
+  await assert.rejects(sync, /boom/);
+  jobs[4].resolve();
+  assert.deepEqual(await Promise.all([results[2], results[3], results[4]]), [2, 3, 4]);
+  assert.equal(gate.active, 0);
+  assert.equal(gate.waiting, 0);
+  assert.equal(gate.peak, 2);
+});
+
+test('hash, verify, legacy and decoy all pass through one scrypt gate (default 2 at once)', async () => {
+  assert.equal(scryptGate.max, 2);
+  scryptGate.peak = 0;
+  const saved = await passwordHashAsync(PASSWORD);
+  const legacy = legacyHash(PASSWORD);
+  await Promise.all([
+    ...Array.from({ length: 3 }, () => passwordCheckAsync('wrong-password-xx', saved)),
+    ...Array.from({ length: 3 }, () => passwordCheckAsync(PASSWORD, undefined)),
+    ...Array.from({ length: 3 }, () => passwordCheckAsync(PASSWORD, legacy)),
+    ...Array.from({ length: 3 }, () => passwordHashAsync(PASSWORD)),
+  ]);
+  assert.equal(scryptGate.peak, 2);
+  assert.equal(scryptGate.active, 0);
+});

@@ -32,15 +32,16 @@ const inRange = (text: string, min: number, max: number) =>
   /^[1-9]\d{0,9}$/.test(text) && Number(text) >= min && Number(text) <= max;
 /**
  * Parses a stored hash, or null when malformed. Parameters are bounded (N a power of two up to
- * 2^17, r and p up to 16) so a corrupted row cannot make one login allocate gigabytes.
+ * 2^16, r up to 8, p up to 4; at most 64 MiB of scrypt memory) so a corrupted row cannot make one
+ * login allocate hundreds of megabytes.
  */
 function parseStored(saved: string | null | undefined): StoredPassword | null {
   if (!saved) return null;
   const parts = saved.split('$');
   if (parts.length === 6 && parts[0] === 'scrypt') {
     const [, n, r, p, salt, hex] = parts;
-    if (!inRange(n, 2, 131072) || (Number(n) & (Number(n) - 1)) !== 0) return null;
-    if (!inRange(r, 1, 16) || !inRange(p, 1, 16) || !salt || !KEY_HEX.test(hex)) return null;
+    if (!inRange(n, 2, 65536) || (Number(n) & (Number(n) - 1)) !== 0) return null;
+    if (!inRange(r, 1, 8) || !inRange(p, 1, 4) || !salt || !KEY_HEX.test(hex)) return null;
     return { N: Number(n), r: Number(r), p: Number(p), salt, key: Buffer.from(hex, 'hex') };
   }
   const legacy = saved.split(':');
@@ -56,11 +57,53 @@ export function storedPasswordParams(saved: string): ScryptParams | null {
 }
 const format = (salt: string, key: Buffer) =>
   `scrypt$${PASSWORD_PARAMS.N}$${PASSWORD_PARAMS.r}$${PASSWORD_PARAMS.p}$${salt}$${key.toString('hex')}`;
+/**
+ * FIFO concurrency limit: at most `max` jobs run at once; the rest wait in arrival order. A job
+ * that rejects or throws releases its slot like one that resolves. `peak` is for tests.
+ */
+export function concurrencyLimit(max: number) {
+  const queue: (() => void)[] = [];
+  const gate = {
+    max,
+    active: 0,
+    peak: 0,
+    get waiting() {
+      return queue.length;
+    },
+    async run<T>(job: () => Promise<T>): Promise<T> {
+      if (gate.active >= max) await new Promise<void>((resolve) => queue.push(resolve));
+      else gate.active++;
+      gate.peak = Math.max(gate.peak, gate.active);
+      try {
+        return await job();
+      } finally {
+        // Hand the slot straight to the oldest waiter (active stays the same), or free it.
+        const next = queue.shift();
+        if (next) next();
+        else gate.active--;
+      }
+    },
+  };
+  return gate;
+}
+const scryptConcurrency = () => {
+  const raw = process.env.SCRYPT_CONCURRENCY;
+  const n = raw && /^\d+$/.test(raw) ? Number(raw) : 2;
+  return n >= 1 && n <= 16 ? n : 2;
+};
+/**
+ * Every async scrypt (hash, verify, legacy pad and decoy) goes through this gate: each one holds
+ * about 32 MiB, and the API container is memory-capped. SCRYPT_CONCURRENCY (1-16, default 2).
+ */
+export const scryptGate = concurrencyLimit(scryptConcurrency());
 const derive = (password: string, salt: string, params: ScryptParams) =>
-  new Promise<Buffer>((resolve, reject) =>
-    scrypt(password, salt, KEY_BYTES, scryptOptions(params), (error, key) =>
-      error ? reject(error) : resolve(key),
-    ),
+  scryptGate.run(
+    () =>
+      new Promise<Buffer>((resolve, reject) =>
+        scrypt(password, salt, KEY_BYTES, scryptOptions(params), (error, key) =>
+          error ? reject(error) : resolve(key),
+        ),
+      ),
   );
 /** New-format hash on the libuv pool (never blocks the event loop). Every runtime path uses this. */
 export async function passwordHashAsync(password: string): Promise<string> {
