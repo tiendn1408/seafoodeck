@@ -15,7 +15,7 @@
 - Budget = 15 s x number of questions; dung sai 2000 ms on submit; reject client timeout when server remaining > 3000 ms (HTTP 409 body includes `remainingMs`).
 - The clock never pauses for hidden/locked pages. Time spent on feedback screens and image load is not counted (counted only between `shownAt` and submit).
 - Timed-out answers: result has `timedOut: true`; learning log rows behave like skipped (no ReviewProgress update, excluded from the class report); summary text stays "Hết giờ, tính là chưa chính xác."
-- Questions without `shownAt` are never charged time (old web compatibility); a client timeout for a never-shown question is accepted only when the server clock is already expired.
+- Questions without `shownAt` are never charged time (old web compatibility); a client timeout is accepted for any question (shown or never shown) once server remaining is <= 3000 ms, so a session can never get stuck on never-shown questions (lost `shown`, client clock ending slightly early).
 - `SessionLog` has no foreign key to `GameSession` (must survive session deletion); FK to `User` with cascade delete. `userAgent` max 200 chars. Only students (`actor.role === 'student'`) are logged.
 - Status rules: `completed`/`timeout` when `endedAt` set; else `active` if lastActivityAt within 30 min, else `abandoned`.
 - All API changes additive; `docs/api/openapi.json` regenerated; one additive migration named `202612030001_session_clock`.

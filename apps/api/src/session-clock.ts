@@ -45,14 +45,14 @@ export function clockOf(budgetMs: number, rows: ClockRow[], now: number): Clock 
 
 /**
  * What to do with a submission on a timed session. An answer past budget + grace becomes a
- * timeout whatever it carries; a client timeout is refused while more than 3 s remain, or for a
- * question the server never saw shown, until the clock has actually run out.
+ * timeout whatever it carries; a client timeout is refused while more than 3 s remain. The rule is
+ * the same for a never-shown question, so a lost `shown` or a client clock ending a little early
+ * can never leave a session stuck refusing every remaining timeout.
  */
-export function verdict(clock: Clock, kind: 'answer' | 'timeout', shown = true): Verdict {
+export function verdict(clock: Clock, kind: 'answer' | 'timeout'): Verdict {
   if (kind === 'answer')
     return clock.usedMs > clock.budgetMs + GRACE_MS ? 'forceTimeout' : 'normal';
-  const limit = shown ? REJECT_TIMEOUT_MS : 0;
-  return clock.remainingMs > limit ? 'rejectTimeout' : 'normal';
+  return clock.remainingMs > REJECT_TIMEOUT_MS ? 'rejectTimeout' : 'normal';
 }
 
 /** Budget of a new session: only image mode with `timed` asked for is timed. Null = untimed. */

@@ -1,13 +1,20 @@
 import 'reflect-metadata';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  ValidationPipe,
+} from '@nestjs/common';
 import type { AuthSession } from './generated/prisma/client';
 import type { Db } from './db';
 import type { Catalog } from './catalog';
 import type { Media } from './media';
 import { Learning, grade, type PrivateQuestion } from './learning';
 import { ProgressService } from './progress.service';
+import { LearningController } from './controllers';
+import type { ActorRequest } from './security';
 
 const PREFIX = 'Hết giờ, tính là chưa chính xác.';
 const DAY = 86_400_000;
@@ -109,20 +116,27 @@ function harness(
     budgetMs?: number;
     shownAt?: Date | null;
     now?: number;
+    /** Extra never-shown image questions q2, q3, ... after q1. */
+    extraUnshown?: number;
   } = {},
 ) {
   const attempts: Stored[] = [];
   const logs: Record<string, unknown>[] = [];
   const progress: Record<string, unknown>[] = [];
-  const row = {
-    id: 'q1',
-    position: 0,
+  const makeRow = (id: string, position: number, shownAt: Date | null) => ({
+    id,
+    position,
     private: q,
-    shownAt: opts.shownAt ?? null,
+    shownAt,
     get attempt() {
-      return opts.staleSession ? null : (attempts.find((a) => a.questionId === 'q1') ?? null);
+      return opts.staleSession ? null : (attempts.find((a) => a.questionId === id) ?? null);
     },
-  };
+  });
+  const row = makeRow('q1', 0, opts.shownAt ?? null);
+  const rows = [
+    row,
+    ...Array.from({ length: opts.extraUnshown ?? 0 }, (_, i) => makeRow(`q${i + 2}`, i + 1, null)),
+  ];
   const session = {
     id: 'sess',
     actorId: 'a1',
@@ -132,7 +146,7 @@ function harness(
     timeBudgetMs: opts.budgetMs ?? null,
     expiresAt: new Date(Date.now() + DAY),
     release: { internal: false },
-    questions: [row],
+    questions: rows,
   };
   const tx = {
     attempt: {
@@ -182,9 +196,9 @@ function harness(
         where: { id: string; sessionId: string; shownAt: null };
         data: { shownAt: Date };
       }) => {
-        if (where.id !== row.id || where.sessionId !== session.id || row.shownAt)
-          return { count: 0 };
-        row.shownAt = data.shownAt;
+        const target = rows.find((r) => r.id === where.id);
+        if (!target || where.sessionId !== session.id || target.shownAt) return { count: 0 };
+        target.shownAt = data.shownAt;
         return { count: 1 };
       },
     },
@@ -453,11 +467,34 @@ test('clock: a never-shown question is not charged (old web) and its answer is g
   assert.equal(r.timedOut, undefined);
 });
 
-test('clock: a client timeout for a never-shown question is refused until the clock runs out', async () => {
+test('clock: a client timeout for a never-shown question follows the same 3 s rule', async () => {
+  // Nothing charged yet: the full budget remains, so the timeout is refused.
   const body = await conflictBody(
     submit(timed(600_000, false), 'timeout-key-0001', { timeout: true }),
   );
   assert.equal(body.remainingMs, 15_000);
+});
+
+test('clock: 1.5 s left on the server and three never-shown questions: every timeout is accepted', async () => {
+  // Budget 4 x 15 s; q1 has been on screen 58.5 s, leaving 1.5 s. q2-q4 never got `shown`
+  // (lost call, or the client clock ended early): each timeout must still be accepted.
+  const h = harness(imageQ, {
+    budgetMs: 60_000,
+    shownAt: new Date(T0),
+    now: T0 + 58_500,
+    extraUnshown: 3,
+  });
+  const first = await submit(h, 'timeout-key-0001', { timeout: true });
+  assert.equal(first.timedOut, true);
+  for (const qid of ['q2', 'q3', 'q4']) {
+    const r = (await h.learning.submit(student, 'sess', qid, `timeout-key-${qid}-01`, {
+      timeout: true,
+    })) as Record<string, unknown>;
+    assert.equal(r.timedOut, true, qid);
+    assert.equal(r.correct, false, qid);
+  }
+  assert.equal(h.attempts.length, 4);
+  assert.ok(h.logs.every((l) => l.skipped === true));
 });
 
 test('clock: an untimed session keeps the old client timeout path', async () => {
@@ -512,4 +549,39 @@ test('view: a timed session carries the clock, an untimed one does not', async (
     ((await u.learning.view(student, 'sess')) as Record<string, unknown>).clock,
     undefined,
   );
+});
+
+// ---- controller and DTO: `timed` ----
+
+const pipe = new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true });
+const StartDto = (
+  Reflect.getMetadata('design:paramtypes', LearningController.prototype, 'start') as unknown[]
+)[1] as new () => object;
+const validStart = (body: unknown) =>
+  pipe.transform(body, { type: 'body', metatype: StartDto }).then(
+    (v) => ({ ok: true as const, value: v as Record<string, unknown> }),
+    (e: HttpException) => ({ ok: false as const, status: e.getStatus() }),
+  );
+
+test('StartDto: timed must be a real boolean; a string "true" is a 400', async () => {
+  assert.deepEqual(await validStart({ mode: 'image', timed: 'true' }), { ok: false, status: 400 });
+  const ok = await validStart({ mode: 'image', timed: true });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.ok && ok.value.timed, true);
+  assert.equal((await validStart({ mode: 'image' })).ok, true);
+});
+
+test('LearningController.start passes timed through to Learning.start (false when absent)', async () => {
+  const calls: unknown[][] = [];
+  const learning = {
+    start: async (...args: unknown[]) => (calls.push(args), { id: 'g' }),
+  } as unknown as Learning;
+  const ctrl = new LearningController(learning);
+  const req = { actor: student } as ActorRequest;
+  await ctrl.start(req, Object.assign(new StartDto(), { mode: 'image', timed: true }) as never);
+  await ctrl.start(req, Object.assign(new StartDto(), { mode: 'image' }) as never);
+  assert.equal(calls[0][0], student);
+  assert.equal(calls[0][1], 'image');
+  assert.equal(calls[0].at(-1), true);
+  assert.equal(calls[1].at(-1), false);
 });

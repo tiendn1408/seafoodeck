@@ -101,13 +101,12 @@ test('verdict timeout: rejected when more than 3000 ms remain; accepted at or un
   assert.equal(verdict(clock(45_000, 50_000), 'timeout'), 'normal');
 });
 
-test('verdict timeout on a never-shown question: accepted only once the clock is expired', () => {
-  assert.equal(verdict(clock(45_000, 43_000), 'timeout', false), 'rejectTimeout');
-  assert.equal(verdict(clock(45_000, 44_999), 'timeout', false), 'rejectTimeout');
-  assert.equal(verdict(clock(45_000, 45_000), 'timeout', false), 'normal');
-  // A never-shown answer is still forced once the whole session clock is past grace.
-  assert.equal(verdict(clock(45_000, 10_000), 'answer', false), 'normal');
-  assert.equal(verdict(clock(45_000, 48_000), 'answer', false), 'forceTimeout');
+test('verdict has no shown/never-shown distinction: one rule per kind', () => {
+  // A never-shown question is not charged (usedMs ignores it) but obeys the same thresholds.
+  assert.equal(verdict.length, 2);
+  assert.equal(verdict(clock(45_000, 43_500), 'timeout'), 'normal'); // 1.5 s left: accepted
+  assert.equal(verdict(clock(45_000, 10_000), 'answer'), 'normal');
+  assert.equal(verdict(clock(45_000, 48_000), 'answer'), 'forceTimeout');
 });
 
 test('budgetFor: timed image sessions get 15 s per image question; anything else is untimed', () => {

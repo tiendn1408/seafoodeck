@@ -856,7 +856,7 @@ export class Learning {
     const clock = unavailable ? undefined : this.clock(s, now);
     if (clock) {
       const kind = answer.timeout === true && answer.skip !== true ? 'timeout' : 'answer';
-      const v = verdict(clock, kind, !!row.shownAt);
+      const v = verdict(clock, kind);
       if (v === 'rejectTimeout')
         throw new ConflictException({
           message: 'Đồng hồ vẫn còn giờ; đồng bộ lại.',
