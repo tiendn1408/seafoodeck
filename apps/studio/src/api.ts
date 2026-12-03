@@ -93,3 +93,18 @@ export interface ClassReportData {
   };
   weakest: WeakRow[];
 }
+/** One row of GET /manager/learners/:id/sessions (newest first, at most 20). */
+export interface LearnerSession {
+  id: string;
+  mode: string;
+  startedAt: string;
+  lastActivityAt: string;
+  endedAt: string | null;
+  endReason: 'completed' | 'timeout' | null;
+  status: 'completed' | 'timeout' | 'active' | 'abandoned';
+  answered: number;
+  total: number;
+  timedOut: number;
+  timed: boolean;
+  device: string;
+}

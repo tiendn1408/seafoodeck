@@ -463,3 +463,27 @@ th[aria-sort='descending'] {
   overflow-wrap: break-word;
   font-weight: 700;
 }
+.manager-sessions {
+  margin-top: var(--space-6);
+}
+/* Status is always spelled out; the dot shape and border only reinforce it. */
+.manager-session-status[data-status='abandoned'] {
+  background: transparent;
+  border-style: dashed;
+  border-color: var(--ice-muted);
+}
+.manager-session-status[data-status='abandoned']::before {
+  background: transparent;
+  border: 2px solid var(--ice-muted);
+  width: 4px;
+  height: 4px;
+}
+.manager-session-status[data-status='timeout']::before {
+  border-radius: 1px;
+}
+.manager-sessions .manager-table th[scope='row'] {
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  font-weight: 700;
+}
