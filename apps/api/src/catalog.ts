@@ -223,6 +223,9 @@ export function readCsv(csv: string) {
   });
   return { items, errors, count: rows.length };
 }
+/** Identification images are the Đoán hình answers: only content staff may fetch or list them. */
+export const seesIdentification = (role: string) =>
+  ['editor', 'reviewer', 'publisher', 'admin'].includes(role);
 @Injectable()
 export class Catalog {
   constructor(public db: Db) {}
@@ -331,7 +334,7 @@ export class Catalog {
       page,
       limit,
       total: taxon ? groups[taxon as keyof GroupTotals] : all,
-      items: rows.map((r) => this.dto(r)),
+      items: rows.map((r) => this.dto(r, seesIdentification(actor.role))),
       groups,
     };
   }
@@ -353,24 +356,27 @@ export class Catalog {
       },
     });
     return {
-      ...summarizeOverview(rows, hsCases, release),
+      ...summarizeOverview(rows, hsCases, release, seesIdentification(actor.role)),
       imageQuizAvailable: imageQuizChoices(revisions, release.internal).length === 3,
     };
   }
-  dto(row: {
-    id: string;
-    data: Prisma.JsonValue;
-    names: { kind: string; label: string; source: string; pronunciation: string | null }[];
-    media: {
-      asset: {
-        id: string;
-        role: string;
-        nameKind: string | null;
-        status: string;
-        revokedAt: Date | null;
-      };
-    }[];
-  }) {
+  dto(
+    row: {
+      id: string;
+      data: Prisma.JsonValue;
+      names: { kind: string; label: string; source: string; pronunciation: string | null }[];
+      media: {
+        asset: {
+          id: string;
+          role: string;
+          nameKind: string | null;
+          status: string;
+          revokedAt: Date | null;
+        };
+      }[];
+    },
+    staff = false,
+  ) {
     const d = row.data as unknown as ItemData;
     return {
       revisionId: row.id,
@@ -393,7 +399,7 @@ export class Catalog {
       jaKanji: d.jaKanji ?? null,
       jaTrade: d.jaTrade ?? null,
       media: row.media
-        .filter((m) => !m.asset.revokedAt)
+        .filter((m) => !m.asset.revokedAt && (staff || m.asset.role !== 'identification'))
         .map((m) => ({
           id: m.asset.id,
           role: m.asset.role,
@@ -412,7 +418,7 @@ export class Catalog {
       include: { names: true, media: { include: { asset: true } } },
     });
     if (!row) throw new NotFoundException();
-    return this.dto(row);
+    return this.dto(row, seesIdentification(actor.role));
   }
   async import(items: ItemData[], actorId: string) {
     return this.db.$transaction(

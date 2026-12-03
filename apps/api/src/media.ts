@@ -23,7 +23,7 @@ import { promisify } from 'node:util';
 import sharp from 'sharp';
 import type { AuthSession, MediaAsset, Prisma } from './generated/prisma/client';
 import { Db } from './db';
-import { Catalog } from './catalog';
+import { Catalog, seesIdentification } from './catalog';
 import { hash } from './security';
 export interface MediaInfo {
   source: string;
@@ -268,7 +268,8 @@ export class Media {
       include: { links: { include: { revision: { include: { releases: true } } } } },
     });
     if (!asset || asset.revokedAt) throw new NotFoundException();
-    if (!['editor', 'reviewer', 'publisher', 'admin'].includes(actor.role)) {
+    if (!seesIdentification(actor.role)) {
+      if (asset.role === 'identification') throw new NotFoundException();
       const release = await this.catalog.current(actor);
       if (
         !asset.links.some((l) => l.revision.releases.some((r) => r.releaseId === release.id)) ||

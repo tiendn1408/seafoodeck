@@ -50,6 +50,8 @@ export function summarizeOverview(
   rows: OverviewRow[],
   hsCases: number,
   release: { id: string; internal: boolean },
+  /** Staff only: identification assets are the Đoán hình answers, never offered to learners. */
+  showIdentification = false,
 ): CatalogOverview {
   const groups = { fish: 0, crustacean: 0, mollusc: 0, other: 0, none: 0 };
   const usable = (m: OverviewRow['media'][number]) =>
@@ -58,7 +60,9 @@ export function summarizeOverview(
     groups[r.taxonomicGroup ?? 'none']++;
     const image =
       r.media.find((m) => m.role === 'profile' && usable(m)) ??
-      r.media.find((m) => m.role === 'identification' && usable(m));
+      (showIdentification
+        ? r.media.find((m) => m.role === 'identification' && usable(m))
+        : undefined);
     return {
       revisionId: r.revisionId,
       itemId: r.itemId,

@@ -389,10 +389,16 @@ test('overview image: profile first, unapproved dropped for public, kept for int
     pub.items.map((i) => i.imageId),
     ['pro', null, null],
   );
-  const int = summarizeOverview(rows, 0, { id: 'r', internal: true });
+  const int = summarizeOverview(rows, 0, { id: 'r', internal: true }, true);
   assert.deepEqual(
     int.items.map((i) => i.imageId),
     ['pro', 'x', null],
+  );
+  // Learners never get an identification asset as the thumbnail, even in an internal release.
+  const learnerInt = summarizeOverview(rows, 0, { id: 'r', internal: true });
+  assert.deepEqual(
+    learnerInt.items.map((i) => i.imageId),
+    ['pro', null, null],
   );
 });
 test('likePattern escapes wildcards', () => {
