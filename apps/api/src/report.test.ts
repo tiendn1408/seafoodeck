@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReport, MIN_ATTEMPTS, MIN_LEARNERS, type ReportRow } from './report';
+import { buildReport, MIN_ATTEMPTS, MIN_LEARNERS, windowStart, type ReportRow } from './report';
 
 const NOW = Date.parse('2026-11-30T12:00:00.000Z');
 const DAY = 86_400_000;
@@ -121,10 +121,25 @@ test('at most 50 rows', () => {
   assert.equal(r.weakest[49].targetId, 't49'); // same rate and attempts: label tie, then id
 });
 
-test('window: 7 and 30 days by `at` (exact boundary inside), all keeps everything', () => {
-  const edge7 = rows(3, ['u1', 'u2'], { targetId: 'edge7', at: iso(7 * DAY) });
-  const out7 = rows(3, ['u1', 'u2'], { targetId: 'out7', at: iso(7 * DAY + 1) });
-  const old = rows(3, ['u1', 'u2'], { targetId: 'old', at: iso(30 * DAY + 1) });
+// NOW is 19:00 on 30/11 in Vietnam (UTC+7). "7 days" = 24/11 to 30/11 in Vietnam, starting at
+// 24/11 00:00 VN = 23/11 17:00 UTC; "30 days" = 01/11 to 30/11, starting at 31/10 17:00 UTC.
+const VN7 = Date.parse('2026-11-23T17:00:00.000Z');
+const VN30 = Date.parse('2026-10-31T17:00:00.000Z');
+const atMs = (ms: number) => new Date(ms).toISOString();
+
+test('windowStart: Vietnam midnight starting 7 or 30 calendar days including today; all is null', () => {
+  assert.equal(windowStart(NOW, '7'), VN7);
+  assert.equal(windowStart(NOW, '30'), VN30);
+  assert.equal(windowStart(NOW, 'all'), null);
+  // 23:59 VN on 30/11 and 00:00 VN on 01/12: the window moves at Vietnam midnight, not UTC.
+  assert.equal(windowStart(Date.parse('2026-11-30T16:59:59.999Z'), '7'), VN7);
+  assert.equal(windowStart(Date.parse('2026-11-30T17:00:00.000Z'), '7'), VN7 + DAY);
+});
+
+test('window: 7 and 30 Vietnam calendar days by `at` (midnight edge inside), all keeps everything', () => {
+  const edge7 = rows(3, ['u1', 'u2'], { targetId: 'edge7', at: atMs(VN7) });
+  const out7 = rows(3, ['u1', 'u2'], { targetId: 'out7', at: atMs(VN7 - 1) });
+  const old = rows(3, ['u1', 'u2'], { targetId: 'old', at: atMs(VN30 - 1) });
   const all = [...edge7, ...out7, ...old];
   const ids = (days: '7' | '30' | 'all') =>
     buildReport(all, NOW, days)
@@ -134,6 +149,16 @@ test('window: 7 and 30 days by `at` (exact boundary inside), all keeps everythin
   assert.deepEqual(ids('30'), ['edge7', 'out7']);
   assert.deepEqual(ids('all'), ['edge7', 'old', 'out7']);
   assert.equal(buildReport(all, NOW, '7').days, '7');
+});
+
+test('activeLearners7d: 7 Vietnam calendar days including today, like the learner table', () => {
+  const data = [
+    row({ userId: 'u1', at: atMs(VN7) }), // 24/11 00:00 VN: inside
+    row({ userId: 'u2', at: atMs(VN7 - 1) }), // 23/11 23:59:59.999 VN: outside
+    row({ userId: 'u3', at: iso(0) }),
+  ];
+  for (const days of ['7', '30', 'all'] as const)
+    assert.equal(buildReport(data, NOW, days).summary.activeLearners7d, 2, days);
 });
 
 test('summary: active learners over 7 days whatever the window; sessions and accuracy in window', () => {

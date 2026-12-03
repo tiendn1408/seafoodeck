@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { playSfx } from '../sound/sfx';
+import { randomUuid } from '../../domain/uuid';
 import {
   api,
   readLocal,
@@ -272,7 +273,7 @@ export function QuestionView({
     [stepPending, setStepPending] = useState(false);
   const [imageGeneration, setImageGeneration] = useState(0);
   const tokenKey = draftKey + ':key';
-  const [token] = useState(() => readLocal(tokenKey, '') || crypto.randomUUID());
+  const [token] = useState(() => readLocal(tokenKey, '') || randomUuid());
   const catalog = useCatalogItem(species, speciesSettled);
   const section = useRef<HTMLElement>(null);
   const [answeredHere, setAnsweredHere] = useState(false);

@@ -1,6 +1,7 @@
 import type { AppState, Attempt, ContentPack, Question, StudySession } from './models';
 import { buildPairs, imageQuestions } from './content';
 import { reviewKey, scheduleReview } from './review';
+import { randomUuid } from './uuid';
 
 export const emptyState = (): AppState => ({
   schemaVersion: 1,
@@ -98,7 +99,7 @@ export function createSession(
     questions = questions.slice(0, 8);
   }
   return {
-    id: crypto.randomUUID(),
+    id: randomUuid(),
     mode,
     contentVersion: pack.version,
     questions,

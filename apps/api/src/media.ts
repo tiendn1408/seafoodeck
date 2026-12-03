@@ -40,14 +40,19 @@ export interface MediaInfo {
 }
 sharp.concurrency(1);
 sharp.cache({ memory: 16 });
+/**
+ * Origin of signed media URLs: `S3_PUBLIC_ENDPOINT`, or `PUBLIC_ORIGIN` when it is unset or empty
+ * (blank), matching compose's `${S3_PUBLIC_ENDPOINT:-${PUBLIC_ORIGIN:-}}` for the edge CSP.
+ */
+export function publicEndpoint(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return env.S3_PUBLIC_ENDPOINT?.trim() || env.PUBLIC_ORIGIN?.trim() || undefined;
+}
 @Injectable()
 export class Media {
   private client(publicUrl = false) {
     return new S3Client({
       region: process.env.S3_REGION ?? 'us-east-1',
-      endpoint: publicUrl
-        ? (process.env.S3_PUBLIC_ENDPOINT ?? process.env.PUBLIC_ORIGIN)
-        : process.env.S3_ENDPOINT,
+      endpoint: publicUrl ? publicEndpoint() : process.env.S3_ENDPOINT,
       forcePathStyle: true,
       credentials: {
         accessKeyId: process.env.S3_ACCESS_KEY!,

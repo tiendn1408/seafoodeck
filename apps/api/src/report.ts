@@ -2,8 +2,11 @@
  * Pure class report over LearningAttempt rows (GET /manager/report). The caller passes rows of
  * eligible students only (role student, not locked); this function still ignores retries, skipped
  * and self-rated rows for every figure except activeLearners7d, which counts any non-skipped row.
- * No learner identity leaves this function: only counts.
+ * No learner identity leaves this function: only counts. "7 days" / "30 days" are Vietnam calendar
+ * days including today, like the learner table (progress-manager `inLast7Days`).
  */
+import { vnDay } from './progress-manager';
+
 export const MIN_ATTEMPTS = 3;
 export const MIN_LEARNERS = 2;
 export const MAX_WEAK_ROWS = 50;
@@ -47,20 +50,25 @@ const DAY = 86_400_000;
 const collator = new Intl.Collator('vi', { sensitivity: 'base' });
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-/** Earliest instant inside the window, or null for `all`. Rows exactly on the edge are inside. */
+const VN_OFFSET_MS = 7 * 3600_000; // Asia/Ho_Chi_Minh, UTC+7, no DST
+
+/**
+ * Earliest instant inside the window, or null for `all`: Vietnam midnight starting the last `days`
+ * calendar days, today included. Rows exactly at that midnight are inside.
+ */
 export const windowStart = (now: number, days: ReportDays): number | null =>
-  days === 'all' ? null : now - Number(days) * DAY;
+  days === 'all' ? null : (vnDay(now) - Number(days) + 1) * DAY - VN_OFFSET_MS;
 
 export function buildReport(rows: ReportRow[], now: number, days: ReportDays): Report {
   const start = windowStart(now, days);
-  const weekAgo = now - 7 * DAY;
+  const weekStart = windowStart(now, '7')!;
   const active = new Set<string>();
   const sessions = new Set<string>();
   const skills = new Map<string, { attempts: number; correct: number }>();
   const groups = new Map<string, { row: WeakRow; users: Set<string>; latest: number }>();
   for (const r of rows) {
     const at = Date.parse(r.at);
-    if (!r.skipped && at >= weekAgo) active.add(r.userId);
+    if (!r.skipped && at >= weekStart) active.add(r.userId);
     if (r.skipped || r.selfRated || r.attemptNumber !== 1) continue;
     if (start !== null && at < start) continue;
     sessions.add(r.sessionId);

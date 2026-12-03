@@ -450,11 +450,15 @@ test('GET /manager/report: only first attempts of unlocked students; bad days is
     },
   ]);
   assert.equal(r.summary.activeLearners7d, 2);
-  // The query narrows by `at` from the earlier of the window start and seven days ago.
+  // The query narrows by `at` from the earlier of the window start (Vietnam midnight starting the
+  // last 30 calendar days: 01/11 00:00 VN) and seven days ago (a superset of the 7 VN days).
   await manager.report(asManager, '7');
   assert.deepEqual((lastAttemptWhere?.at as { gte: Date }).gte, new Date(NOW - 7 * DAY));
   await manager.report(asManager, '30');
-  assert.deepEqual((lastAttemptWhere?.at as { gte: Date }).gte, new Date(NOW - 30 * DAY));
+  assert.deepEqual(
+    (lastAttemptWhere?.at as { gte: Date }).gte,
+    new Date('2026-10-31T17:00:00.000Z'),
+  );
   await manager.report(asManager, 'all');
   assert.equal(lastAttemptWhere?.at, undefined);
   for (const bad of ['14', 'ALL', '', '7 ', 'x'])

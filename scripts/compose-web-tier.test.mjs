@@ -105,6 +105,21 @@ test('VPS edge gets the signed-media origin for the Studio CSP (S3_PUBLIC_ENDPOI
   assert.equal(withEndpoint.services.edge.environment.S3_PUBLIC_ENDPOINT, 'https://media.example');
 });
 
+test('an empty S3_PUBLIC_ENDPOINT means PUBLIC_ORIGIN for the edge in both compose files (as the API)', () => {
+  for (const file of [VPS, LOCAL]) {
+    const cfg = JSON.parse(
+      execFileSync('docker', ['compose', '--project-directory', dummy, '-f', join(root, file), 'config', '--format', 'json'], {
+        env: { ...env, S3_PUBLIC_ENDPOINT: '' },
+        encoding: 'utf8',
+      }),
+    );
+    assert.equal(cfg.services.edge.environment.S3_PUBLIC_ENDPOINT, env.PUBLIC_ORIGIN, file);
+  }
+  // Keep the `:-` form (empty = unset), never `-` alone (empty would pass through).
+  for (const file of [VPS, LOCAL])
+    assert.match(text(file), /S3_PUBLIC_ENDPOINT: '\$\{S3_PUBLIC_ENDPOINT:-\$\{PUBLIC_ORIGIN:-\}\}'/, file);
+});
+
 test('publish-pilot.sh loops over exactly api edge web-learner web-studio', () => {
   const m = text('scripts/publish-pilot.sh').match(/^for service in (.+); do$/m);
   assert.ok(m, 'for loop found');

@@ -429,6 +429,30 @@ describe('QuestionView image readiness and the time-up close', () => {
     ]);
   });
 
+  it('mounts and submits without crypto.randomUUID (iOS Safari before 15.4)', async () => {
+    stubAttempts();
+    vi.stubGlobal('crypto', {
+      getRandomValues: <T extends ArrayBufferView>(a: T) => a,
+    });
+    localStorage.setItem(
+      draftStorageKey('g-image', question.id),
+      JSON.stringify({ optionId: 'o2' }),
+    );
+    const handle = { current: null as null | { closeOut: () => Promise<void> } };
+    show(question, { ref: handle });
+    await act(async () => handle.current!.closeOut());
+    const token = JSON.parse(
+      localStorage.getItem(draftStorageKey('g-image', question.id) + ':key')!,
+    );
+    expect(token).toBe('00000000-0000-4000-8000-000000000000');
+    expect(bodies).toEqual([
+      {
+        url: '/api/v1/learning/sessions/g-image/questions/q-image/attempts',
+        body: { key: token, answer: { optionId: 'o2' } },
+      },
+    ]);
+  });
+
   it('closeOut keeps the answer of its first call for every retry', async () => {
     stubAttempts();
     const fetchOk = globalThis.fetch;
