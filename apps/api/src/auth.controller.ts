@@ -29,7 +29,12 @@ export class AuthController {
   @ApiOkResponse({ type: AuthMeResponse })
   @Get('me')
   async me(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    return this.viewWithProfile(await this.auth.actor(req, res));
+    // A first visit gets a guest session (and its CSRF token for the login); each one is a row,
+    // so visits without a live session are limited per IP.
+    const actor = await this.auth.actor(req, res, {
+      beforeGuest: () => this.limiter.checkGuest(req.ip ?? 'unknown'),
+    });
+    return this.viewWithProfile(actor);
   }
   /** Session view plus the account profile (userId, displayName, mustChangePassword) when it has one. */
   private async viewWithProfile(actor: AuthSession) {

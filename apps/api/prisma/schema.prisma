@@ -147,6 +147,8 @@ model AuthSession {
   csrf String
   internal Boolean @default(false)
   expiresAt DateTime
+  /// Start of the session: sliding expiry never goes past createdAt + 7 days.
+  createdAt DateTime @default(now())
   games GameSession[]
 }
 model GameSession {

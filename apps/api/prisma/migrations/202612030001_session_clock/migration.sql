@@ -1,4 +1,7 @@
 -- AlterTable
+ALTER TABLE "AuthSession" ADD COLUMN "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+
+-- AlterTable
 ALTER TABLE "GameSession" ADD COLUMN "timeBudgetMs" INTEGER;
 
 -- AlterTable
