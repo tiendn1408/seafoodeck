@@ -19,8 +19,9 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { Db } from './db';
 import { errorBody, errorStatus } from './errors';
-import { learnerEdge } from './learner-edge';
+import { EDGE_HEADER, EDGE_LEARNER, learnerEdge } from './learner-edge';
 import { studioOriginProblem } from './security';
+import { startSessionCleanup } from './session-cleanup';
 import {
   DatabaseModule,
   AuthModule,
@@ -74,6 +75,31 @@ export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
       .build(),
   );
 }
+/** JSON body cap for every route not listed in LARGER_JSON. */
+export const JSON_LIMIT = '100kb';
+/**
+ * Exact routes that need a bigger JSON body: the CSV import (the CSV string alone may be 2 MiB,
+ * plus JSON escaping), bulk student creation (up to 500 rows) and one catalogue item (many text
+ * fields of up to 3000 characters). Media uploads are multipart and capped by multer instead.
+ */
+const LARGER_JSON: Record<string, string> = {
+  '/api/v1/admin/import': '5mb',
+  '/api/v1/admin/import/preview': '5mb',
+  '/api/v1/admin/users/bulk': '1mb',
+  '/api/v1/admin/items': '1mb',
+};
+/**
+ * The JSON limit for a request. On the learner edge staff paths are unknown routes, so they keep
+ * the default cap (same 413 as any unknown path).
+ */
+export const jsonLimitFor = (path: string, edge: string | string[] | undefined) =>
+  (edge !== EDGE_LEARNER && LARGER_JSON[path]) || JSON_LIMIT;
+const jsonParsers = new Map(
+  [JSON_LIMIT, ...Object.values(LARGER_JSON)].map((limit) => [limit, express.json({ limit })]),
+);
+function jsonBody(req: express.Request, res: express.Response, next: express.NextFunction) {
+  jsonParsers.get(jsonLimitFor(req.path, req.headers[EDGE_HEADER]))!(req, res, next);
+}
 /** The configured API application (not listening yet). */
 export async function createApp(env: NodeJS.ProcessEnv = process.env): Promise<INestApplication> {
   const problem = studioOriginProblem(env);
@@ -90,7 +116,7 @@ export async function createApp(env: NodeJS.ProcessEnv = process.env): Promise<I
   });
   app.setGlobalPrefix('api/v1');
   app.use(cookieParser());
-  app.use(express.json({ limit: '5mb' }));
+  app.use(jsonBody);
   app.use((_req: express.Request, res: express.Response, next: express.NextFunction) => {
     const requestId = randomUUID(),
       started = Date.now();
@@ -136,6 +162,8 @@ async function main() {
   const app = await createApp();
   app.enableShutdownHooks();
   await app.listen(Number(process.env.PORT ?? 3000), '0.0.0.0');
+  // Expired auth and game sessions, hourly (SESSION_CLEANUP=off disables it).
+  startSessionCleanup(app.get(Db));
 }
 if (require.main === module)
   main().catch(() => {
