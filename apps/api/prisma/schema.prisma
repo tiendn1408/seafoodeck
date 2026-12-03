@@ -153,6 +153,24 @@ model AuthSession {
   games GameSession[]
   @@index([userId])
 }
+/// One-time 6-digit code sent by email (self-signup or password reset). Only the newest row of an
+/// (email, purpose) pair can be used. `codeHash` is HMAC-SHA256 hex, never the code itself; a signup
+/// row also holds the pending account's password hash and display name until the code is confirmed.
+model EmailCode {
+  id String @id @default(uuid())
+  /// Normalised (trimmed, lower-case) email.
+  email String
+  /// 'signup' or 'reset'.
+  purpose String
+  codeHash String
+  attempts Int @default(0)
+  expiresAt DateTime
+  consumedAt DateTime?
+  createdAt DateTime @default(now())
+  passwordHash String?
+  displayName String?
+  @@index([email, purpose])
+}
 model GameSession {
   id String @id @default(uuid())
   actorId String

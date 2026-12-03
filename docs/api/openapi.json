@@ -170,6 +170,123 @@
         ]
       }
     },
+    "/api/v1/auth/signup/request": {
+      "post": {
+        "operationId": "EmailAccountsController_signupRequest",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignupRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailCodeRequestedResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/signup/verify": {
+      "post": {
+        "operationId": "EmailAccountsController_signupVerify",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignupVerifyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthMeResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/reset/request": {
+      "post": {
+        "operationId": "EmailAccountsController_resetRequest",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailCodeRequestedResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/reset/confirm": {
+      "post": {
+        "operationId": "EmailAccountsController_resetConfirm",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetConfirmDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Password changed; every session of the account revoked."
+          }
+        },
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
     "/api/v1/catalog/items": {
       "get": {
         "operationId": "CatalogController_list",
@@ -2277,13 +2394,18 @@
           "mustChangePassword": {
             "type": "boolean",
             "description": "Account sessions only."
+          },
+          "signupEnabled": {
+            "type": "boolean",
+            "description": "Self-signup and email password reset are open (SELF_SIGNUP)."
           }
         },
         "required": [
           "role",
           "internal",
           "csrf",
-          "expiresAt"
+          "expiresAt",
+          "signupEnabled"
         ]
       },
       "LoginDto": {
@@ -2378,6 +2500,10 @@
             "type": "boolean",
             "description": "Account sessions only."
           },
+          "signupEnabled": {
+            "type": "boolean",
+            "description": "Self-signup and email password reset are open (SELF_SIGNUP)."
+          },
           "changed": {
             "type": "boolean"
           }
@@ -2387,7 +2513,102 @@
           "internal",
           "csrf",
           "expiresAt",
+          "signupEnabled",
           "changed"
+        ]
+      },
+      "SignupRequestDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Trimmed and lower-cased by the server."
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 150
+          }
+        },
+        "required": [
+          "email",
+          "displayName",
+          "password"
+        ]
+      },
+      "EmailCodeRequestedResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "SignupVerifyDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Trimmed and lower-cased by the server."
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$"
+          }
+        },
+        "required": [
+          "email",
+          "code"
+        ]
+      },
+      "ResetRequestDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Trimmed and lower-cased by the server."
+          }
+        },
+        "required": [
+          "email"
+        ]
+      },
+      "ResetConfirmDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Trimmed and lower-cased by the server."
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$"
+          },
+          "newPassword": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 150
+          }
+        },
+        "required": [
+          "email",
+          "code",
+          "newPassword"
         ]
       },
       "NameResponse": {

@@ -369,6 +369,7 @@ export class Auth {
       internal: actor.internal,
       csrf: actor.csrf,
       expiresAt: actor.expiresAt.toISOString(),
+      signupEnabled: signupEnabled(),
     };
   }
 }
@@ -511,6 +512,94 @@ export class LoginLimiter {
     if (++bucket.count > 10)
       throw new HttpException('Quá nhiều lần thử. Thử lại sau 10 phút.', 429);
     this.passwordChecks.set(key, bucket);
+  }
+}
+/** Self-signup and email password reset are on only when SELF_SIGNUP is exactly `on` or `true`. */
+export const signupEnabled = (env: NodeJS.ProcessEnv = process.env) =>
+  env.SELF_SIGNUP === 'on' || env.SELF_SIGNUP === 'true';
+/** Budgets of the email-code endpoints (fixed one-hour windows from the first use). */
+export const EMAIL_LIMITS = Object.freeze({
+  requestsPerIp: 10,
+  mailsPerEmail: 5,
+  attemptsPerIp: 30,
+  windowMs: 3600000,
+  cooldownMs: 60000,
+});
+/** The one 429 of the email-code endpoints (limits and the daily signup cap). */
+export const emailTooMany = () =>
+  new HttpException('Bạn thao tác quá nhiều lần; thử lại sau.', 429);
+/** New self-signup accounts per day from SIGNUP_DAILY_CAP (a positive integer), default 200. */
+export function signupDailyCap(env: NodeJS.ProcessEnv = process.env) {
+  const raw = env.SIGNUP_DAILY_CAP?.trim();
+  return raw && /^\d{1,7}$/.test(raw) && Number(raw) >= 1 ? Number(raw) : 200;
+}
+/** Calendar day in Vietnam (UTC+7, no daylight saving) of a timestamp. */
+const vietnamDay = (now: number) => Math.floor((now + 7 * 3600000) / 86400000);
+/**
+ * In-process limits of the email-code endpoints. Every check is synchronous and reserves before
+ * the caller awaits anything, so concurrent requests cannot outrun a budget. Over budget is a
+ * generic 429 that never depends on whether the email has an account.
+ */
+@Injectable()
+export class EmailLimiter {
+  private requests = new Map<string, Bucket>();
+  private attempts = new Map<string, Bucket>();
+  private mails = new Map<string, Bucket>();
+  /** `purpose \0 email` -> end of its resend cooldown. */
+  private cooldowns = new Map<string, number>();
+  private signups = { day: -1, count: 0 };
+  private prune(now: number) {
+    for (const map of [this.requests, this.attempts, this.mails])
+      for (const [key, b] of map) if (b.until <= now) map.delete(key);
+    for (const [key, until] of this.cooldowns) if (until <= now) this.cooldowns.delete(key);
+  }
+  private take(map: Map<string, Bucket>, key: string, max: number, now: number) {
+    this.prune(now);
+    const b = map.get(key) ?? { count: 0, until: now + EMAIL_LIMITS.windowMs };
+    if (b.count >= max) throw emailTooMany();
+    b.count++;
+    map.set(key, b);
+  }
+  /** One code request (signup or reset) from an IP: 10 per hour. */
+  request(ip: string, now = Date.now()) {
+    this.take(this.requests, ip, EMAIL_LIMITS.requestsPerIp, now);
+  }
+  /** One code check (signup verify or reset confirm) from an IP: 30 per hour. */
+  attempt(ip: string, now = Date.now()) {
+    this.take(this.attempts, ip, EMAIL_LIMITS.attemptsPerIp, now);
+  }
+  /**
+   * Whether a request may mail this address now. Inside the 60 s cooldown of (purpose, email):
+   * `cooldown` (answer normally, send nothing). Otherwise one of the 5 mails per hour per email
+   * is taken (429 when none is left) and the cooldown starts. Counted whether or not a mail is
+   * actually sent (unknown email at reset), so the 429 reveals nothing about the account.
+   */
+  mailSlot(purpose: string, email: string, now = Date.now()): 'send' | 'cooldown' {
+    this.prune(now);
+    const key = `${purpose}\0${email}`;
+    if ((this.cooldowns.get(key) ?? 0) > now) return 'cooldown';
+    this.take(this.mails, email, EMAIL_LIMITS.mailsPerEmail, now);
+    this.cooldowns.set(key, now + EMAIL_LIMITS.cooldownMs);
+    return 'send';
+  }
+  private today(now: number) {
+    const day = vietnamDay(now);
+    if (this.signups.day !== day) this.signups = { day, count: 0 };
+    return this.signups;
+  }
+  signupCapReached(now = Date.now(), cap = signupDailyCap()) {
+    return this.today(now).count >= cap;
+  }
+  /** Takes one of today's new-account slots, or 429 when the daily cap is reached. */
+  reserveSignup(now = Date.now(), cap = signupDailyCap()) {
+    const t = this.today(now);
+    if (t.count >= cap) throw emailTooMany();
+    t.count++;
+  }
+  /** Gives back a slot whose account was not created. */
+  refundSignup(now = Date.now()) {
+    const t = this.today(now);
+    if (t.count > 0) t.count--;
   }
 }
 /** Marks a handler as reachable while the account must still change its password. */

@@ -72,13 +72,18 @@ const SIGNED_IN: Role[] = ['learner', ...ACCOUNT];
 /**
  * The expected gate of every route (paths without the `api/v1` prefix). `public` routes run no
  * role gate at all; they are exactly the health probe and the session endpoints that a guest must
- * reach to obtain or end a session.
+ * reach to obtain or end a session (the email signup and reset endpoints included).
  */
 const EXPECTED: Record<string, Role[] | 'public'> = {
   'GET /health': 'public',
   'GET /auth/me': 'public',
   'POST /auth/login': 'public',
   'POST /auth/logout': 'public',
+  // Email self-signup and password reset (SELF_SIGNUP); a guest session's CSRF token is required.
+  'POST /auth/signup/request': 'public',
+  'POST /auth/signup/verify': 'public',
+  'POST /auth/reset/request': 'public',
+  'POST /auth/reset/confirm': 'public',
 
   'GET /me': ACCOUNT,
   'PATCH /me': ACCOUNT,
@@ -374,6 +379,10 @@ test('public routes are exactly the documented ones and carry no guards', () => 
     'GET /health',
     'POST /auth/login',
     'POST /auth/logout',
+    'POST /auth/reset/confirm',
+    'POST /auth/reset/request',
+    'POST /auth/signup/request',
+    'POST /auth/signup/verify',
   ]);
   for (const r of pub) assert.deepEqual(r.guards, [], `${r.key} is public but declares guards`);
 });

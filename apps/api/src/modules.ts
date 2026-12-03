@@ -6,10 +6,14 @@ import {
   AccessGuard,
   AdminOnlyGuard,
   EditingGuard,
+  EmailLimiter,
   LoginLimiter,
   MustChangePasswordGuard,
 } from './security';
 import { AuthController } from './auth.controller';
+import { EmailAccountsController } from './email-accounts.controller';
+import { EMAIL_CODE_SECRET, EmailAccounts, codeSecretFromEnv } from './email-accounts';
+import { MAILER, mailerFromEnv } from './mailer';
 import { MeController, MeProgressController } from './me.controller';
 import { Catalog } from './catalog';
 import { Media } from './media';
@@ -32,13 +36,18 @@ import { UsersService } from './users.service';
 export class DatabaseModule {}
 @Module({
   imports: [DatabaseModule],
-  controllers: [AuthController, MeController],
+  controllers: [AuthController, MeController, EmailAccountsController],
   providers: [
     Auth,
     AccessGuard,
     AdminOnlyGuard,
     EditingGuard,
     LoginLimiter,
+    EmailLimiter,
+    EmailAccounts,
+    // Read once at startup: Resend, capture (log only, no HTTP route) or null (requests answer 503).
+    { provide: MAILER, useFactory: () => mailerFromEnv() },
+    { provide: EMAIL_CODE_SECRET, useFactory: () => codeSecretFromEnv() },
     // Global: runs before every controller's own guards and resolves the session cookie itself.
     { provide: APP_GUARD, useClass: MustChangePasswordGuard },
   ],

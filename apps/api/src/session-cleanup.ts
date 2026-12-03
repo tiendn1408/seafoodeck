@@ -8,7 +8,10 @@ export const CLIENT_EVENT_RETENTION_DAYS = 90;
 export const SESSION_LOG_RETENTION_DAYS = 180;
 const DAY_MS = 86400000;
 
-type CleanupDb = Pick<Db, 'gameSession' | 'authSession' | 'clientEvent' | 'sessionLog'>;
+type CleanupDb = Pick<
+  Db,
+  'gameSession' | 'authSession' | 'clientEvent' | 'sessionLog' | 'emailCode'
+>;
 
 /**
  * Deletes expired game sessions, then expired auth sessions (their remaining game sessions,
@@ -22,6 +25,15 @@ export async function deleteExpiredSessions(
   const games = await db.gameSession.deleteMany({ where: { expiresAt: { lt: now } } });
   const sessions = await db.authSession.deleteMany({ where: { expiresAt: { lt: now } } });
   return { expiredGames: games.count, expiredAuth: sessions.count };
+}
+
+/**
+ * Deletes email codes past their expiry (used or not): an expired code is refused anyway, and the
+ * resend cooldown does not read these rows.
+ */
+export async function deleteExpiredEmailCodes(db: Pick<Db, 'emailCode'>, now = new Date()) {
+  const codes = await db.emailCode.deleteMany({ where: { expiresAt: { lt: now } } });
+  return { expiredEmailCodes: codes.count };
 }
 
 function days(value: string | undefined, fallback: number) {
@@ -83,7 +95,10 @@ export async function deleteOldLogs(
   return { oldClientEvents: oldEvents, oldSessionLogs };
 }
 
-/** One cleanup run: expired sessions, then logs past retention. Shared by the timer and maintenance.js. */
+/**
+ * One cleanup run: expired sessions, then logs past retention, then expired email codes. Shared by
+ * the timer and maintenance.js.
+ */
 export async function runCleanup(
   db: CleanupDb,
   now = new Date(),
@@ -91,7 +106,8 @@ export async function runCleanup(
 ) {
   const expired = await deleteExpiredSessions(db, now);
   const old = await deleteOldLogs(db, now, env);
-  return { ...expired, ...old };
+  const codes = await deleteExpiredEmailCodes(db, now);
+  return { ...expired, ...old, ...codes };
 }
 
 /**

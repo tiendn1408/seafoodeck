@@ -39,6 +39,7 @@ function fakeDb(opts: { fail?: boolean; oldIds?: string[] } = {}) {
       findMany: record('sessionLog.findMany'),
       deleteMany: record('sessionLog.deleteMany'),
     },
+    emailCode: { deleteMany: record('emailCode.deleteMany') },
     learningAttempt: { deleteMany: record('learningAttempt.deleteMany') },
     reviewProgress: { deleteMany: record('reviewProgress.deleteMany') },
   } as unknown as Db;
@@ -70,15 +71,15 @@ test('runs every hour, not at start, and the timer does not keep the process ali
   assert.equal(calls.length, 0);
   mock.timers.tick(1);
   await flush();
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 5);
   mock.timers.tick(SESSION_CLEANUP_MS);
   await flush();
-  assert.equal(calls.length, 8);
+  assert.equal(calls.length, 10);
   assert.equal(out.log.mock.callCount(), 2);
   stop!();
   mock.timers.tick(SESSION_CLEANUP_MS);
   await flush();
-  assert.equal(calls.length, 8, 'stopped');
+  assert.equal(calls.length, 10, 'stopped');
 });
 
 test('the interval is unref()ed', () => {
@@ -225,6 +226,7 @@ test('runCleanup never touches LearningAttempt or ReviewProgress', async () => {
     expiredAuth: 2,
     oldClientEvents: 1,
     oldSessionLogs: 1,
+    expiredEmailCodes: 2,
   });
   assert.deepEqual(
     calls.map((c) => c.op),
@@ -235,8 +237,10 @@ test('runCleanup never touches LearningAttempt or ReviewProgress', async () => {
       'clientEvent.deleteMany',
       'sessionLog.findMany',
       'sessionLog.deleteMany',
+      'emailCode.deleteMany',
     ],
   );
+  assert.deepEqual(calls.at(-1)!.args, { where: { expiresAt: { lt: now } } });
 });
 
 test('the hourly run uses the injected clock and env for retention', async () => {

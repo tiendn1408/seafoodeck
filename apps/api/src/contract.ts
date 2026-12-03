@@ -232,6 +232,12 @@ export class AuthMeResponse {
   displayName?: string | null;
   @ApiProperty({ required: false, description: 'Account sessions only.' })
   mustChangePassword?: boolean;
+  @ApiProperty({ description: 'Self-signup and email password reset are open (SELF_SIGNUP).' })
+  signupEnabled!: boolean;
+}
+/** 202 of the email-code requests: identical whether or not the email has an account. */
+export class EmailCodeRequestedResponse {
+  @ApiProperty({ enum: [true] }) ok!: true;
 }
 export class MeResponse {
   @ApiProperty() username!: string;
