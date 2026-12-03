@@ -156,6 +156,8 @@ model GameSession {
   reviewOfId String?
   expiresAt DateTime
   createdAt DateTime @default(now())
+  /// Timed image sessions only: 15 s x image questions. Null = untimed.
+  timeBudgetMs Int?
   actor AuthSession @relation(fields: [actorId], references: [id], onDelete: Cascade)
   release ContentRelease @relation(fields: [releaseId], references: [id])
   questions Question[]
@@ -165,6 +167,8 @@ model Question {
   sessionId String
   position Int
   private Json
+  /// First time the browser reported the question visible (timed sessions); null = never charged.
+  shownAt DateTime?
   session GameSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   attempt Attempt?
   @@unique([sessionId, position])

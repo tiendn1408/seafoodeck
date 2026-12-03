@@ -65,12 +65,14 @@ interface GradedResult {
   skill?: string;
   correct?: boolean;
   skipped?: boolean;
+  /** Timed image session ran out: graded wrong but logged like a skip (no review schedule). */
+  timedOut?: boolean;
   items?: { targetId: string; label?: string; correct?: boolean }[];
 }
 
-/** Review rows a graded result touched: none when skipped, one per pair for matching. */
+/** Review rows a graded result touched: none when skipped or timed out, one per pair for matching. */
 export function touchedTargets(result: GradedResult): { targetId: string; skill: string }[] {
-  if (result.skipped || !result.skill) return [];
+  if (result.skipped || result.timedOut || !result.skill) return [];
   if (result.items)
     return result.items.map((i) => ({ targetId: i.targetId, skill: result.skill! }));
   return result.targetId ? [{ targetId: result.targetId, skill: result.skill }] : [];
@@ -126,7 +128,7 @@ export function summarize(
         label: r.targetLabel ?? '',
         correct: !skipped && r.correct === true,
         skipped,
-        nextReviewInDays: next(targetId, r.skill, skipped),
+        nextReviewInDays: next(targetId, r.skill, skipped || r.timedOut === true),
       },
     ];
   });

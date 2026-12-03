@@ -28,6 +28,7 @@ import {
 } from './progress.service';
 import { validateSteps, type HsStep } from './hs';
 import { imageQuizChoices } from './quiz-media';
+import { budgetFor, clockOf, verdict, type Clock } from './session-clock';
 type Option = { id: string; label: string };
 /** A guide step in a question's private JSON; `picked` is the learner's first, final pick. */
 export interface PrivateStep {
@@ -289,6 +290,29 @@ export class Learning {
     private media: Media,
     private progress: ProgressService,
   ) {}
+  /** Server clock source (replaced in tests). */
+  now = () => Date.now();
+  /** The timed-session clock at `now`, or undefined for an untimed session. */
+  private clock(
+    s: {
+      timeBudgetMs: number | null;
+      questions: { shownAt: Date | null; attempt: { result: unknown; createdAt?: Date } | null }[];
+    },
+    now: number,
+  ): Clock | undefined {
+    if (s.timeBudgetMs == null) return undefined;
+    return clockOf(
+      s.timeBudgetMs,
+      s.questions.map((q) => {
+        const at = (q.attempt?.result as { at?: string } | null)?.at;
+        return {
+          shownAt: q.shownAt,
+          answeredAt: q.attempt ? (at ? new Date(at) : (q.attempt.createdAt ?? null)) : null,
+        };
+      }),
+      now,
+    );
+  }
   async start(
     actor: AuthSession,
     mode: string,
@@ -299,6 +323,7 @@ export class Learning {
     focusTarget = false,
     focusCaseId?: string,
     limit = 8,
+    timed = false,
   ) {
     if (
       !['flashcard', 'match', 'image', 'hs', 'full', 'review', 'listening'].includes(mode) ||
@@ -594,6 +619,11 @@ export class Learning {
         releaseId: release.id,
         mode,
         ...(retryOf ? { reviewOfId: retryOf } : {}),
+        timeBudgetMs: budgetFor(
+          mode,
+          timed,
+          questions.map((q) => q.type),
+        ),
         expiresAt: new Date(Date.now() + Number(process.env.GAME_TTL_MINUTES ?? 120) * 60000),
         questions: {
           create: questions.map((q, position) => ({
@@ -620,12 +650,14 @@ export class Learning {
   }
   async view(actor: AuthSession, id: string) {
     const s = await this.session(actor, id);
+    const clock = this.clock(s, this.now());
     return {
       id: s.id,
       releaseId: s.releaseId,
       mode: s.mode,
       internal: s.release.internal,
       expiresAt: s.expiresAt,
+      ...(clock ? { clock } : {}),
       questions: await Promise.all(
         s.questions.map(async (row) => {
           const q = row.private as unknown as PrivateQuestion;
@@ -657,6 +689,28 @@ export class Learning {
         }),
       ),
     };
+  }
+  /**
+   * The browser reports a timed image question visible. The first call stamps `shownAt` (later
+   * calls, and calls for an answered question, change nothing); every call returns the clock.
+   */
+  async shown(actor: AuthSession, sessionId: string, questionId: string): Promise<Clock> {
+    const s = await this.session(actor, sessionId);
+    const row = s.questions.find((q) => q.id === questionId);
+    if (!row) throw new NotFoundException();
+    if (s.timeBudgetMs == null) throw new BadRequestException('Lượt học này không tính giờ.');
+    const now = this.now();
+    if (!row.shownAt && !row.attempt) {
+      const { count } = await this.db.question.updateMany({
+        where: { id: questionId, sessionId: s.id, shownAt: null },
+        data: { shownAt: new Date(now) },
+      });
+      if (count) row.shownAt = new Date(now);
+      else
+        row.shownAt =
+          (await this.db.question.findUnique({ where: { id: questionId } }))?.shownAt ?? null;
+    }
+    return this.clock(s, now)!;
   }
   async reveal(actor: AuthSession, sessionId: string, questionId: string) {
     const s = await this.session(actor, sessionId),
@@ -790,14 +844,33 @@ export class Learning {
       return row.attempt.result;
     }
     const q = row.private as unknown as PrivateQuestion;
+    let unavailable = false;
     if (q.assetId) {
       const asset = await this.db.mediaAsset.findUnique({ where: { id: q.assetId } });
-      if (!asset || asset.revokedAt) answer = { skip: true };
+      unavailable = !asset || !!asset.revokedAt;
     }
-    const scored = grade(q, answer);
+    const now = this.now();
+    // Timed sessions: the server clock decides. A late answer (any content) becomes a timeout; a
+    // client timeout while time remains is refused with the remaining time to resync.
+    let forced = false;
+    const clock = unavailable ? undefined : this.clock(s, now);
+    if (clock) {
+      const kind = answer.timeout === true && answer.skip !== true ? 'timeout' : 'answer';
+      const v = verdict(clock, kind, !!row.shownAt);
+      if (v === 'rejectTimeout')
+        throw new ConflictException({
+          message: 'Đồng hồ vẫn còn giờ; đồng bộ lại.',
+          remainingMs: clock.remainingMs,
+        });
+      forced = v === 'forceTimeout';
+    }
+    const scored = grade(q, unavailable ? { skip: true } : forced ? { timeout: true } : answer);
+    const timedOut = !scored.skipped && (forced || answer.timeout === true);
+    if (unavailable) answer = { skip: true };
     const result = {
       ...scored,
-      at: new Date().toISOString(),
+      ...(timedOut ? { timedOut: true } : {}),
+      at: new Date(now).toISOString(),
       questionId,
       row: row.position,
       targetId: q.targetId,
@@ -807,7 +880,7 @@ export class Learning {
       contentVersion: s.releaseId,
       explanation: scored.skipped
         ? 'Câu bỏ qua không tính đúng/sai hoặc tạo lịch ôn.'
-        : answer.timeout === true
+        : timedOut
           ? `${TIMEOUT_EXPLANATION} ${q.explanation}`.trim()
           : q.explanation,
       ...(q.type === 'match' && !scored.skipped

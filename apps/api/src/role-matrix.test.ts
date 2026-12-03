@@ -97,6 +97,7 @@ const EXPECTED: Record<string, Role[] | 'public'> = {
   'GET /learning/sessions/:id/summary': SIGNED_IN,
   'POST /learning/sessions/:id/questions/:qid/reveal': SIGNED_IN,
   'POST /learning/sessions/:id/questions/:qid/attempts': SIGNED_IN,
+  'POST /learning/sessions/:id/questions/:qid/shown': SIGNED_IN,
   'POST /learning/sessions/:id/questions/:qid/steps/:n': SIGNED_IN,
   'POST /feedback': ['learner', 'student'],
 

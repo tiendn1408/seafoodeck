@@ -1044,3 +1044,34 @@ test('afterSubmit skips rows with a stale fingerprint and keeps the others', asy
     ['item-B'],
   );
 });
+
+test('timed-out results touch no review row and show no next review, but count as not caught', () => {
+  const timedOut = {
+    targetId: 'item-B',
+    targetLabel: 'B',
+    skill: 'image',
+    correct: false,
+    skipped: false,
+    timedOut: true,
+  };
+  assert.deepEqual(touchedTargets(timedOut), []);
+  const rows = [
+    {
+      targetId: 'item-B',
+      skill: 'image',
+      stage: 2,
+      dueAt: iso(NOW + 4 * DAY),
+      lastAttemptAt: iso(NOW - DAY),
+      lastSessionId: 's',
+      contentVersion: 'v',
+      selfRated: false,
+    },
+  ];
+  assert.deepEqual(summarize([timedOut], rows, NOW), {
+    total: 1,
+    caught: 0,
+    entries: [
+      { targetId: 'item-B', label: 'B', correct: false, skipped: false, nextReviewInDays: null },
+    ],
+  });
+});

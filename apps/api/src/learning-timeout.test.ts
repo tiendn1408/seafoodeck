@@ -103,29 +103,36 @@ interface Stored {
 }
 function harness(
   q: PrivateQuestion = imageQ,
-  opts: { staleSession?: boolean; revoked?: boolean } = {},
+  opts: {
+    staleSession?: boolean;
+    revoked?: boolean;
+    budgetMs?: number;
+    shownAt?: Date | null;
+    now?: number;
+  } = {},
 ) {
   const attempts: Stored[] = [];
   const logs: Record<string, unknown>[] = [];
   const progress: Record<string, unknown>[] = [];
+  const row = {
+    id: 'q1',
+    position: 0,
+    private: q,
+    shownAt: opts.shownAt ?? null,
+    get attempt() {
+      return opts.staleSession ? null : (attempts.find((a) => a.questionId === 'q1') ?? null);
+    },
+  };
   const session = {
     id: 'sess',
     actorId: 'a1',
     releaseId: 'r1',
     mode: 'image',
     reviewOfId: null,
+    timeBudgetMs: opts.budgetMs ?? null,
     expiresAt: new Date(Date.now() + DAY),
     release: { internal: false },
-    questions: [
-      {
-        id: 'q1',
-        position: 0,
-        private: q,
-        get attempt() {
-          return opts.staleSession ? null : (attempts.find((a) => a.questionId === 'q1') ?? null);
-        },
-      },
-    ],
+    questions: [row],
   };
   const tx = {
     attempt: {
@@ -167,6 +174,20 @@ function harness(
   };
   const db = {
     gameSession: { findFirst: async () => session },
+    question: {
+      updateMany: async ({
+        where,
+        data,
+      }: {
+        where: { id: string; sessionId: string; shownAt: null };
+        data: { shownAt: Date };
+      }) => {
+        if (where.id !== row.id || where.sessionId !== session.id || row.shownAt)
+          return { count: 0 };
+        row.shownAt = data.shownAt;
+        return { count: 1 };
+      },
+    },
     attempt: {
       findUnique: async ({
         where: {
@@ -203,7 +224,9 @@ function harness(
   const svc = new ProgressService(db, catalog);
   svc.afterSubmit = async () => [];
   const learning = new Learning(db, catalog, {} as Media, svc);
-  return { learning, attempts, logs, progress };
+  const clock = { now: opts.now ?? Date.now() };
+  learning.now = () => clock.now;
+  return { learning, attempts, logs, progress, row, clock };
 }
 const submit = (h: ReturnType<typeof harness>, key: string, answer: Record<string, unknown>) =>
   h.learning.submit(student, 'sess', 'q1', key, answer) as Promise<Record<string, unknown>>;
@@ -215,6 +238,7 @@ test('attempt: a timeout is stored as a wrong, answered attempt that reveals the
   assert.equal(r.skipped, false);
   assert.equal(r.answered, true);
   assert.equal(r.selfRated, false);
+  assert.equal(r.timedOut, true);
   assert.equal(r.correctOption, 'o-right');
   assert.equal(r.explanation, `${PREFIX} ${imageQ.explanation}`);
   assert.equal(h.attempts.length, 1);
@@ -223,24 +247,20 @@ test('attempt: a timeout is stored as a wrong, answered attempt that reveals the
   assert.equal(h.attempts[0].result.skipped, false);
 });
 
-test('attempt: a timeout has the same log and review effect as a wrong option', async () => {
-  const t = harness(),
-    w = harness();
-  await submit(t, 'timeout-key-0001', { timeout: true });
-  await submit(w, 'wrong-key-0001', { optionId: 'o-wrong' });
-  assert.equal(t.logs.length, 1);
-  assert.equal(t.logs[0].correct, false);
-  assert.equal(t.logs[0].skipped, false);
-  assert.equal(t.progress.length, 1);
-  const strip = (rows: Record<string, unknown>[]) =>
-    rows.map((r) =>
-      Object.fromEntries(
-        Object.entries(r).filter(([k]) => !['at', 'lastAttemptAt', 'dueAt'].includes(k)),
-      ),
-    );
-  assert.deepEqual(strip(t.logs), strip(w.logs));
-  assert.deepEqual(strip(t.progress), strip(w.progress));
-  assert.equal(t.progress[0].stage, w.progress[0].stage);
+test('attempt: a timeout is logged like a skip and leaves the review schedule alone', async () => {
+  const h = harness();
+  const r = await submit(h, 'timeout-key-0001', { timeout: true });
+  assert.equal(r.timedOut, true);
+  assert.equal(h.logs.length, 1);
+  assert.equal(h.logs[0].correct, false);
+  assert.equal(h.logs[0].skipped, true);
+  assert.equal(h.progress.length, 0);
+  // A plain wrong option still schedules a review and carries no timedOut flag.
+  const w = harness();
+  const wrong = await submit(w, 'wrong-key-0001', { optionId: 'o-wrong' });
+  assert.equal(wrong.timedOut, undefined);
+  assert.equal(w.logs[0].skipped, false);
+  assert.equal(w.progress.length, 1);
 });
 
 test('attempt: a timeout beside the correct option id is stored wrong, not correct', async () => {
@@ -326,6 +346,7 @@ test('attempt: a timeout on an image that is now unavailable is skipped (existin
   const r = await submit(h, 'timeout-key-0001', { timeout: true });
   assert.equal(r.skipped, true);
   assert.equal(r.answered, false);
+  assert.equal(r.timedOut, undefined);
 });
 
 test('attempt: { timeout: 1 } is an invalid payload (400) and stores nothing', async () => {
@@ -349,4 +370,146 @@ test('attempt: an empty image explanation leaves the timeout prefix without a tr
     timeout: true,
   });
   assert.equal(r.explanation, PREFIX);
+});
+
+// ---- server clock on timed image sessions (budget 15 s for the single question) ----
+
+const T0 = Date.now();
+const timed = (elapsed: number, shown: boolean | Date = true) =>
+  harness(imageQ, {
+    budgetMs: 15_000,
+    shownAt: shown === true ? new Date(T0) : shown === false ? null : shown,
+    now: T0 + elapsed,
+  });
+const conflictBody = async (p: Promise<unknown>) => {
+  try {
+    await p;
+  } catch (e) {
+    assert.ok(e instanceof ConflictException, String(e));
+    return e.getResponse() as Record<string, unknown>;
+  }
+  assert.fail('expected a 409');
+};
+
+test('clock: an answer 1 s after the deadline is graded normally (grace)', async () => {
+  const h = timed(16_000);
+  const r = await submit(h, 'option-key-0001', { optionId: 'o-right' });
+  assert.equal(r.correct, true);
+  assert.equal(r.timedOut, undefined);
+  assert.equal(h.logs[0].skipped, false);
+});
+
+test('clock: an answer 3 s after the deadline is forced to a timeout whatever it carries', async () => {
+  const h = timed(18_000);
+  const r = await submit(h, 'option-key-0001', { optionId: 'o-right' });
+  assert.equal(r.correct, false);
+  assert.equal(r.answered, true);
+  assert.equal(r.skipped, false);
+  assert.equal(r.timedOut, true);
+  assert.equal(r.correctOption, 'o-right');
+  assert.equal(r.explanation, `${PREFIX} ${imageQ.explanation}`);
+  assert.equal(h.logs[0].skipped, true);
+  assert.equal(h.progress.length, 0);
+  // The stored answer is what was sent, so a retry with the same key matches its payload.
+  assert.deepEqual(h.attempts[0].answer, { optionId: 'o-right' });
+});
+
+test('clock: a late skip is also forced to a timeout', async () => {
+  const r = await submit(timed(18_000), 'skip-key-0001', { skip: true });
+  assert.equal(r.timedOut, true);
+  assert.equal(r.skipped, false);
+});
+
+test('clock: a forced timeout replays the stored result for the same key, even later', async () => {
+  const h = timed(18_000);
+  const a = await submit(h, 'option-key-0001', { optionId: 'o-right' });
+  h.clock.now = T0 + 600_000;
+  const b = await submit(h, 'option-key-0001', { optionId: 'o-right' });
+  assert.deepEqual(b, a);
+  assert.equal(h.attempts.length, 1);
+  assert.equal(h.logs.length, 1);
+});
+
+test('clock: a client timeout while 40 s remain is a 409 with remainingMs and grades nothing', async () => {
+  const h = harness(imageQ, { budgetMs: 45_000, shownAt: new Date(T0), now: T0 + 5_000 });
+  const body = await conflictBody(submit(h, 'timeout-key-0001', { timeout: true }));
+  assert.equal(body.remainingMs, 40_000);
+  assert.equal(typeof body.message, 'string');
+  assert.equal(h.attempts.length, 0);
+  assert.equal(h.logs.length, 0);
+});
+
+test('clock: a client timeout is refused above 3 s remaining and accepted at 3 s', async () => {
+  const early = await conflictBody(submit(timed(11_999), 'timeout-key-0001', { timeout: true }));
+  assert.equal(early.remainingMs, 3_001);
+  const r = await submit(timed(12_000), 'timeout-key-0001', { timeout: true });
+  assert.equal(r.timedOut, true);
+});
+
+test('clock: a never-shown question is not charged (old web) and its answer is graded', async () => {
+  const h = timed(600_000, false);
+  const r = await submit(h, 'option-key-0001', { optionId: 'o-right' });
+  assert.equal(r.correct, true);
+  assert.equal(r.timedOut, undefined);
+});
+
+test('clock: a client timeout for a never-shown question is refused until the clock runs out', async () => {
+  const body = await conflictBody(
+    submit(timed(600_000, false), 'timeout-key-0001', { timeout: true }),
+  );
+  assert.equal(body.remainingMs, 15_000);
+});
+
+test('clock: an untimed session keeps the old client timeout path', async () => {
+  const h = harness(imageQ, { shownAt: new Date(T0), now: T0 + 1_000 });
+  const r = await submit(h, 'timeout-key-0001', { timeout: true });
+  assert.equal(r.timedOut, true);
+});
+
+test('shown: the first call stamps shownAt, later calls return the running clock', async () => {
+  const h = timed(0, false);
+  assert.deepEqual(await h.learning.shown(student, 'sess', 'q1'), {
+    budgetMs: 15_000,
+    usedMs: 0,
+    remainingMs: 15_000,
+  });
+  assert.equal(h.row.shownAt?.getTime(), T0);
+  h.clock.now = T0 + 4_000;
+  assert.deepEqual(await h.learning.shown(student, 'sess', 'q1'), {
+    budgetMs: 15_000,
+    usedMs: 4_000,
+    remainingMs: 11_000,
+  });
+  assert.equal(h.row.shownAt?.getTime(), T0);
+});
+
+test('shown: an answered question is not restamped and stops charging', async () => {
+  const h = timed(5_000);
+  await submit(h, 'option-key-0001', { optionId: 'o-right' });
+  h.clock.now = T0 + 50_000;
+  const c = await h.learning.shown(student, 'sess', 'q1');
+  assert.deepEqual(c, { budgetMs: 15_000, usedMs: 5_000, remainingMs: 10_000 });
+  assert.equal(h.row.shownAt?.getTime(), T0);
+});
+
+test('shown: an untimed session or an unknown question is refused', async () => {
+  await assert.rejects(() => harness().learning.shown(student, 'sess', 'q1'), BadRequestException);
+  await assert.rejects(
+    () => timed(0).learning.shown(student, 'sess', 'nope'),
+    (e: unknown) => e instanceof Error && e.name === 'NotFoundException',
+  );
+});
+
+test('view: a timed session carries the clock, an untimed one does not', async () => {
+  const media = { url: async () => ({ url: 'u', expiresIn: 60 }) };
+  const t = timed(6_000);
+  (t.learning as unknown as { media: unknown }).media = media;
+  const v = (await t.learning.view(student, 'sess')) as Record<string, unknown>;
+  assert.deepEqual(v.clock, { budgetMs: 15_000, usedMs: 6_000, remainingMs: 9_000 });
+  const u = harness();
+  (u.learning as unknown as { media: unknown }).media = media;
+  assert.equal(
+    ((await u.learning.view(student, 'sess')) as Record<string, unknown>).clock,
+    undefined,
+  );
 });
