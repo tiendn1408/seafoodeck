@@ -97,6 +97,77 @@ Mỗi lần băm/kiểm mật khẩu dùng khoảng 32 MiB RAM; API chỉ chạy
 
 Không xóa `owner` ngay nếu còn cần đối chiếu nhật ký; tài khoản đã khóa không đăng nhập được.
 
+## Đăng ký học viên bằng email (SELF_SIGNUP)
+
+Tính năng này **tắt mặc định**. Học viên tự tạo tài khoản bằng email, nhận mã 6 số qua thư, và có thể đặt lại mật khẩu bằng mã gửi về email. Tên đăng nhập của tài khoản đó chính là email (chữ thường). Compose cho API đọc cả `.local/pilot.env` qua `env_file` (cả `compose.yaml` lẫn `deploy/compose.pilot.ghcr.yaml`), nên **không cần sửa file compose**: chỉ thêm biến vào `.local/pilot.env` rồi tạo lại container API.
+
+### A. Chuẩn bị gửi thư với Resend (làm một lần)
+
+Các bước dưới là những gì ổn định của Resend; giá trị DNS cụ thể và màn hình có thể đổi, nên hãy làm theo hướng dẫn trên màn hình của Resend cho từng giá trị.
+
+1. Tạo tài khoản Resend.
+2. Thêm tên miền gửi thư. Nên dùng tên miền con riêng, ví dụ `mail.<tên miền của anh>`, để không lẫn với thư khác của tên miền chính.
+3. Resend hiển thị các bản ghi DNS cần thêm (gồm SPF và DKIM). Vào nơi quản lý DNS của tên miền, thêm đúng các bản ghi đó theo giá trị Resend hiển thị (kiểu bản ghi, tên, nội dung); không tự suy ra giá trị.
+4. Quay lại Resend, bấm xác minh (verify) và chờ tới khi tên miền hiện trạng thái đã xác minh. DNS có thể mất từ vài phút tới vài giờ.
+5. Tạo API key với quyền **chỉ gửi thư** (sending access), không dùng key toàn quyền. Key chỉ hiện đầy đủ một lần: chép vào nơi giữ bí mật ngay.
+
+### B. Thử gửi thư trước khi bật đăng ký
+
+1. Thêm vào `.local/pilot.env` (không commit, không dán key vào chat hay tài liệu):
+
+   ```
+   RESEND_API_KEY=<key vừa tạo>
+   MAIL_FROM=no-reply@mail.<tên miền của anh>
+   SIGNUP_DAILY_CAP=200
+   ```
+
+   `MAIL_FROM` phải thuộc tên miền đã xác minh ở bước A. Chưa đặt `SELF_SIGNUP=on` ở bước này.
+
+2. Trên máy có Node 20 trở lên và có bản repo, gửi đúng một thư thử tới hộp thư của anh. Truyền biến trực tiếp trên dòng lệnh, **đừng** `source .local/pilot.env` (dòng đó chứa nhiều biến không liên quan):
+
+   ```sh
+   RESEND_API_KEY='<key>' MAIL_FROM='no-reply@mail.<tên miền>' node scripts/mail-test.mjs anh@example.com --yes
+   ```
+
+   Không có `--yes` script từ chối gửi. Script in mã HTTP và id của Resend, không bao giờ in key. `HTTP 200` kèm id là đã nhận; mã khác (ví dụ 403 do tên miền chưa xác minh) kèm thông điệp của Resend. Kiểm hộp thư, **cả thư rác (spam)**, rồi mới sang bước C.
+
+### C. Bật đăng ký
+
+1. Trong `.local/pilot.env` đặt `SELF_SIGNUP=on`. `SIGNUP_DAILY_CAP` là số tài khoản mới tối đa mỗi ngày trên toàn hệ thống (mặc định 200); vượt thì API trả 429.
+2. Tạo lại container API để nhận biến mới (lệnh `up` cùng cờ `--env-file`, `--project-directory`, `-f` như các mục trên):
+
+   ```sh
+   sudo docker compose --env-file .local/pilot.env --project-directory . -f deploy/compose.pilot.ghcr.yaml up -d --no-deps --force-recreate api
+   ```
+
+3. Kiểm: trang đăng nhập học viên có liên kết "Tạo tài khoản" và "Quên mật khẩu?"; thử đăng ký bằng một email của anh và nhận được mã.
+
+Nếu bật `SELF_SIGNUP` mà chưa có `RESEND_API_KEY` (và không phải `MAIL_TRANSPORT=capture`), các endpoint gửi mã trả 503 `Đăng ký chưa mở.` và không gửi gì.
+
+### D. Tắt đăng ký
+
+Xóa dòng `SELF_SIGNUP` hoặc đặt `SELF_SIGNUP=off` trong `.local/pilot.env`, rồi chạy lại lệnh `up -d --no-deps --force-recreate api` ở trên. Các liên kết biến mất khỏi trang đăng nhập và bốn endpoint ngừng hoạt động; tài khoản đã tạo vẫn đăng nhập bình thường. Muốn thu hồi quyền gửi thư: xóa API key trong Resend.
+
+### E. Migration và quay lại
+
+Bản này thêm một migration cộng thêm: `202612050001_email_codes` (bảng `EmailCode`, lưu mã đã băm, không lưu mã thô). `migrate` chạy như mọi lần. API cũ chạy bình thường trên schema mới nên không bắt buộc gỡ. Chỉ khi cần gỡ hẳn (mất mọi mã đang chờ, không đụng tài khoản):
+
+```sql
+DROP TABLE "EmailCode";
+DELETE FROM "_prisma_migrations" WHERE migration_name = '202612050001_email_codes';
+```
+
+Backup trước, và diễn tập trên bản sao DB trước khi chạy trên VPS.
+
+### F. Quyền riêng tư và giới hạn đã biết
+
+- Email được lưu làm tên đăng nhập của học viên (`User.username`). Xóa tài khoản ở Studio xóa luôn email đó khỏi bảng người dùng. Mã đăng ký đang chờ (đã băm, kèm email) chỉ sống tối đa 15 phút trừ khi được dùng sớm hơn. Email cũng đi qua Resend khi gửi thư; hãy nói rõ với học viên.
+- Không có liên kết xác minh trong thư, chỉ mã 6 số (hiệu lực 15 phút, sai 5 lần thì mã hỏng, gửi lại sau 60 giây). Thư có thể vào hộp **spam** hoặc đến chậm; cách duy nhất là "gửi lại mã".
+- Đặt lại mật khẩu bằng email chỉ áp dụng cho tài khoản học viên. Tài khoản nhân sự (admin, manager) **không** đặt lại bằng email; admin đặt lại ở Studio → Người dùng.
+- Yêu cầu đăng ký/đặt lại luôn trả lời giống nhau dù email đã có hay chưa, nên người lạ không dò được email nào đã đăng ký.
+- Giới hạn nằm trong bộ nhớ API (khởi động lại là xóa): mỗi IP 10 yêu cầu gửi mã mỗi giờ, mỗi email 5 thư mỗi giờ, 30 lần nhập mã mỗi giờ mỗi IP, cùng trần `SIGNUP_DAILY_CAP` mỗi ngày.
+- `MAIL_TRANSPORT=capture` chỉ để thử trên máy local: nó in cả mã đăng nhập vào log API; không dùng trên máy dùng chung.
+
 ## Backup và phục hồi
 
 Script backup xuất SQL, manifest object và bytes kèm SHA-256, image refs. Secrets/config phải lưu riêng cùng snapshot, vì dump không chứa khóa S3 hay env. Phục hồi vào project/volume mới: khởi động db/storage; `psql` SQL vào DB trống trước khi chạy migration; chạy `node dist/objects.js restore` trong API image với `BACKUP_DIR` trỏ thư mục backup đã bind mount; migrate, bootstrap nếu cần, up API/web. So sánh item count/release, manifest SHA-256, đọc ảnh qua signed URL và chơi thử. Không mở bản backup ra internet.

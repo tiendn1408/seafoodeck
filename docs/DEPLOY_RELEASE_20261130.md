@@ -139,6 +139,7 @@ Mình mới kiểm bằng Chromium và WebKit trên máy Mac; điện thoại th
 - [ ] **Đăng nhập sau lần băm lại đầu tiên:** trên điện thoại, đăng nhập một học viên có từ trước (mật khẩu cũ), đăng xuất, đăng nhập lại: vẫn vào được (bỏ qua nếu đã đặt `PASSWORD_REHASH=off`).
 - [ ] **CSP:** không có ảnh, tiếng hay chữ nào bị thiếu so với trước khi deploy (cả hai host).
 - [ ] Màn hình hẹp (iPhone SE/mini) và chế độ tối.
+- [ ] **Đăng ký bằng email** (chỉ khi anh bật `SELF_SIGNUP`; làm theo "Đăng ký học viên bằng email" trong [DEPLOY_PILOT.md](DEPLOY_PILOT.md), chạy `scripts/mail-test.mjs` trước): trên điện thoại, đăng ký bằng một email thật; **nhận được mã** (kiểm cả thư rác) và ô mã gợi ý điền từ thư/tin nhắn; **gửi lại mã** sau 60 giây đếm ngược; **nhập sai mã** hiện lỗi tiếng Việt, đúng thì vào được; **quên mật khẩu**: nhận mã, đặt mật khẩu mới; **đăng nhập sau khi đặt lại** bằng mật khẩu mới (mật khẩu cũ không còn vào được); khách mã mời vẫn đăng nhập được như trước.
 
 ## 6. Quay lại nếu cần
 
