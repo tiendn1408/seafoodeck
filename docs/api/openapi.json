@@ -1108,6 +1108,41 @@
         ]
       }
     },
+    "/api/v1/manager/learners/{id}/client-events": {
+      "get": {
+        "operationId": "ManagerController_clientEvents",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientEventsResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "seafoodeck_session": []
+          }
+        ],
+        "tags": [
+          "Manager"
+        ]
+      }
+    },
     "/api/v1/manager/feedback": {
       "get": {
         "operationId": "ManagerController_feedback",
@@ -1329,6 +1364,35 @@
         ],
         "tags": [
           "Feedback"
+        ]
+      }
+    },
+    "/api/v1/client-events": {
+      "post": {
+        "operationId": "ClientEventsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientEventBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Stored."
+          }
+        },
+        "security": [
+          {
+            "seafoodeck_session": []
+          }
+        ],
+        "tags": [
+          "Client events"
         ]
       }
     },
@@ -3700,6 +3764,68 @@
           "sessions"
         ]
       },
+      "ClientEventResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "error",
+              "unhandledrejection",
+              "api"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Plain text; URLs without query or hash."
+          },
+          "page": {
+            "type": "string",
+            "nullable": true,
+            "description": "Path only (no query or hash)."
+          },
+          "at": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The learner's own game session the event happened in, when known."
+          },
+          "device": {
+            "type": "string",
+            "description": "Short label from the User-Agent, as for sessions."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "message",
+          "page",
+          "at",
+          "sessionId",
+          "device"
+        ]
+      },
+      "ClientEventsResponse": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "description": "Newest first, at most 20.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientEventResponse"
+            }
+          }
+        },
+        "required": [
+          "events"
+        ]
+      },
       "FeedbackContextResponse": {
         "type": "object",
         "properties": {
@@ -4014,6 +4140,37 @@
         "required": [
           "id",
           "createdAt"
+        ]
+      },
+      "ClientEventBody": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "error",
+              "unhandledrejection",
+              "api"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Cut to 200 characters; query and hash of URLs removed."
+          },
+          "page": {
+            "type": "string",
+            "description": "Path only: origin, query and hash removed, cut to 200."
+          },
+          "sessionId": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Kept only when it is the student's own game session."
+          }
+        },
+        "required": [
+          "kind",
+          "message"
         ]
       },
       "ImportDto": {

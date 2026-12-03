@@ -27,6 +27,7 @@ import {
 import { Db } from './db';
 import { localMinute, toCsv } from './csv';
 import {
+  ClientEventsResponse,
   FeedbackPageResponse,
   FeedbackSeenResponse,
   ReportResponse,
@@ -60,6 +61,7 @@ export const LEARNER_FILTERS = ['idle7d', 'overdue', 'disabled'] as const;
 export const MAX_LEARNER_LIMIT = 200;
 export const DEFAULT_LEARNER_LIMIT = 50;
 export const SESSION_LOG_LIMIT = 20;
+export const CLIENT_EVENT_LOG_LIMIT = 20;
 
 export class LearnersQuery {
   @ApiProperty({ required: false, enum: LEARNER_SORTS, default: 'lastStudyAt' })
@@ -342,6 +344,28 @@ export class ManagerController {
         total: r.questionCount,
         timedOut: r.timedOutCount,
         timed: r.timed,
+        device: deviceLabel(r.userAgent),
+      })),
+    };
+  }
+  /** The learner's last 20 browser errors (POST /client-events), newest first. */
+  @ApiOkResponse({ type: ClientEventsResponse })
+  @Get('learners/:id/client-events')
+  async clientEvents(@Req() req: ActorRequest, @Param('id') id: string) {
+    const userId = (await this.student(req, id)).id;
+    const rows = await this.db.clientEvent.findMany({
+      where: { userId },
+      orderBy: [{ at: 'desc' }, { id: 'desc' }],
+      take: CLIENT_EVENT_LOG_LIMIT,
+    });
+    return {
+      events: rows.map((r) => ({
+        id: r.id,
+        kind: r.kind as 'error' | 'unhandledrejection' | 'api',
+        message: r.message,
+        page: r.page,
+        at: r.at.toISOString(),
+        sessionId: r.sessionId,
         device: deviceLabel(r.userAgent),
       })),
     };

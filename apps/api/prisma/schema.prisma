@@ -139,6 +139,7 @@ model User {
   attempts LearningAttempt[]
   reviews ReviewProgress[]
   sessionLogs SessionLog[]
+  clientEvents ClientEvent[]
 }
 model AuthSession {
   id String @id
@@ -150,6 +151,7 @@ model AuthSession {
   /// Start of the session: sliding expiry never goes past createdAt + 7 days.
   createdAt DateTime @default(now())
   games GameSession[]
+  @@index([userId])
 }
 model GameSession {
   id String @id @default(uuid())
@@ -164,6 +166,7 @@ model GameSession {
   actor AuthSession @relation(fields: [actorId], references: [id], onDelete: Cascade)
   release ContentRelease @relation(fields: [releaseId], references: [id])
   questions Question[]
+  @@index([actorId])
 }
 /// Durable per-session trace for students. `id` is the GameSession id with no foreign key, so the
 /// log outlives the game session and its auth session.
@@ -185,6 +188,27 @@ model SessionLog {
   timedOutCount Int @default(0)
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@index([userId, startedAt])
+}
+/// Browser errors reported by a student's learner site (POST /client-events). `actorId` is the
+/// AuthSession id with no foreign key (the hourly cap counts per sign-in; the row outlives it);
+/// `sessionId` is the student's own game session id when known, also without a foreign key.
+model ClientEvent {
+  id String @id @default(uuid())
+  userId String
+  actorId String
+  sessionId String?
+  /// 'error', 'unhandledrejection' or 'api'.
+  kind String
+  /// At most 200 characters, URLs without query or hash.
+  message String
+  /// Path only (no query or hash), at most 200 characters.
+  page String?
+  /// Request User-Agent, at most 200 characters ('' when absent).
+  userAgent String
+  at DateTime @default(now())
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, at])
+  @@index([actorId, at])
 }
 model Question {
   id String @id @default(uuid())

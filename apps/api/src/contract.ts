@@ -380,6 +380,28 @@ export class LearnerSessionsResponse {
   @ApiProperty({ type: [LearnerSessionResponse], description: 'Newest first, at most 20.' })
   sessions!: LearnerSessionResponse[];
 }
+export class ClientEventResponse {
+  @ApiProperty() id!: string;
+  @ApiProperty({ enum: ['error', 'unhandledrejection', 'api'] })
+  kind!: 'error' | 'unhandledrejection' | 'api';
+  @ApiProperty({ maxLength: 200, description: 'Plain text; URLs without query or hash.' })
+  message!: string;
+  @ApiProperty({ nullable: true, type: String, description: 'Path only (no query or hash).' })
+  page!: string | null;
+  @ApiProperty() at!: string;
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: "The learner's own game session the event happened in, when known.",
+  })
+  sessionId!: string | null;
+  @ApiProperty({ description: 'Short label from the User-Agent, as for sessions.' })
+  device!: string;
+}
+export class ClientEventsResponse {
+  @ApiProperty({ type: [ClientEventResponse], description: 'Newest first, at most 20.' })
+  events!: ClientEventResponse[];
+}
 export class LearnerRowResponse {
   @ApiProperty() id!: string;
   @ApiProperty() username!: string;

@@ -55,6 +55,14 @@ test('limits per path', () => {
   assert.equal(jsonLimitFor('/api/v1/admin/items', undefined), '1mb');
   assert.equal(jsonLimitFor('/api/v1/admin/users', undefined), '100kb');
   assert.equal(jsonLimitFor('/api/v1/admin/import', 'learner'), '100kb');
+  assert.equal(jsonLimitFor('/api/v1/client-events', undefined), '4kb');
+  assert.equal(jsonLimitFor('/api/v1/client-events', 'learner'), '4kb');
+});
+
+test('browser error reports are capped at 4 kB', async () => {
+  assert.equal(await post('/api/v1/client-events', 3 * KB, 'learner'), 401);
+  assert.equal(await post('/api/v1/client-events', 5 * KB, 'learner'), 413);
+  assert.equal(await post('/api/v1/client-events', 5 * KB), 413);
 });
 
 test('an ordinary route refuses a JSON body over 100 kB with 413', async () => {

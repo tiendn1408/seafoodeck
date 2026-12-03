@@ -88,14 +88,21 @@ const LARGER_JSON: Record<string, string> = {
   '/api/v1/admin/users/bulk': '1mb',
   '/api/v1/admin/items': '1mb',
 };
+/** Exact routes with a smaller cap than the default, on every edge (browser error reports). */
+const SMALLER_JSON: Record<string, string> = {
+  '/api/v1/client-events': '4kb',
+};
 /**
  * The JSON limit for a request. On the learner edge staff paths are unknown routes, so they keep
  * the default cap (same 413 as any unknown path).
  */
 export const jsonLimitFor = (path: string, edge: string | string[] | undefined) =>
-  (edge !== EDGE_LEARNER && LARGER_JSON[path]) || JSON_LIMIT;
+  SMALLER_JSON[path] || (edge !== EDGE_LEARNER && LARGER_JSON[path]) || JSON_LIMIT;
 const jsonParsers = new Map(
-  [JSON_LIMIT, ...Object.values(LARGER_JSON)].map((limit) => [limit, express.json({ limit })]),
+  [JSON_LIMIT, ...Object.values(LARGER_JSON), ...Object.values(SMALLER_JSON)].map((limit) => [
+    limit,
+    express.json({ limit }),
+  ]),
 );
 function jsonBody(req: express.Request, res: express.Response, next: express.NextFunction) {
   jsonParsers.get(jsonLimitFor(req.path, req.headers[EDGE_HEADER]))!(req, res, next);

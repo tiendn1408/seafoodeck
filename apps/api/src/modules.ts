@@ -25,6 +25,7 @@ import { AdminExtraController } from './admin-extra.controller';
 import { AdminUsersController } from './admin-users.controller';
 import { ManagerController } from './manager.controller';
 import { FeedbackController } from './feedback.controller';
+import { ClientEventsController } from './client-events.controller';
 import { UsersService } from './users.service';
 @Global()
 @Module({ providers: [Db], exports: [Db] })
@@ -60,7 +61,13 @@ export class CatalogModule {}
 export class MediaModule {}
 @Module({
   imports: [DatabaseModule, AuthModule, CatalogModule, MediaModule],
-  controllers: [LearningController, MeProgressController, ManagerController, FeedbackController],
+  controllers: [
+    LearningController,
+    MeProgressController,
+    ManagerController,
+    FeedbackController,
+    ClientEventsController,
+  ],
   providers: [Learning, ProgressService],
   exports: [ProgressService],
 })
