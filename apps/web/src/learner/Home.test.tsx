@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { Home } from './Home';
 import { clearMe } from './meStore';
 import { button, click, mount, unmountAll } from './testDom';
-import type { CatalogOverview, MeHome } from '../pilot/api';
+import type { CatalogOverview, MeHome, MeProgress } from '../pilot/api';
 
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status }));
@@ -218,6 +218,57 @@ describe('Home for students (/me/home)', () => {
     await tick();
     expect(host.querySelector('#home-title')?.textContent).toContain('3 loài');
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('Mất kết nối');
+  });
+});
+
+describe('Home streak line (/me/progress)', () => {
+  const progress = (current: number, studiedToday: boolean) =>
+    ({
+      achievements: { streak: { current, longest: current, studiedToday }, badges: [] },
+    }) as unknown as MeProgress;
+  const line = (host: HTMLElement) => host.querySelector('.home-streak');
+
+  it('shows the streak and that today has not been studied yet', async () => {
+    routes['GET /me/progress'] = () => json(progress(3, false));
+    const host = await student(meHome());
+    expect(line(host)?.textContent).toContain('Chuỗi 3 ngày');
+    expect(line(host)?.textContent).toContain('Hôm nay chưa học');
+    expect(line(host)?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('says so when today has been studied', async () => {
+    routes['GET /me/progress'] = () => json(progress(3, true));
+    const host = await student(meHome());
+    expect(line(host)?.textContent).toContain('Hôm nay đã học');
+    expect(line(host)?.textContent).not.toContain('chưa học');
+  });
+
+  it('invites the learner to start a streak when it is zero', async () => {
+    routes['GET /me/progress'] = () => json(progress(0, false));
+    const host = await student(meHome());
+    expect(line(host)?.textContent).toBe('Học hôm nay để bắt đầu chuỗi ngày');
+  });
+
+  it('is hidden when the progress request fails, and Home still renders', async () => {
+    routes['GET /me/progress'] = () => json({ message: 'Lỗi' }, 500);
+    const host = await student(meHome());
+    expect(line(host)).toBeNull();
+    expect(host.querySelector('#home-title')?.textContent).toContain('3 loài');
+  });
+
+  it('is hidden for trial learners, who never call /me/*', async () => {
+    const host = mount(
+      <Home
+        kind="trial"
+        pending={false}
+        onStart={async () => {}}
+        onSignIn={() => {}}
+        onOpenLibrary={() => {}}
+      />,
+    );
+    await tick();
+    expect(line(host)).toBeNull();
+    expect(meCalls()).toEqual([]);
   });
 });
 

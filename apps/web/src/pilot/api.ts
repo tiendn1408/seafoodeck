@@ -143,7 +143,10 @@ export interface MeProgress {
   /** Species count per mastery level. */
   mastery: { unlearned: number; level1: number; level2: number; level3: number; level4: number };
   sessions: MeSessionRow[];
-  achievements: { streak: { current: number; longest: number }; badges: MeBadge[] };
+  achievements: {
+    streak: { current: number; longest: number; studiedToday: boolean };
+    badges: MeBadge[];
+  };
   figures: { answered: number; firstTryPercent: number | null; selfRated: number };
 }
 export type MeMastery = Record<string, { status: 'new' | 'due' | 'learning'; level: MasteryLevel }>;

@@ -376,6 +376,24 @@
   line-height: 1.2;
   letter-spacing: -0.02em;
 }
+.home-streak {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  max-width: 1240px;
+  margin: var(--space-6) auto 0;
+  color: var(--deep-muted);
+  font-size: 0.9375rem;
+}
+.home-streak svg {
+  flex: none;
+  color: var(--action);
+}
+.home-streak strong {
+  color: var(--deep-ink);
+  font-weight: 700;
+}
 .home-split {
   position: relative;
   max-width: 1240px;

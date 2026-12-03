@@ -56,7 +56,7 @@ const progress: MeProgress = {
     },
   ],
   achievements: {
-    streak: { current: 2, longest: 6 },
+    streak: { current: 2, longest: 6, studiedToday: false },
     badges: [
       { id: 'first10', label: '10 loài đầu tiên', earnedAt: null },
       { id: 'review10', label: '10 phiên ôn', earnedAt: '2026-11-10T03:00:00.000Z' },

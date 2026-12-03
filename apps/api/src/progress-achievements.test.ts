@@ -28,6 +28,7 @@ test('23:59 and 00:01 Vietnam time are consecutive days', () => {
   assert.deepEqual(streakDays(rows, Date.parse('2026-06-01T17:30:00Z')), {
     current: 2,
     longest: 2,
+    studiedToday: true,
   });
 });
 
@@ -36,6 +37,7 @@ test('streak across month end', () => {
   assert.deepEqual(streakDays(rows, Date.parse('2026-02-01T09:00:00Z')), {
     current: 3,
     longest: 3,
+    studiedToday: true,
   });
 });
 
@@ -52,8 +54,46 @@ test('broken streak: current 0, longest kept; skipped rows do not count', () => 
   assert.deepEqual(streakDays(rows, Date.parse('2026-06-05T05:00:00Z')), {
     current: 0,
     longest: 3,
+    studiedToday: false,
   });
-  assert.deepEqual(streakDays([], 0), { current: 0, longest: 0 });
+  assert.deepEqual(streakDays([], 0), { current: 0, longest: 0, studiedToday: false });
+});
+
+test('studiedToday is false when only yesterday was studied, yet the streak stays', () => {
+  const rows = ['2026-06-01', '2026-06-02'].map((d) => row({ at: d + 'T05:00:00Z' }));
+  const s = streakDays(rows, Date.parse('2026-06-03T05:00:00Z'));
+  assert.equal(s.studiedToday, false);
+  assert.equal(s.current, 2);
+});
+
+test('studiedToday ignores skipped rows today', () => {
+  const rows = [
+    row({ at: '2026-06-02T05:00:00Z' }),
+    row({ at: '2026-06-03T05:00:00Z', skipped: true }),
+  ];
+  const s = streakDays(rows, Date.parse('2026-06-03T06:00:00Z'));
+  assert.equal(s.studiedToday, false);
+  assert.equal(s.current, 1);
+});
+
+test('studiedToday is true for a non-skipped row today (Vietnam time)', () => {
+  const s = streakDays([row({ at: '2026-06-03T05:00:00Z' })], Date.parse('2026-06-03T06:00:00Z'));
+  assert.equal(s.studiedToday, true);
+});
+
+test('studiedToday follows the Vietnam day boundary, not the server timezone', () => {
+  const rows = [row({ at: '2026-06-01T16:30:00Z' })]; // 23:30 on 1 June +7
+  assert.equal(streakDays(rows, Date.parse('2026-06-01T16:45:00Z')).studiedToday, true);
+  // 00:30 on 2 June +7: the same row now belongs to yesterday.
+  const next = streakDays(rows, Date.parse('2026-06-01T17:30:00Z'));
+  assert.equal(next.studiedToday, false);
+  assert.equal(next.current, 1);
+  // A row at 00:30 +7 is today at 00:45 +7 although the UTC date is still the 1st.
+  assert.equal(
+    streakDays([row({ at: '2026-06-01T17:30:00Z' })], Date.parse('2026-06-01T17:45:00Z'))
+      .studiedToday,
+    true,
+  );
 });
 
 test('recentSessions groups by session, newest first, limit default 5', () => {

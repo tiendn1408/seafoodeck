@@ -1,6 +1,13 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import { ArrowRight, BookOpen, Library, PackageCheck, ScanLine, Tags } from 'lucide-react';
-import { api, type CatalogItem, type CatalogPage, type Game, type MeHome } from '../pilot/api';
+import { ArrowRight, BookOpen, Flame, Library, PackageCheck, ScanLine, Tags } from 'lucide-react';
+import {
+  api,
+  type CatalogItem,
+  type CatalogPage,
+  type Game,
+  type MeHome,
+  type MeProgress,
+} from '../pilot/api';
 import { SignedImage } from '../pilot/Media';
 import { ErrorNote } from './ErrorNote';
 import { FloatRope, type RopeFloat } from './FloatRope';
@@ -98,6 +105,9 @@ export function Home({
   // Only account students read /me/*: an undefined user id keeps the hook idle.
   const me = useMe<MeHome>('/me/home', trial ? undefined : userId);
   const home = trial ? null : me.data;
+  // The streak line is a bonus: a slow or failed load simply leaves it out.
+  const streak = useMe<MeProgress>('/me/progress', trial ? undefined : userId).data?.achievements
+    .streak;
   const { overview, error: overviewError, retry: retryOverview } = useOverview(ignoreVersion);
   const [game, setGame] = useState<Game | null>(null),
     [audioItems, setAudioItems] = useState<CatalogItem[]>([]),
@@ -341,6 +351,20 @@ export function Home({
           </div>
         )}
       </section>
+
+      {!trial && streak && (
+        <p className="home-streak">
+          <Flame size={17} aria-hidden="true" />
+          {streak.current > 0 ? (
+            <>
+              <strong>Chuỗi {streak.current} ngày</strong>
+              <span>{streak.studiedToday ? 'Hôm nay đã học' : 'Hôm nay chưa học'}</span>
+            </>
+          ) : (
+            <span>Học hôm nay để bắt đầu chuỗi ngày</span>
+          )}
+        </p>
+      )}
 
       <div className="home-split">
         {home && home.learnable > 0 && (

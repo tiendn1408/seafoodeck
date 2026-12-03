@@ -241,7 +241,12 @@ export function FeedbackInbox() {
                     <Sender sender={item.sender} />
                     <When at={item.createdAt} />
                     {item.seen && (
-                      <span className="users-badge" data-state="off">
+                      <span
+                        className="users-badge"
+                        data-state="off"
+                        role="note"
+                        aria-label="Trạng thái: Đã xem"
+                      >
                         Đã xem
                       </span>
                     )}

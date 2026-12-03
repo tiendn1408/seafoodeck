@@ -3284,11 +3284,15 @@
           },
           "longest": {
             "type": "number"
+          },
+          "studiedToday": {
+            "type": "boolean"
           }
         },
         "required": [
           "current",
-          "longest"
+          "longest",
+          "studiedToday"
         ]
       },
       "BadgeResponse": {

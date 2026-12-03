@@ -28,7 +28,10 @@ const dayNumber = (key: string) => Math.floor(Date.parse(key + 'T00:00:00Z') / D
  * Days with at least one non-skipped row. `current` is the run ending today or yesterday
  * (Vietnam time); once a whole day has been missed it is 0, while `longest` is kept.
  */
-export function streakDays(rows: LogRow[], now: number): { current: number; longest: number } {
+export function streakDays(
+  rows: LogRow[],
+  now: number,
+): { current: number; longest: number; studiedToday: boolean } {
   const days = [
     ...new Set(
       rows.filter((r) => !r.skipped && isFinite(Date.parse(r.at))).map((r) => dayKey(r.at)),
@@ -44,7 +47,11 @@ export function streakDays(rows: LogRow[], now: number): { current: number; long
   }
   const today = dayNumber(new Date(now + VN_OFFSET_MS).toISOString().slice(0, 10));
   const last = days[days.length - 1];
-  return { current: last !== undefined && last >= today - 1 ? run : 0, longest };
+  return {
+    current: last !== undefined && last >= today - 1 ? run : 0,
+    longest,
+    studiedToday: last === today,
+  };
 }
 
 export interface SessionSummary {

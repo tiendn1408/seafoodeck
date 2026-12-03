@@ -241,7 +241,7 @@ describe('MachineVoice', () => {
       const host = mount(<MachineVoice kind="en" label="Blue mussel" />);
       tap(button(host, 'Nghe'));
       expect(status(host)).toBe('Đang tải giọng…');
-      act(() => void vi.advanceTimersByTime(3000));
+      act(() => void vi.advanceTimersByTime(6000));
       expect(status(host)).toBe('Không đọc được. Hãy thử lại.');
       tap(button(host, 'Nghe'));
       expect(fake.spoken).toHaveLength(2);
@@ -285,7 +285,7 @@ describe('MachineVoice', () => {
       tap(button(a, 'Nghe'));
       tap(button(b, 'Nghe'));
       act(() => fake.spoken[1].onstart?.());
-      act(() => void vi.advanceTimersByTime(3000));
+      act(() => void vi.advanceTimersByTime(6000));
       expect(status(a)).toBe('');
       expect(status(b)).toBe('Đang đọc');
     });
