@@ -7,6 +7,7 @@ import { sessionCombo } from './combo';
 import { Study } from './Study';
 import { disposeAll } from './submitQueues';
 import { resetTimerSettingForTests } from './timerSetting';
+import { resetServerClockForTests } from './serverClock';
 
 // The clock (setInterval + Date) is fake; setTimeout stays real so promises and React settle.
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -18,7 +19,11 @@ let posts: Post[];
 let calls: string[];
 let serverGame: Game | null;
 /** Per question: how the next attempt answers ('network' rejects like a dropped connection). */
-let plan: Record<string, Array<'network' | 'conflict' | 'skip' | 'hold'>>;
+let plan: Record<string, Array<'network' | 'conflict' | 'skip' | 'hold' | 'refuse' | 'forced'>>;
+/** Server time left in a refused timeout (409) and in `shown` answers. */
+let serverLeft: number;
+let shownPlan: Array<'network'>;
+let shownCalls: string[];
 let held: Array<() => void>;
 let warnings: string[];
 
@@ -60,8 +65,12 @@ beforeEach(() => {
   plan = {};
   held = [];
   warnings = [];
+  serverLeft = 30000;
+  shownPlan = [];
+  shownCalls = [];
   localStorage.clear();
   resetTimerSettingForTests();
+  resetServerClockForTests();
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
   vi.setSystemTime(new Date(AT));
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
@@ -88,6 +97,15 @@ beforeEach(() => {
           }),
         );
       if (path === '/learning/sessions/g1' && serverGame) return Promise.resolve(json(serverGame));
+      const sh = /^\/learning\/sessions\/g1\/questions\/(\w+)\/shown$/.exec(path);
+      if (sh) {
+        shownCalls.push(sh[1]);
+        if (shownPlan.shift() === 'network')
+          return Promise.reject(new TypeError('Failed to fetch'));
+        return Promise.resolve(
+          json({ budgetMs: 45000, usedMs: 45000 - serverLeft, remainingMs: serverLeft }),
+        );
+      }
       const m = /^\/learning\/sessions\/g1\/questions\/(\w+)\/attempts$/.exec(path);
       if (m) {
         const body = JSON.parse(String(init?.body));
@@ -97,6 +115,12 @@ beforeEach(() => {
         if (how === 'conflict')
           return Promise.resolve(json({ message: 'Câu đã nộp; dùng lượt ôn riêng.' }, 409));
         if (how === 'skip') return Promise.resolve(json(skipped(m[1])));
+        if (how === 'refuse')
+          return Promise.resolve(
+            json({ message: 'Đồng hồ vẫn còn giờ; đồng bộ lại.', remainingMs: serverLeft }, 409),
+          );
+        if (how === 'forced')
+          return Promise.resolve(json({ ...score(m[1], { timeout: true }), timedOut: true }));
         if (how === 'hold')
           return new Promise<Response>((resolve) =>
             held.push(() => resolve(json(score(m[1], body.answer)))),
@@ -115,6 +139,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
   resetTimerSettingForTests();
+  resetServerClockForTests();
   expect(warnings.filter((w) => /not wrapped in act/.test(w))).toEqual([]);
 });
 
@@ -635,4 +660,205 @@ it('pauses the image clock while writing feedback, then resumes on close', async
   await press(button(document.body, 'Hủy'));
   advance(5000);
   expect(clock(host)).toBe('00:35');
+});
+
+describe('Study timer: server clock (timed session)', () => {
+  const timedGame = (questions: ApiQuestion[], remainingMs = questions.length * 15000): Game => ({
+    ...imageGame(questions),
+    clock: {
+      budgetMs: questions.length * 15000,
+      usedMs: questions.length * 15000 - remainingMs,
+      remainingMs,
+    },
+  });
+  const option = (host: HTMLElement, label: string) =>
+    [...host.querySelectorAll<HTMLButtonElement>('.study-options button')].find((b) =>
+      b.textContent?.includes(label),
+    )!;
+
+  it('after a reload shows the server time left; a stale stored time does not override it', async () => {
+    localStorage.setItem('seafoodeck.timer.v1:g1', '0');
+    const host = await start(timedGame([image('a'), image('b'), image('c')], 23000));
+    expect(clock(host)).toBe('00:23');
+    await flush();
+    expect(posts).toEqual([]);
+    expect(onSummary(host)).toBe(false);
+  });
+
+  it('reports the question shown once its image settles, once per question, and adopts the answer', async () => {
+    serverLeft = 30000;
+    const host = await start(timedGame([image('a'), image('b'), image('c')]));
+    expect(shownCalls).toEqual([]);
+    settleImage(host);
+    await flush();
+    expect(shownCalls).toEqual(['a']);
+    expect(clock(host)).toBe('00:30');
+    advance(5000);
+    expect(clock(host)).toBe('00:25');
+    // A second load of the same image (a refreshed URL) is not reported again.
+    settleImage(host);
+    await flush();
+    expect(shownCalls).toEqual(['a']);
+    await press(option(host, 'Mực ống'));
+    await press(button(host, 'Nộp câu trả lời'));
+    await flush();
+    await press(button(host, 'Tiếp tục'));
+    settleImage(host);
+    await flush();
+    expect(shownCalls).toEqual(['a', 'b']);
+  });
+
+  it('does not pause on a hidden page, nor while "Góp ý" is open', async () => {
+    serverLeft = 45000;
+    const host = await start(timedGame([image('a'), image('b'), image('c')]));
+    settleImage(host);
+    await flush();
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    advance(5000);
+    expect(clock(host)).toBe('00:40');
+    delete (document as { hidden?: boolean }).hidden;
+    delete (document as { visibilityState?: string }).visibilityState;
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    await press(button(host, 'Góp ý'));
+    advance(5000);
+    expect(clock(host)).toBe('00:35');
+    await press(button(document.body, 'Hủy'));
+  });
+
+  it('leaving the screen does not stop the clock of the question on screen', async () => {
+    serverLeft = 45000;
+    const host = await start(timedGame([image('a'), image('b'), image('c')]));
+    settleImage(host);
+    await flush();
+    advance(5000);
+    await press(button(host, 'Ẩn hiện'));
+    advance(10000);
+    await press(button(host, 'Ẩn hiện'));
+    await flush();
+    expect(clock(host)).toBe('00:30');
+    expect(shownCalls).toEqual(['a']);
+  });
+
+  it('pauses during feedback and until the next image settles (as the server does)', async () => {
+    serverLeft = 45000;
+    const host = await start(timedGame([image('a'), image('b'), image('c')]));
+    settleImage(host);
+    await flush();
+    advance(5000);
+    await press(option(host, 'Mực ống'));
+    await press(button(host, 'Nộp câu trả lời'));
+    await flush();
+    advance(10000);
+    expect(clock(host)).toBe('00:40');
+    await press(button(host, 'Tiếp tục'));
+    advance(10000);
+    expect(clock(host)).toBe('00:40');
+  });
+
+  it('a failed "shown" (offline) is not shown to the learner and does not block answering', async () => {
+    shownPlan = ['network'];
+    const host = await start(timedGame([image('a'), image('b')]));
+    settleImage(host);
+    await flush();
+    expect(shownCalls).toEqual(['a']);
+    expect(host.querySelector('.pilot-error')).toBeNull();
+    await press(option(host, 'Mực ống'));
+    await press(button(host, 'Nộp câu trả lời'));
+    await flush();
+    expect(by('a')).toHaveLength(1);
+    expect(latest.questions[0].result?.correct).toBe(true);
+  });
+
+  it('a refused timeout (409 with time left) resyncs and continues; the next expiry closes', async () => {
+    shownPlan = ['network'];
+    const host = await start(timedGame([image('a'), image('b')]));
+    settleImage(host);
+    await flush();
+    plan.a = ['refuse'];
+    plan.b = ['refuse'];
+    serverLeft = 20000;
+    advance(30000);
+    await flush(5);
+    expect(by('a')).toHaveLength(1);
+    expect(by('b')).toHaveLength(1);
+    expect(clock(host)).toBe('00:20');
+    expect(host.querySelector('.pilot-error')).toBeNull();
+    expect(onSummary(host)).toBe(false);
+    // Unlocked again: the learner may still pick and send.
+    expect(option(host, 'Mực ống').disabled).toBe(false);
+    advance(20000);
+    await flush(5);
+    expect(by('a')).toHaveLength(2);
+    expect(by('b')).toHaveLength(2);
+    expect(by('a')[1]).toEqual({ qid: 'a', key: 'timeout-g1-a', answer: { timeout: true } });
+    expect(onSummary(host)).toBe(true);
+  });
+
+  it('after a refusal the option picked since is what closes the question', async () => {
+    shownPlan = ['network'];
+    const host = await start(timedGame([image('a')]));
+    settleImage(host);
+    await flush();
+    plan.a = ['refuse'];
+    serverLeft = 5000;
+    advance(15000);
+    await flush(5);
+    expect(by('a')).toEqual([{ qid: 'a', key: 'timeout-g1-a', answer: { timeout: true } }]);
+    await press(option(host, 'Hải sâm'));
+    advance(5000);
+    await flush(5);
+    const token = JSON.parse(localStorage.getItem('seafood-deck:draft:g1:a:key')!);
+    expect(by('a')[1]).toEqual({ qid: 'a', key: token, answer: { optionId: 'o2' } });
+  });
+
+  it('never retries a refused timeout faster than once per second', async () => {
+    shownPlan = ['network'];
+    const host = await start(timedGame([image('a')]));
+    settleImage(host);
+    await flush();
+    plan.a = ['refuse', 'refuse', 'refuse', 'refuse'];
+    serverLeft = 0; // a server that refuses yet says nothing is left
+    advance(15000);
+    await flush(5);
+    expect(by('a')).toHaveLength(1);
+    for (let i = 0; i < 3; i++) {
+      advance(250);
+      await flush(2);
+    }
+    expect(by('a')).toHaveLength(1);
+    advance(250);
+    await flush(3);
+    expect(by('a')).toHaveLength(2);
+    expect(clock(host)).not.toBeNull();
+  });
+
+  it('an answer the server forced to a timeout ends the clock and closes the rest', async () => {
+    plan.a = ['forced'];
+    const host = await start(timedGame([image('a'), image('b')], 20000));
+    settleImage(host);
+    await flush();
+    await press(option(host, 'Mực ống'));
+    await press(button(host, 'Nộp câu trả lời'));
+    await flush(5);
+    expect(by('b')).toEqual([{ qid: 'b', key: 'timeout-g1-b', answer: { timeout: true } }]);
+    expect(onSummary(host)).toBe(true);
+    expect(host.textContent).toContain(NOTICE);
+  });
+
+  it('"Tính giờ" off in a timed session keeps the clock and says it applies from the next one', async () => {
+    serverLeft = 30000;
+    const host = await start(timedGame([image('a'), image('b')]));
+    settleImage(host);
+    await flush();
+    await press(toggle(host));
+    expect(toggle(host).getAttribute('aria-pressed')).toBe('false');
+    expect(clock(host)).toBe('00:30');
+    expect(host.textContent).toContain('Lượt này vẫn tính giờ');
+    advance(30000);
+    await flush(5);
+    expect(by('a')).toHaveLength(1);
+    expect(onSummary(host)).toBe(true);
+  });
 });

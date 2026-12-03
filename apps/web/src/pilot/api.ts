@@ -73,6 +73,8 @@ export interface Score {
   progress?: ProgressEntry[];
   /** Client-only: a self-rating shown before the server confirmed it (see submitQueue). */
   provisional?: boolean;
+  /** The answer was graded as a timeout (sent as one, or forced by the server clock). */
+  timedOut?: boolean;
 }
 export type MasteryLevel = 0 | 1 | 2 | 3 | 4;
 export interface ProgressEntry {
@@ -218,6 +220,14 @@ export interface Game {
   mode: string;
   expiresAt: string;
   questions: ApiQuestion[];
+  /** Present for a timed session: the server's clock when this view was read. */
+  clock?: SessionClock;
+}
+/** The server clock of a timed session (session view, and `POST .../questions/:qid/shown`). */
+export interface SessionClock {
+  budgetMs: number;
+  usedMs: number;
+  remainingMs: number;
 }
 export interface Reveal {
   audio?: { url: string; expiresIn: number } | null;
@@ -250,6 +260,8 @@ export class ApiError extends Error {
     message: string,
     public status: number,
     public code?: string,
+    /** A timeout refused while the server clock still runs (409): the server's time left. */
+    public remainingMs?: number,
   ) {
     super(message);
   }
@@ -322,6 +334,7 @@ export async function api<T>(
         : (data.message ?? 'Không thực hiện được yêu cầu.'),
       response.status,
       code,
+      typeof data?.remainingMs === 'number' ? data.remainingMs : undefined,
     );
   }
   return data;

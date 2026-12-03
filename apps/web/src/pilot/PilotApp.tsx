@@ -27,6 +27,7 @@ import { useMe } from '../learner/meStore';
 import type { MeMastery } from './api';
 import { ignoreVersion } from '../learner/useOverview';
 import { Study, type GameUpdate } from '../learner/study/Study';
+import { getTimerOn } from '../learner/study/timerSetting';
 import { adoptingTotal, disposeAll, flushAll, pendingTotal } from '../learner/study/submitQueues';
 /**
  * The session a trial tab is studying, so a reload on #study reopens it. Tab-scoped
@@ -165,6 +166,8 @@ export default function PilotApp() {
         ...(reviewOf ? { reviewOf } : {}),
         ...(reviewTargets ? { reviewTargets } : {}),
         ...(limit !== undefined ? { limit } : {}),
+        // Đoán hình with "Tính giờ" on: the server keeps the session clock.
+        ...(mode === 'image' ? { timed: getTimerOn() } : {}),
       });
       opened(next);
       refreshProgress();

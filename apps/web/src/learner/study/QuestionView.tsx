@@ -353,6 +353,11 @@ export function QuestionView({
     if (busy || timeUp) return;
     send(answer).catch((e) => setError((e as Error).message));
   }
+  // A refused close-out (the server clock still ran) unlocks the question: the next close-out
+  // sends what is picked by then.
+  useEffect(() => {
+    if (!timeUp) closeShot.current = null;
+  }, [timeUp]);
   useImperativeHandle(ref, () => ({
     closeOut: () => {
       closeShot.current ??=
