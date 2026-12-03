@@ -1,13 +1,14 @@
 import { Db } from './db';
 import { Catalog } from './catalog';
 import { Media } from './media';
-import { deleteExpiredSessions } from './session-cleanup';
+import { runCleanup } from './session-cleanup';
 async function main() {
   const db = new Db();
   try {
-    const expired = await deleteExpiredSessions(db);
+    // Expired sessions and logs past retention (same run as the API's hourly cleanup).
+    const cleaned = await runCleanup(db);
     const objects = await new Media(db, new Catalog(db)).cleanup(process.argv[2] !== 'apply');
-    console.log(JSON.stringify({ ...expired, ...objects }));
+    console.log(JSON.stringify({ ...cleaned, ...objects }));
   } finally {
     await db.$disconnect();
   }

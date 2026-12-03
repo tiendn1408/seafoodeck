@@ -169,7 +169,7 @@ async function main() {
   const app = await createApp();
   app.enableShutdownHooks();
   await app.listen(Number(process.env.PORT ?? 3000), '0.0.0.0');
-  // Expired auth and game sessions, hourly (SESSION_CLEANUP=off disables it).
+  // Hourly: expired auth and game sessions, old ClientEvent and SessionLog rows (SESSION_CLEANUP=off disables it).
   startSessionCleanup(app.get(Db));
 }
 if (require.main === module)
