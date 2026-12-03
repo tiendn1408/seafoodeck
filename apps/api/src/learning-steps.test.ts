@@ -75,6 +75,9 @@ function harness(q: PrivateQuestion = stepsQ) {
   const attempts: Stored[] = [];
   const updates: unknown[] = [];
   const created: PrivateQuestion[] = [];
+  /** SessionLog activity writes (updateMany); `logFails` makes them throw. */
+  const logTouches: { where: unknown; data: unknown }[] = [];
+  const logState = { fails: false };
   const attemptOf = () => attempts.find((a) => a.questionId === 'q1') ?? null;
   const session = {
     id: 'sess',
@@ -150,7 +153,14 @@ function harness(q: PrivateQuestion = stepsQ) {
     revision: { findMany: async () => [], findFirst: async () => null },
     tradeScenario: { findMany: async () => [] },
     reviewProgress: { findMany: async () => [] },
-    sessionLog: { create: async () => ({}) },
+    sessionLog: {
+      create: async () => ({}),
+      updateMany: async (arg: { where: unknown; data: unknown }) => {
+        if (logState.fails) throw new Error('db down');
+        logTouches.push(arg);
+        return { count: 1 };
+      },
+    },
     $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
   } as unknown as Db;
   const catalog = { current: async () => ({ id: 'r1', internal: false }) } as unknown as Catalog;
@@ -162,6 +172,8 @@ function harness(q: PrivateQuestion = stepsQ) {
     attempts,
     updates,
     created,
+    logTouches,
+    logState,
     get private() {
       return stored as PrivateQuestion;
     },
@@ -383,6 +395,22 @@ test('commitStep: refused once the case has an attempt', async () => {
   await submit(s, 'skip-key-0001', { skip: true });
   await assert.rejects(() => commit(s, 0, 's1-cooked'), bad());
   assert.equal(s.updates.length, 0);
+});
+
+test('commitStep: moves the session log activity; a failing log write never fails the step', async (t) => {
+  const h = harness();
+  h.learning.now = () => Date.parse('2026-12-03T05:00:00.000Z');
+  await commit(h, 0, 's1-cooked');
+  assert.deepEqual(h.logTouches, [
+    { where: { id: 'sess' }, data: { lastActivityAt: new Date('2026-12-03T05:00:00.000Z') } },
+  ]);
+  const warned: string[] = [];
+  t.mock.method(console, 'warn', (...args: unknown[]) => void warned.push(args.join(' ')));
+  h.logState.fails = true;
+  const r = await commit(h, 1, 's2-shell');
+  assert.equal(r.allCommitted, true);
+  assert.equal(warned.length, 1);
+  assert.doesNotMatch(warned[0], /\bsess\b|s2-shell/);
 });
 
 test('commitStep: an unknown question is a 404', async () => {

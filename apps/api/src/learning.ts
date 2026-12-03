@@ -352,21 +352,44 @@ export class Learning {
     const userId = studentId(actor);
     if (userId) {
       const at = new Date(this.now());
-      await this.db.sessionLog.create({
-        data: {
-          id: built.id,
-          userId,
-          mode,
-          startedAt: at,
-          lastActivityAt: at,
-          userAgent: clipUserAgent(userAgent),
-          timed: built.timeBudgetMs != null,
-          budgetMs: built.timeBudgetMs,
-          questionCount: built.questionCount,
-        },
-      });
+      // The trace must never cost the learner the session: a failed write is only a warning.
+      await this.db.sessionLog
+        .create({
+          data: {
+            id: built.id,
+            userId,
+            mode,
+            startedAt: at,
+            lastActivityAt: at,
+            userAgent: clipUserAgent(userAgent),
+            timed: built.timeBudgetMs != null,
+            budgetMs: built.timeBudgetMs,
+            questionCount: built.questionCount,
+          },
+        })
+        .catch((e: unknown) =>
+          console.warn(
+            `SessionLog create failed at start (${e instanceof Error ? e.name : 'unknown error'}); session continues without a log.`,
+          ),
+        );
     }
     return this.view(actor, built.id);
+  }
+  /**
+   * Best effort: moves the session log's lastActivityAt (no-op without a row). Never fails the
+   * request it rides on.
+   */
+  private async touchLog(sessionId: string, now: number) {
+    try {
+      await this.db.sessionLog.updateMany({
+        where: { id: sessionId },
+        data: { lastActivityAt: new Date(now) },
+      });
+    } catch (e) {
+      console.warn(
+        `SessionLog activity update failed (${e instanceof Error ? e.name : 'unknown error'}); ignored.`,
+      );
+    }
   }
   /** Builds and stores a game session (no SessionLog: review builds throwaway sessions here). */
   private async build(
@@ -769,6 +792,7 @@ export class Learning {
         row.shownAt =
           (await this.db.question.findUnique({ where: { id: questionId } }))?.shownAt ?? null;
     }
+    await this.touchLog(s.id, now);
     return this.clock(s, now)!;
   }
   async reveal(actor: AuthSession, sessionId: string, questionId: string) {
@@ -801,7 +825,7 @@ export class Learning {
   ): Promise<StepResult> {
     const s = await this.session(actor, sessionId);
     if (!s.questions.some((q) => q.id === questionId)) throw new NotFoundException();
-    return withSerializableRetry(() =>
+    const result = await withSerializableRetry(() =>
       this.db.$transaction(
         async (tx) => {
           const row = await tx.question.findFirst({
@@ -835,6 +859,8 @@ export class Learning {
         { isolationLevel: 'Serializable' },
       ),
     );
+    await this.touchLog(s.id, this.now());
+    return result;
   }
   /** Graded entries of the actor's own session with the student's next review in days. */
   async summary(actor: AuthSession, sessionId: string) {

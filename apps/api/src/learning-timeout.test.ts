@@ -120,6 +120,8 @@ function harness(
     extraUnshown?: number;
     /** Seed a SessionLog row for 'sess' (a session started after the log existed). */
     log?: boolean;
+    /** Every SessionLog write outside the attempt transaction throws (create, updateMany). */
+    logFails?: boolean;
   } = {},
 ) {
   const attempts: Stored[] = [];
@@ -222,6 +224,7 @@ function harness(
     },
     sessionLog: {
       create: async ({ data }: { data: Record<string, unknown> & { id: string } }) => {
+        if (opts.logFails) throw new Error('db down');
         if (sessionLogs.has(data.id)) throw Object.assign(new Error('unique'), { code: 'P2002' });
         sessionLogs.set(data.id, {
           endedAt: null,
@@ -230,6 +233,18 @@ function harness(
           timedOutCount: 0,
           ...data,
         });
+      },
+      updateMany: async ({
+        where,
+        data,
+      }: {
+        where: { id: string };
+        data: Record<string, unknown>;
+      }) => {
+        if (opts.logFails) throw new Error('db down');
+        const row = sessionLogs.get(where.id);
+        if (row) Object.assign(row, data);
+        return { count: row ? 1 : 0 };
       },
     },
     question: {
@@ -771,4 +786,42 @@ test('session log: a session started before the log existed still grades (no row
   const r = await submit(h, 'option-key-0001', { optionId: 'o-right' });
   assert.equal(r.correct, true);
   assert.equal(h.sessionLogs.size, 0);
+});
+
+const quietWarn = (t: { mock: { method: (o: object, m: string, f: () => void) => unknown } }) => {
+  const warned: string[] = [];
+  t.mock.method(console, 'warn', (...args: unknown[]) => void warned.push(args.join(' ')));
+  return warned;
+};
+
+test('session log: a failed create at start is a warning, never a failed start', async (t) => {
+  const warned = quietWarn(t);
+  const h = harness(imageQ, { now: T0, logFails: true });
+  const game = await startRetry(h, student, 'Secret-UA/1');
+  assert.equal(game.id, 'sess');
+  assert.equal(h.startedSessions.length, 1);
+  assert.equal(h.sessionLogs.size, 0);
+  assert.equal(warned.length, 1);
+  // No user content (User-Agent, ids) in the warning.
+  assert.doesNotMatch(warned[0], /Secret-UA|\bu1\b|\bsess\b/);
+});
+
+test('session log: shown moves lastActivityAt; no row or a failing write changes nothing else', async (t) => {
+  const h = harness(imageQ, { log: true, budgetMs: 15_000, now: T0 + 7_000 });
+  await h.learning.shown(student, 'sess', 'q1');
+  assert.deepEqual(h.sessionLogs.get('sess')!.lastActivityAt, new Date(T0 + 7_000));
+  assert.equal(h.sessionLogs.get('sess')!.answeredCount, 0);
+  // Without a row (session from before the log): no row appears.
+  const none = harness(imageQ, { budgetMs: 15_000, now: T0 });
+  await none.learning.shown(student, 'sess', 'q1');
+  assert.equal(none.sessionLogs.size, 0);
+  // A failing write: the clock is still returned.
+  const warned = quietWarn(t);
+  const bad = harness(imageQ, { budgetMs: 15_000, now: T0, logFails: true });
+  assert.deepEqual(await bad.learning.shown(student, 'sess', 'q1'), {
+    budgetMs: 15_000,
+    usedMs: 0,
+    remainingMs: 15_000,
+  });
+  assert.equal(warned.length, 1);
 });
