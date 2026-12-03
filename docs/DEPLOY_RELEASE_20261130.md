@@ -108,4 +108,3 @@ Mình mới kiểm bằng Chromium và WebKit trên máy Mac; điện thoại th
 - Báo cáo "mục hay sai nhất" chỉ tính lượt làm đầu tiên ở phiên thường, từ 3 lượt và 2 học viên; khách thử bằng mã mời không có nhật ký nên không vào báo cáo (góp ý của họ vẫn nhận).
 - Xóa tài khoản học viên không xóa góp ý của họ; các dòng góp ý giữ cho đến khi admin xóa tay (xem README).
 - Mục 7 của DEPLOY_STUDIO_HOST.md và bước migration chưa được diễn tập trên VPS.
-- Hộp thoại "Góp ý" chưa tạm dừng đồng hồ của phiên có tính giờ (khách gõ góp ý lúc đang tính giờ có thể hết giờ).

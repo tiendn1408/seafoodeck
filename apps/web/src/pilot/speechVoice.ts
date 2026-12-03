@@ -86,8 +86,8 @@ const held: SpeechSynthesisUtterance[] = [];
 let owner: Entry | null = null;
 
 // The engine may never report back (no TTS engine, a stalled remote voice): without `start` in
-// 3 s it is a failure, and without `end` 15 s after `start` the status is dropped.
-const START_WATCHDOG_MS = 3000;
+// 6 s it is a failure, and without `end` 15 s after `start` the status is dropped.
+const START_WATCHDOG_MS = 6000;
 const END_WATCHDOG_MS = 15000;
 
 interface Entry {

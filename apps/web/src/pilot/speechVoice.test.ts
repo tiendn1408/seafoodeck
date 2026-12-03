@@ -198,11 +198,11 @@ describe('speak watchdog', () => {
   };
   afterEach(() => vi.useRealTimers());
 
-  it('reports a fatal error when the engine never fires start within 3000 ms', () => {
+  it('reports a fatal error when the engine never fires start within 6000 ms', () => {
     const fake = begin();
     const on = handlers();
     speak('en', 'Blue mussel', false, on);
-    vi.advanceTimersByTime(2999);
+    vi.advanceTimersByTime(5999);
     expect(on.error).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(on.error).toHaveBeenCalledTimes(1);
@@ -248,7 +248,7 @@ describe('speak watchdog', () => {
     speak('en', 'C', false, { ...c, reset: vi.fn() });
     const d = handlers();
     speak('en', 'D', false, d);
-    vi.advanceTimersByTime(3000);
+    vi.advanceTimersByTime(6000);
     expect(c.error).not.toHaveBeenCalled();
     expect(d.error).toHaveBeenCalledTimes(1);
   });

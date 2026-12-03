@@ -232,6 +232,9 @@ describe('FeedbackInbox list', () => {
     await click(chip(host, 'Tất cả'));
     const seen = row(host, 'f9');
     expect(seen.textContent).toContain('Đã xem');
+    // The status is also announced in words, not only shown by the badge style.
+    expect(seen.querySelector('[aria-label="Trạng thái: Đã xem"]')).not.toBeNull();
+    expect(row(host, 'f1').querySelector('[aria-label="Trạng thái: Đã xem"]')).toBeNull();
     expect(row(host, 'f1').textContent).not.toContain('Bỏ đánh dấu');
     await click(button(seen, 'Bỏ đánh dấu'));
     await tick();
