@@ -464,6 +464,117 @@ describe('QuestionView image readiness and the time-up close', () => {
   });
 });
 
+describe('QuestionView manual submit refused with a 409', () => {
+  const imageGame: Game = {
+    id: 'g-image',
+    releaseId: 'rel-1',
+    internal: true,
+    mode: 'image',
+    expiresAt: '2026-11-27T10:00:00.000Z',
+    questions: [question],
+  };
+  const stored: Score = {
+    answered: true,
+    skipped: false,
+    correct: true,
+    selfRated: false,
+    questionId: question.id,
+    targetId: 't',
+    skill: 'name',
+    contentVersion: 'rel-1',
+    explanation: 'Mực ống.',
+    at: '2026-11-27T08:00:00.000Z',
+    correctOption: 'o1',
+  };
+  let calls: { method: string; url: string }[];
+  afterEach(() => {
+    unmountAll();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+  function stub(attempt: () => Response, session: () => Response) {
+    calls = [];
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        calls.push({ method: init?.method ?? 'GET', url: String(url) });
+        return Promise.resolve(String(url).endsWith('/attempts') ? attempt() : session());
+      }),
+    );
+  }
+  const conflict = (body: object) => new Response(JSON.stringify(body), { status: 409 });
+  const sessionWith = (result?: Score) => () =>
+    new Response(JSON.stringify({ ...imageGame, questions: [{ ...question, result }] }), {
+      status: 200,
+    });
+  function show() {
+    const onScore = vi.fn();
+    const host = mount(
+      <QuestionView
+        game={imageGame}
+        q={question}
+        index={0}
+        species={null}
+        speciesSettled
+        onScore={onScore}
+        onNext={() => {}}
+        onRefresh={async () => undefined}
+      />,
+    );
+    return { host, onScore };
+  }
+  async function answer(host: HTMLElement) {
+    await click(button(host, 'Hải sâm'));
+    await click(button(host, 'Nộp câu trả lời'));
+    await act(async () => new Promise((r) => setTimeout(r, 0)));
+  }
+
+  it('reads the session again and shows the stored result, without an error', async () => {
+    stub(() => conflict({ message: 'Cùng key nhưng khác payload.' }), sessionWith(stored));
+    const { host, onScore } = show();
+    await answer(host);
+    expect(calls.map((c) => c.url)).toEqual([
+      '/api/v1/learning/sessions/g-image/questions/q-image/attempts',
+      '/api/v1/learning/sessions/g-image',
+    ]);
+    expect(onScore).toHaveBeenCalledWith(stored);
+    expect(host.querySelector('.pilot-error')).toBeNull();
+  });
+
+  it('shows the original error when the session holds no result for the question', async () => {
+    stub(() => conflict({ message: 'Cùng key nhưng khác payload.' }), sessionWith(undefined));
+    const { host, onScore } = show();
+    await answer(host);
+    expect(onScore).not.toHaveBeenCalled();
+    expect(host.querySelector('.pilot-error')?.textContent).toContain(
+      'Cùng key nhưng khác payload.',
+    );
+  });
+
+  it('shows the original error when reading the session fails', async () => {
+    stub(
+      () => conflict({ message: 'Cùng key nhưng khác payload.' }),
+      () => new Response(JSON.stringify({ message: 'Lỗi máy chủ.' }), { status: 500 }),
+    );
+    const { host, onScore } = show();
+    await answer(host);
+    expect(onScore).not.toHaveBeenCalled();
+    expect(host.querySelector('.pilot-error')?.textContent).toContain(
+      'Cùng key nhưng khác payload.',
+    );
+  });
+
+  it('does not read the session again for a 409 that carries the server time left', async () => {
+    stub(() => conflict({ message: 'Còn thời gian.', remainingMs: 40000 }), sessionWith(stored));
+    const { host, onScore } = show();
+    await answer(host);
+    expect(calls).toHaveLength(1);
+    expect(onScore).not.toHaveBeenCalled();
+    expect(host.querySelector('.pilot-error')?.textContent).toContain('Còn thời gian.');
+  });
+});
+
 describe('QuestionView HS guide steps', () => {
   const hsGame: Game = {
     id: 'g-hs',
