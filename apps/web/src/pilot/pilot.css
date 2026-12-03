@@ -200,3 +200,67 @@
   color: #526777; /* --muted on the white field */
   opacity: 1;
 }
+
+/* Email signup and reset (learner login). */
+.pilot-login .btn.primary[aria-disabled='true'] {
+  background: var(--deep-700);
+  color: var(--deep-muted);
+  border-color: var(--deep-line);
+  box-shadow: none;
+  cursor: progress;
+}
+.login-switch[aria-disabled='true'] {
+  color: var(--deep-muted);
+  text-decoration: none;
+  cursor: default;
+}
+.login-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+.login-note {
+  margin: 0;
+  color: var(--deep-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.login-note:empty {
+  display: none;
+}
+.login-sent strong {
+  overflow-wrap: anywhere;
+}
+.pw-field {
+  display: grid;
+  gap: 6px;
+}
+.pw-wrap {
+  position: relative;
+}
+.pw-wrap input {
+  padding-right: 48px;
+}
+/* Sits on the white field: --muted reads at >= 4.5:1 there. */
+.pw-toggle {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.pilot-login .code-input {
+  font-size: 22px;
+  letter-spacing: 0.3em;
+  font-variant-numeric: tabular-nums;
+  max-width: 14ch;
+}

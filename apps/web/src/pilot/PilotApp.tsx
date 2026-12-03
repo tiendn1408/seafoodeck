@@ -114,6 +114,11 @@ export default function PilotApp() {
   // the sign-in as a guest, quietly. Set below, once the helpers it resets exist.
   const sessionLost = useRef<() => void>(() => {});
   useEffect(() => setUnauthorizedHandler(() => sessionLost.current()), []);
+  // `GET /auth/me` says whether signup is open; other session views (logout) may omit it, so the
+  // last value seen is kept.
+  const [signupEnabled, setSignupEnabled] = useState(false);
+  if (typeof auth?.signupEnabled === 'boolean' && auth.signupEnabled !== signupEnabled)
+    setSignupEnabled(auth.signupEnabled);
   const kind = kindOf(auth);
   // Any session that is not a learner's is treated exactly like a signed-out visitor.
   const signedIn = kind !== 'guest';
@@ -394,6 +399,7 @@ export default function PilotApp() {
           />
         ) : !signedIn ? (
           <Login
+            signupEnabled={signupEnabled}
             onLogin={(a) => {
               setCsrf(a.csrf);
               setMustChange(false);

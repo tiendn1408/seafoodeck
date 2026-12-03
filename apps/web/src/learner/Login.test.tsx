@@ -22,7 +22,7 @@ const sent = () => JSON.parse(fetchMock.mock.calls[0][1].body as string);
 describe('Login screens', () => {
   it('learner login defaults to the account form and never mentions admin', () => {
     const html = renderToString(<Login onLogin={() => {}} />);
-    expect(html).toContain('Tên đăng nhập');
+    expect(html).toContain('Email hoặc tên đăng nhập');
     expect(html).toContain('Mật khẩu');
     expect(html).toContain('Học thử bằng mã mời');
     expect(html).not.toContain('Mã mời</label>');
@@ -32,7 +32,7 @@ describe('Login screens', () => {
     fetchMock.mockReturnValue(reply(auth));
     const onLogin = vi.fn();
     const host = mount(<Login onLogin={onLogin} />);
-    setValue(field(host, 'Tên đăng nhập'), 'hoa');
+    setValue(field(host, 'Email hoặc tên đăng nhập'), 'hoa');
     setValue(field(host, 'Mật khẩu'), 'dummy-pass-123');
     await submit(host);
     expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/auth/login');
@@ -42,7 +42,7 @@ describe('Login screens', () => {
   it('trims the username and keeps the field free of auto-capitalise and autocorrect', async () => {
     fetchMock.mockReturnValue(reply(auth));
     const host = mount(<Login onLogin={() => {}} />);
-    const user = field(host, 'Tên đăng nhập');
+    const user = field(host, 'Email hoặc tên đăng nhập');
     expect(user.getAttribute('autocapitalize')).toBe('none');
     expect(user.getAttribute('autocorrect')).toBe('off');
     expect(user.getAttribute('spellcheck')).toBe('false');
@@ -62,13 +62,13 @@ describe('Login screens', () => {
     await submit(host);
     expect(sent()).toEqual({ credential: 'dummy-invite' });
     await click(button(host, 'Có tài khoản? Đăng nhập'));
-    expect(document.activeElement).toBe(field(host, 'Tên đăng nhập'));
+    expect(document.activeElement).toBe(field(host, 'Email hoặc tên đăng nhập'));
     expect(host.textContent).not.toMatch(/quản trị|admin/i);
   });
   it('shows a plain message on 401 without server detail', async () => {
     fetchMock.mockReturnValue(reply({ message: 'Tài khoản bị khóa đến 10:00 (5 lần sai)' }, 401));
     const host = mount(<Login onLogin={() => {}} />);
-    setValue(field(host, 'Tên đăng nhập'), 'hoa');
+    setValue(field(host, 'Email hoặc tên đăng nhập'), 'hoa');
     setValue(field(host, 'Mật khẩu'), 'dummy-wrong');
     await submit(host);
     const alert = host.querySelector('[role="alert"]')!;
@@ -78,7 +78,7 @@ describe('Login screens', () => {
   it('shows the server message on 429', async () => {
     fetchMock.mockReturnValue(reply({ message: 'Thử lại sau ít phút.' }, 429));
     const host = mount(<Login onLogin={() => {}} />);
-    setValue(field(host, 'Tên đăng nhập'), 'hoa');
+    setValue(field(host, 'Email hoặc tên đăng nhập'), 'hoa');
     setValue(field(host, 'Mật khẩu'), 'dummy-wrong');
     await submit(host);
     expect(host.querySelector('[role="alert"]')!.textContent).toContain('Thử lại sau ít phút.');

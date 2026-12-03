@@ -6,6 +6,8 @@ export interface AuthView {
   userId?: string;
   displayName?: string | null;
   mustChangePassword?: boolean;
+  /** `GET /auth/me`: self-service signup and password reset by email are open. */
+  signupEnabled?: boolean;
 }
 export interface CatalogItem {
   revisionId: string;
@@ -340,6 +342,8 @@ export async function api<T>(
     failed(verb, path, 0);
     throw new ApiError('Không kết nối được máy chủ. Kiểm tra mạng và thử lại.', 0);
   }
+  // 204 (for example `POST /auth/reset/confirm`) has no body to read.
+  if (response.status === 204) return undefined as T;
   let data;
   try {
     data = await response.json();
@@ -381,4 +385,25 @@ export function writeLocal(key: string, value: unknown) {
   } catch {
     return false;
   }
+}
+
+/** Answer of the two code requests (always 202 with this body, whether or not a mail went out). */
+export interface CodeRequested {
+  ok: true;
+}
+/** `POST /auth/signup/request`: sends a 6-digit code to the email (202). */
+export function requestSignup(body: { email: string; displayName: string; password: string }) {
+  return api<CodeRequested>('/auth/signup/request', body);
+}
+/** `POST /auth/signup/verify`: creates the student and signs in (the session is rotated). */
+export function verifySignup(body: { email: string; code: string }) {
+  return api<AuthView>('/auth/signup/verify', body);
+}
+/** `POST /auth/reset/request`: sends a reset code if a student account has this email (202). */
+export function requestReset(body: { email: string }) {
+  return api<CodeRequested>('/auth/reset/request', body);
+}
+/** `POST /auth/reset/confirm` (204): sets the new password and ends every session; no sign-in. */
+export function confirmReset(body: { email: string; code: string; newPassword: string }) {
+  return api<void>('/auth/reset/confirm', body);
 }

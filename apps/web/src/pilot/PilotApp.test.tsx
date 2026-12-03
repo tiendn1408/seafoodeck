@@ -299,7 +299,7 @@ describe('PilotApp forced password flow', () => {
     await click(button(host, 'Đăng xuất'));
     await tick();
     expect(host.textContent).toContain('Học thử bằng mã mời');
-    setValue(field(host, 'Tên đăng nhập'), 'khac');
+    setValue(field(host, 'Email hoặc tên đăng nhập'), 'khac');
     setValue(field(host, 'Mật khẩu'), 'dummy-pass-123');
     await submit(host);
     await tick();
@@ -316,11 +316,53 @@ describe('PilotApp forced password flow', () => {
     routes['GET /x'] = () => json(MUST, 403);
     await act(async () => void (await api('/x').catch(() => null)));
     expect(host.textContent).toContain('Học thử bằng mã mời');
-    setValue(field(host, 'Tên đăng nhập'), 'a');
+    setValue(field(host, 'Email hoặc tên đăng nhập'), 'a');
     setValue(field(host, 'Mật khẩu'), 'dummy-pass-123');
     await submit(host);
     await tick();
     expect(host.textContent).not.toContain('Bạn cần đặt mật khẩu mới');
+  });
+});
+
+describe('PilotApp email signup links', () => {
+  const headerOf = (key: string) =>
+    (inits[calls.lastIndexOf(key)]?.headers as Record<string, string>)['X-CSRF-Token'];
+  it('shows "Tạo tài khoản" only when /auth/me reports signupEnabled', async () => {
+    routes['GET /auth/me'] = () => json(view('guest'));
+    let host = mount(<PilotApp />);
+    await tick();
+    expect(host.textContent).not.toContain('Tạo tài khoản');
+    expect(host.textContent).not.toContain('Quên mật khẩu?');
+    unmountAll();
+    routes['GET /auth/me'] = () => json(view('guest', { signupEnabled: true }));
+    host = mount(<PilotApp />);
+    await tick();
+    expect(host.textContent).toContain('Tạo tài khoản');
+    expect(host.textContent).toContain('Quên mật khẩu?');
+    expect(host.textContent).toContain('Học thử bằng mã mời');
+  });
+  it('signup verify signs in with the guest csrf and adopts the new session', async () => {
+    routes['GET /auth/me'] = () => json(view('guest', { signupEnabled: true }));
+    routes['POST /auth/signup/request'] = () => json({ ok: true }, 202);
+    routes['POST /auth/signup/verify'] = () => json(realLogin('student'));
+    routes['POST /auth/logout'] = () => json(view('guest'));
+    const host = mount(<PilotApp />);
+    await tick();
+    await click(button(host, 'Tạo tài khoản'));
+    setValue(field(host, 'Email'), 'an@example.com');
+    setValue(field(host, 'Tên hiển thị'), 'An');
+    setValue(field(host, 'Mật khẩu'), 'dummy-pass-123');
+    await submit(host);
+    setValue(field(host, 'Mã 6 số'), '123456');
+    await submit(host);
+    await tick();
+    expect(headerOf('POST /auth/signup/verify')).toBe('c-guest');
+    expect(host.textContent).not.toContain('Mã 6 số');
+    // The logout view carries no signupEnabled: the links stay as /auth/me reported them.
+    await click(button(host, 'Đăng xuất'));
+    await tick();
+    expect(headerOf('POST /auth/logout')).toBe('c-student');
+    expect(host.textContent).toContain('Tạo tài khoản');
   });
 });
 
@@ -427,7 +469,7 @@ describe('PilotApp role-aware routes', () => {
     routes['GET /me/home'] = () => json(meHome(null));
     const host = mount(<PilotApp />);
     await tick();
-    setValue(field(host, 'Tên đăng nhập'), 'an');
+    setValue(field(host, 'Email hoặc tên đăng nhập'), 'an');
     setValue(field(host, 'Mật khẩu'), 'dummy-pass-123');
     await submit(host);
     await tick();

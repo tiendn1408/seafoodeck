@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { api, ApiError, type AuthView } from '../pilot/api';
 import { ErrorNote } from './ErrorNote';
+import { PasswordReset, Signup } from './EmailAuth';
 
 type Props = { onLogin: (a: AuthView) => void };
 type Mode = 'account' | 'invite';
@@ -31,6 +32,8 @@ export function LoginScreen({
   userLabel,
   footer,
   focusFirst,
+  initialUsername = '',
+  notice,
 }: Props & {
   title: string;
   intro: ReactNode;
@@ -40,17 +43,23 @@ export function LoginScreen({
   userLabel?: string;
   footer?: ReactNode;
   focusFirst?: boolean;
+  /** Prefills the account field; focus then goes to the password. */
+  initialUsername?: string;
+  /** A success note above the form (for example after a password reset). */
+  notice?: string;
 }) {
   const [credential, setCredential] = useState(''),
-    [username, setUsername] = useState(''),
+    [username, setUsername] = useState(initialUsername),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
   const labels =
     mode === 'account' && userLabel ? { ...LABELS[mode], user: userLabel } : LABELS[mode];
-  const first = useRef<HTMLInputElement>(null);
+  const first = useRef<HTMLInputElement>(null),
+    secret = useRef<HTMLInputElement>(null);
+  const prefilled = initialUsername !== '';
   useEffect(() => {
-    if (focusFirst) first.current?.focus();
-  }, [focusFirst]);
+    if (focusFirst) (prefilled ? secret : first).current?.focus();
+  }, [focusFirst, prefilled]);
   return (
     <section className="pilot-login">
       <img
@@ -62,6 +71,11 @@ export function LoginScreen({
       <div>
         <h1>{title}</h1>
         <p>{intro}</p>
+        {notice && (
+          <p className="login-note" role="status">
+            {notice}
+          </p>
+        )}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -97,7 +111,7 @@ export function LoginScreen({
           <label>
             {labels.secret}
             <input
-              ref={labels.user ? undefined : first}
+              ref={labels.user ? secret : first}
               type="password"
               autoComplete={labels.autoComplete}
               value={credential}
@@ -118,26 +132,58 @@ export function LoginScreen({
   );
 }
 
-export function Login(props: Props) {
-  const [mode, setMode] = useState<'account' | 'invite'>('account');
+type View = Mode | 'signup' | 'reset';
+
+export function Login({ signupEnabled = false, ...props }: Props & { signupEnabled?: boolean }) {
+  const [view, setView] = useState<View>('account');
   const [switched, setSwitched] = useState(false);
-  const swap = (next: 'account' | 'invite') => {
+  // After a password reset: the email to prefill and the note to show on the account form.
+  const [resetFor, setResetFor] = useState('');
+  const swap = (next: View) => {
     setSwitched(true);
-    setMode(next);
+    setResetFor('');
+    setView(next);
   };
-  return mode === 'account' ? (
+  if (view === 'signup') return <Signup onLogin={props.onLogin} onBack={() => swap('account')} />;
+  if (view === 'reset')
+    return (
+      <PasswordReset
+        onBack={() => swap('account')}
+        onDone={(email) => {
+          setSwitched(true);
+          setResetFor(email);
+          setView('account');
+        }}
+      />
+    );
+  return view === 'account' ? (
     <LoginScreen
-      key="account"
+      key={'account:' + resetFor}
       {...props}
       mode="account"
       focusFirst={switched}
+      userLabel="Email hoặc tên đăng nhập"
+      initialUsername={resetFor}
+      notice={resetFor ? 'Đã đặt mật khẩu mới. Hãy đăng nhập bằng mật khẩu mới.' : undefined}
       title="Vào bộ học của bạn."
       intro="Đăng nhập để lưu tiến độ học, hoặc học thử bằng mã mời."
       submit="Đăng nhập"
       footer={
-        <button type="button" className="login-switch" onClick={() => swap('invite')}>
-          Học thử bằng mã mời
-        </button>
+        <div className="login-links">
+          {signupEnabled && (
+            <>
+              <button type="button" className="login-switch" onClick={() => swap('signup')}>
+                Tạo tài khoản
+              </button>
+              <button type="button" className="login-switch" onClick={() => swap('reset')}>
+                Quên mật khẩu?
+              </button>
+            </>
+          )}
+          <button type="button" className="login-switch" onClick={() => swap('invite')}>
+            Học thử bằng mã mời
+          </button>
+        </div>
       }
     />
   ) : (
