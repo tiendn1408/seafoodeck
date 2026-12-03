@@ -72,12 +72,14 @@ beforeEach(() => {
     'GET /manager/learners/lan/mastery': () => json({ i1: { status: 'due', level: 1 } }),
     'GET /manager/learners/lan/review': () => json(review),
     'GET /manager/learners/lan/sessions': () => json({ sessions: [] }),
+    'GET /manager/learners/lan/client-events': () => json({ events: [] }),
     'GET /manager/learners/binh': () =>
       json(summary('binh', { disabled: true, lastLoginAt: null })),
     'GET /manager/learners/binh/progress': () => json(progress(77)),
     'GET /manager/learners/binh/mastery': () => json({}),
     'GET /manager/learners/binh/review': () => json({ due: [], scheduled: [] }),
     'GET /manager/learners/binh/sessions': () => json({ sessions: [] }),
+    'GET /manager/learners/binh/client-events': () => json({ events: [] }),
   };
   vi.stubGlobal(
     'fetch',
@@ -142,6 +144,7 @@ describe('ManagerLearnerDetail', () => {
     const manager = [...new Set(calls)].filter((c) => c !== 'GET /catalog/overview').sort();
     expect(manager).toEqual([
       'GET /manager/learners/lan',
+      'GET /manager/learners/lan/client-events',
       'GET /manager/learners/lan/mastery',
       'GET /manager/learners/lan/progress',
       'GET /manager/learners/lan/review',
@@ -154,6 +157,8 @@ describe('ManagerLearnerDetail', () => {
     const host = await open();
     expect(host.textContent).toContain('Phiên lỗi');
     expect(host.textContent).toContain('Phiên gần đây');
+    expect(host.textContent).toContain('Lỗi trình duyệt gần đây');
+    expect(host.textContent).toContain('Chưa ghi nhận lỗi trình duyệt nào.');
     expect(host.querySelector('h1')?.textContent).toBe('Học viên: Lan Nguyễn');
     expect(host.textContent).toContain('Bốn kỹ năng');
     expect(host.textContent).toContain('Loài 1');

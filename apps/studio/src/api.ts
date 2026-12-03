@@ -108,3 +108,16 @@ export interface LearnerSession {
   timed: boolean;
   device: string;
 }
+/** One row of GET /manager/learners/:id/client-events (newest first, at most 20). */
+export interface ClientEvent {
+  id: string;
+  kind: 'error' | 'unhandledrejection' | 'api';
+  /** Plain text, at most 200 characters; URLs without query or hash. */
+  message: string;
+  /** Path and screen, e.g. "/study"; null when unknown. */
+  page: string | null;
+  at: string;
+  /** The learner's own game session, when the browser knew it. */
+  sessionId: string | null;
+  device: string;
+}
