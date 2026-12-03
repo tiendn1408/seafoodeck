@@ -895,6 +895,7 @@ test('controller: request bodies are identical for new, existing and unknown ema
 
 test('controller: verify rotates the guest session into the student session and returns the auth view', async () => {
   process.env.SELF_SIGNUP = 'on';
+  process.env.MAIL_TRANSPORT = 'capture';
   const c = await controllerSetup();
   await c.ctrl.signupRequest({ email: EMAIL, displayName: 'An', password: PW }, httpReq());
   const { jar, res } = cookieRes();
@@ -943,6 +944,11 @@ test('controller: GET /auth/me view carries signupEnabled from SELF_SIGNUP', asy
   delete process.env.SELF_SIGNUP;
   assert.equal(auth.view(row as never).signupEnabled, false);
   process.env.SELF_SIGNUP = 'on';
+  delete process.env.MAIL_TRANSPORT;
+  delete process.env.RESEND_API_KEY;
+  delete process.env.MAIL_FROM;
+  assert.equal(auth.view(row as never).signupEnabled, false, 'flag on but mail not configured');
+  process.env.MAIL_TRANSPORT = 'capture';
   assert.equal(auth.view(row as never).signupEnabled, true);
 });
 

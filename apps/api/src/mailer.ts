@@ -100,6 +100,9 @@ export function mailerFromEnv(env: NodeJS.ProcessEnv = process.env): Mailer | nu
   return null;
 }
 
+/** True when a transport is configured (the web shows signup links only then). */
+export const mailConfigured = (env: NodeJS.ProcessEnv = process.env) => mailerFromEnv(env) !== null;
+
 // ---- Mail copy (Vietnamese). The code appears in the body only, never in the subject. ----
 
 const APP = 'Seafood Deck';

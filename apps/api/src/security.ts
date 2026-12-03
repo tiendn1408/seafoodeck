@@ -1,3 +1,4 @@
+import { mailConfigured } from './mailer';
 import {
   Injectable,
   CanActivate,
@@ -369,7 +370,7 @@ export class Auth {
       internal: actor.internal,
       csrf: actor.csrf,
       expiresAt: actor.expiresAt.toISOString(),
-      signupEnabled: signupEnabled(),
+      signupEnabled: signupEnabled() && mailConfigured(),
     };
   }
 }
