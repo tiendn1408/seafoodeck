@@ -6,7 +6,8 @@
 import 'reflect-metadata';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Catalog } from './catalog';
+import { summarizeOverview } from './overview';
+import { Catalog, seesIdentification } from './catalog';
 import { Media } from './media';
 import type { AuthSession } from './generated/prisma/client';
 import type { Db } from './db';
@@ -39,11 +40,74 @@ const row = {
 const catalog = new Catalog(null as never);
 const ids = (d: ReturnType<Catalog['dto']>) => d.media.map((m) => m.id);
 
-test('catalog dto hides identification media unless staff', () => {
-  assert.deepEqual(ids(catalog.dto(row)), ['pro', 'aud']);
-  assert.deepEqual(ids(catalog.dto(row, false)), ['pro', 'aud']);
-  assert.deepEqual(ids(catalog.dto(row, true)), ['idn', 'pro', 'aud']);
+const withFlag = async (value: string | undefined, fn: () => unknown | Promise<unknown>) => {
+  const old = process.env.HIDE_IDENTIFICATION_MEDIA;
+  if (value === undefined) delete process.env.HIDE_IDENTIFICATION_MEDIA;
+  else process.env.HIDE_IDENTIFICATION_MEDIA = value;
+  try {
+    await fn();
+  } finally {
+    if (old === undefined) delete process.env.HIDE_IDENTIFICATION_MEDIA;
+    else process.env.HIDE_IDENTIFICATION_MEDIA = old;
+  }
+};
+
+test('flag off (default): learners keep identification media everywhere', async () => {
+  for (const v of [undefined, '', 'off', 'no'])
+    await withFlag(v, async () => {
+      assert.deepEqual(ids(catalog.dto(row, seesIdentification('student'))), ['idn', 'pro', 'aud']);
+      const ov = summarizeOverview(
+        [
+          {
+            revisionId: 'r',
+            itemId: 'i',
+            vi: '',
+            scientific: '',
+            taxonomicGroup: null,
+            media: [asset('idn', 'identification')],
+          },
+        ],
+        0,
+        release,
+        seesIdentification('student'),
+      );
+      assert.equal(ov.items[0].imageId, 'idn');
+      assert.equal((await media('identification').authorized(actor('student'), 'a')).url, 'signed');
+    });
 });
+
+test('flag on (on/true, any case) hides identification from learners', async () => {
+  for (const v of ['on', 'TRUE', ' On '])
+    await withFlag(v, async () => {
+      assert.deepEqual(ids(catalog.dto(row, seesIdentification('student'))), ['pro', 'aud']);
+      const ov = summarizeOverview(
+        [
+          {
+            revisionId: 'r',
+            itemId: 'i',
+            vi: '',
+            scientific: '',
+            taxonomicGroup: null,
+            media: [asset('idn', 'identification')],
+          },
+        ],
+        0,
+        release,
+        seesIdentification('student'),
+      );
+      assert.equal(ov.items[0].imageId, null);
+      await assert.rejects(media('identification').authorized(actor('student'), 'a'), {
+        name: 'NotFoundException',
+      });
+    });
+});
+
+test('catalog dto hides identification media unless staff', () =>
+  withFlag('on', () => {
+    assert.deepEqual(ids(catalog.dto(row)), ['pro', 'aud']);
+    assert.deepEqual(ids(catalog.dto(row, false)), ['pro', 'aud']);
+    assert.deepEqual(ids(catalog.dto(row, true)), ['idn', 'pro', 'aud']);
+  }));
 
 const release = { id: 'rel', internal: false };
 function media(assetRole: string) {
@@ -65,13 +129,14 @@ function media(assetRole: string) {
 }
 const actor = (role: string) => ({ id: 'x', role, internal: false }) as unknown as AuthSession;
 
-test('GET /media/:id/url returns 404 for identification to non-staff only', async () => {
-  for (const role of ['guest', 'learner', 'student', 'manager'])
-    await assert.rejects(media('identification').authorized(actor(role), 'a'), {
-      name: 'NotFoundException',
-    });
-  for (const role of ['editor', 'reviewer', 'publisher', 'admin'])
-    assert.equal((await media('identification').authorized(actor(role), 'a')).url, 'signed');
-  for (const r of ['profile', 'pronunciation'])
-    assert.equal((await media(r).authorized(actor('student'), 'a')).url, 'signed');
-});
+test('GET /media/:id/url returns 404 for identification to non-staff only (flag on)', () =>
+  withFlag('on', async () => {
+    for (const role of ['guest', 'learner', 'student', 'manager'])
+      await assert.rejects(media('identification').authorized(actor(role), 'a'), {
+        name: 'NotFoundException',
+      });
+    for (const role of ['editor', 'reviewer', 'publisher', 'admin'])
+      assert.equal((await media('identification').authorized(actor(role), 'a')).url, 'signed');
+    for (const r of ['profile', 'pronunciation'])
+      assert.equal((await media(r).authorized(actor('student'), 'a')).url, 'signed');
+  }));

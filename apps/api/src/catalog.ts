@@ -223,9 +223,14 @@ export function readCsv(csv: string) {
   });
   return { items, errors, count: rows.length };
 }
-/** Identification images are the Đoán hình answers: only content staff may fetch or list them. */
+/**
+ * Identification images are the Đoán hình answers. With HIDE_IDENTIFICATION_MEDIA=on|true (read at
+ * call time, default off) only content staff may list or fetch them; otherwise everyone may.
+ */
+export const hideIdentification = () =>
+  ['on', 'true'].includes((process.env.HIDE_IDENTIFICATION_MEDIA ?? '').trim().toLowerCase());
 export const seesIdentification = (role: string) =>
-  ['editor', 'reviewer', 'publisher', 'admin'].includes(role);
+  !hideIdentification() || ['editor', 'reviewer', 'publisher', 'admin'].includes(role);
 @Injectable()
 export class Catalog {
   constructor(public db: Db) {}
