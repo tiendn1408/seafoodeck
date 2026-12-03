@@ -7,13 +7,7 @@ import {
 } from '@nestjs/common';
 import type { Prisma } from './generated/prisma/client';
 import { Db } from './db';
-import {
-  passwordHash,
-  passwordHashAsync,
-  passwordMinFor,
-  revokeUserSessions,
-  SESSION_EXPIRED,
-} from './security';
+import { passwordHashAsync, passwordMinFor, revokeUserSessions, SESSION_EXPIRED } from './security';
 import { findUserByUsername, generateTempPassword, normalizeUsername } from './users';
 import { withSerializableRetry } from './progress-record';
 
@@ -224,7 +218,10 @@ export class UsersService {
       const temporaryPassword = generateTempPassword(user.role);
       await tx.user.update({
         where: { id },
-        data: { passwordHash: passwordHash(temporaryPassword), mustChangePassword: true },
+        data: {
+          passwordHash: await passwordHashAsync(temporaryPassword),
+          mustChangePassword: true,
+        },
       });
       await revokeUserSessions(tx, id, id === actorId ? actorSessionId : undefined);
       await tx.audit.create({

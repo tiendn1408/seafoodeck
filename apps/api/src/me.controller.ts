@@ -38,8 +38,8 @@ import {
   Auth,
   AllowWhilePasswordChange,
   LoginLimiter,
-  passwordCheck,
-  passwordHash,
+  passwordCheckAsync,
+  passwordHashAsync,
   passwordMinFor,
   requireAccount,
   requireStudent,
@@ -125,7 +125,7 @@ export class MeController {
   ) {
     const user = await this.account(req);
     this.limiter.checkPassword(user.id);
-    if (!passwordCheck(dto.current, user.passwordHash))
+    if (!(await passwordCheckAsync(dto.current, user.passwordHash)).ok)
       throw new BadRequestException('Mật khẩu hiện tại không đúng.');
     if (dto.next === dto.current)
       throw new BadRequestException('Mật khẩu mới phải khác mật khẩu hiện tại.');
@@ -133,10 +133,11 @@ export class MeController {
     if (dto.next.length < min)
       throw new BadRequestException(`Mật khẩu mới cần ít nhất ${min} ký tự.`);
     const { token, data } = sessionDraft(req.actor.role, req.actor.internal, user.id);
+    const nextHash = await passwordHashAsync(dto.next);
     const session = await this.db.$transaction(async (tx) => {
       await tx.user.update({
         where: { id: user.id },
-        data: { passwordHash: passwordHash(dto.next), mustChangePassword: false },
+        data: { passwordHash: nextHash, mustChangePassword: false },
       });
       const fresh = await tx.authSession.create({ data });
       // Removes the old session (its cookie dies) and every other session of the account.

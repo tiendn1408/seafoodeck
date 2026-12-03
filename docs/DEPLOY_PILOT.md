@@ -23,7 +23,7 @@ sudo docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work node:24
 
 `--studio-origin` bật host Studio cho nhân sự (bỏ cờ này thì không có Studio); DNS, biến môi trường và kiểm sau deploy: [DEPLOY_STUDIO_HOST.md](DEPLOY_STUDIO_HOST.md).
 
-Nếu thư mục đã có repo, dùng `git pull --ff-only` trên đúng branch thay vì clone lại. Init cố ý từ chối ghi đè secrets đã có. File `.local/pilot.env` và `.local/s3.json` có mật khẩu thật, giữ riêng và backup an toàn. Không gửi nội dung cho agent. Mở env riêng để lấy tài khoản `owner`, mật khẩu quản trị, mã mời học viên. Mặc định production không cho truy cập nội dung fixture. Kho SeaweedFS này dành cho dev/test nội bộ; phải chọn/duyệt kho sử dụng thực tế và smoke test trước pilot khách.
+Nếu thư mục đã có repo, dùng `git pull --ff-only` trên đúng branch thay vì clone lại. Init cố ý từ chối ghi đè secrets đã có. File `.local/pilot.env` và `.local/s3.json` có mật khẩu thật, giữ riêng và backup an toàn. Không gửi nội dung cho agent. Mở env riêng để lấy tên quản trị (`ADMIN_USERNAME`: cài mới là `admin-` + 6 ký tự ngẫu nhiên; env cũ giữ `owner`), mật khẩu quản trị, mã mời học viên. Mặc định production không cho truy cập nội dung fixture. Kho SeaweedFS này dành cho dev/test nội bộ; phải chọn/duyệt kho sử dụng thực tế và smoke test trước pilot khách.
 
 ## Bản 0.6 + giao diện mới (tag pilot-internal-20261119-r1)
 
@@ -79,6 +79,21 @@ PILOT_COMPOSE_FILE=deploy/compose.pilot.ghcr.yaml sh scripts/backup-pilot.sh _ba
 Nếu Docker cần sudo, chạy `sudo env PILOT_COMPOSE_FILE=deploy/compose.pilot.ghcr.yaml sh scripts/backup-pilot.sh _backups/before-next-release`. Sau đó sửa hai digest env, pull, dừng API, chạy migration kiểm exit 0, rồi up API/web và kiểm health. Migration đang có chỉ cộng thêm schema; không dùng `prisma migrate reset` hay xóa volume. Không chạy image API cũ với schema mới nếu chưa xác nhận tương thích.
 
 Rollback nội dung dùng Quản trị → release cũ → quay lại; phiên học đang mở vẫn ghim release gốc. Rollback ứng dụng về 0.5: dừng web mới, khởi động web cũ tại `/opt/seafoodeck`; giữ nguyên DB/S3 mới để điều tra. Rollback DB/S3 cần khôi phục **cặp backup cùng thời điểm trên stack cô lập** và kiểm trước chuyển, không ghi đè dữ liệu đang chạy.
+
+## Mật khẩu và tài khoản quản trị (gia cố đợt 2)
+
+Từ bản gia cố đợt 2, mật khẩu băm bằng scrypt N=2^15, r=8, p=3, lưu dạng `scrypt$32768$8$3$<salt>$<hash>`. Băm cũ `salt:hash` vẫn đăng nhập được; khi đăng nhập đúng, API băm lại ngầm sang dạng mới (không có migration nào cho mật khẩu). Khóa đăng nhập: 10 lần sai / 10 phút cho mỗi cặp (IP, tên đăng nhập), 100 lần sai / 10 phút cho riêng một tên; IP đã đăng nhập thành công với tên đó trong 24 giờ qua không bị khóa theo tên (vẫn chịu giới hạn theo cặp). Bộ đếm nằm trong bộ nhớ API, khởi động lại API là xóa.
+
+**Quay lại API cũ (rollback) sau khi băm lại.** Image API cũ **không** đọc được dạng băm mới: ai đã đăng nhập trên API mới sẽ không đăng nhập được trên API cũ cho tới khi admin đặt lại mật khẩu (Studio → Người dùng → Đặt lại mật khẩu; nếu chính admin bị kẹt, chạy `bootstrap` với một `ADMIN_USERNAME` mới). Nếu cần giữ đường quay lại, đặt `PASSWORD_REHASH=off` trong `.local/pilot.env` **trước** khi deploy API mới; khi đã chắc không quay lại, xóa dòng đó (mặc định bật) và khởi động lại API. Mật khẩu đặt mới hoặc đổi trên API mới luôn ở dạng mới, kể cả khi đã tắt băm lại.
+
+**Đổi tên admin `owner` trên VPS hiện có.** `init-pilot` chỉ đặt tên ngẫu nhiên cho cài mới và không ghi đè env cũ. Để bỏ tên dễ đoán `owner`:
+
+1. Đăng nhập Studio bằng `owner`, vào Người dùng, tạo tài khoản mới vai trò `admin` với tên khó đoán (ví dụ `admin-` + 6 ký tự ngẫu nhiên) và mật khẩu mạnh (ít nhất 16 ký tự).
+2. Đăng xuất, đăng nhập Studio bằng tài khoản mới, mở được trang Người dùng.
+3. Bằng tài khoản mới, ở dòng `owner` bấm "Khóa" rồi "Khóa tài khoản". Phiên của `owner` bị đăng xuất ngay.
+4. Sửa `ADMIN_USERNAME` và `ADMIN_PASSWORD` trong `.local/pilot.env` cho khớp tài khoản mới, vì script smoke/kiểm tra đọc hai biến này. `bootstrap` không ghi đè tài khoản đã có.
+
+Không xóa `owner` ngay nếu còn cần đối chiếu nhật ký; tài khoản đã khóa không đăng nhập được.
 
 ## Backup và phục hồi
 

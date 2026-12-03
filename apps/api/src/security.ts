@@ -15,32 +15,96 @@ import { Db } from './db';
 
 export const hash = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
 export const opaque = () => randomBytes(32).toString('base64url');
-export function passwordHash(password: string) {
-  const salt = opaque();
-  return `${salt}:${scryptSync(password, salt, 64).toString('hex')}`;
+/**
+ * Password hashing. Stored format `scrypt$N$r$p$<salt>$<hex key>` (64-byte key); the legacy
+ * `<salt>:<hex key>` rows (N=16384, r=8, p=1) still verify and are upgraded on login.
+ */
+type ScryptParams = { N: number; r: number; p: number };
+export const PASSWORD_PARAMS: Readonly<ScryptParams> = Object.freeze({ N: 32768, r: 8, p: 3 });
+const LEGACY_PARAMS: Readonly<ScryptParams> = Object.freeze({ N: 16384, r: 8, p: 1 });
+const KEY_BYTES = 64;
+// scrypt needs about 128 * N * r bytes; Node's default 32 MiB cap is exactly that for N=2^15, r=8
+// and refuses it, so allow twice the working set.
+const scryptOptions = ({ N, r, p }: ScryptParams) => ({ N, r, p, maxmem: 256 * N * r });
+type StoredPassword = ScryptParams & { salt: string; key: Buffer };
+const KEY_HEX = new RegExp(`^[0-9a-f]{${KEY_BYTES * 2}}$`);
+const inRange = (text: string, min: number, max: number) =>
+  /^[1-9]\d{0,9}$/.test(text) && Number(text) >= min && Number(text) <= max;
+/**
+ * Parses a stored hash, or null when malformed. Parameters are bounded (N a power of two up to
+ * 2^17, r and p up to 16) so a corrupted row cannot make one login allocate gigabytes.
+ */
+function parseStored(saved: string | null | undefined): StoredPassword | null {
+  if (!saved) return null;
+  const parts = saved.split('$');
+  if (parts.length === 6 && parts[0] === 'scrypt') {
+    const [, n, r, p, salt, hex] = parts;
+    if (!inRange(n, 2, 131072) || (Number(n) & (Number(n) - 1)) !== 0) return null;
+    if (!inRange(r, 1, 16) || !inRange(p, 1, 16) || !salt || !KEY_HEX.test(hex)) return null;
+    return { N: Number(n), r: Number(r), p: Number(p), salt, key: Buffer.from(hex, 'hex') };
+  }
+  const legacy = saved.split(':');
+  if (legacy.length !== 2 || !legacy[0] || !KEY_HEX.test(legacy[1])) return null;
+  return { ...LEGACY_PARAMS, salt: legacy[0], key: Buffer.from(legacy[1], 'hex') };
 }
-/** Same format as passwordHash, computed on the libuv pool so long batches do not block requests. */
-export function passwordHashAsync(password: string): Promise<string> {
-  const salt = opaque();
-  return new Promise((resolve, reject) =>
-    scrypt(password, salt, 64, (error, key) =>
-      error ? reject(error) : resolve(`${salt}:${key.toString('hex')}`),
+const isCurrent = (s: ScryptParams) =>
+  s.N === PASSWORD_PARAMS.N && s.r === PASSWORD_PARAMS.r && s.p === PASSWORD_PARAMS.p;
+/** The scrypt parameters of a stored hash, or null when it is malformed. */
+export function storedPasswordParams(saved: string): ScryptParams | null {
+  const s = parseStored(saved);
+  return s && { N: s.N, r: s.r, p: s.p };
+}
+const format = (salt: string, key: Buffer) =>
+  `scrypt$${PASSWORD_PARAMS.N}$${PASSWORD_PARAMS.r}$${PASSWORD_PARAMS.p}$${salt}$${key.toString('hex')}`;
+const derive = (password: string, salt: string, params: ScryptParams) =>
+  new Promise<Buffer>((resolve, reject) =>
+    scrypt(password, salt, KEY_BYTES, scryptOptions(params), (error, key) =>
+      error ? reject(error) : resolve(key),
     ),
   );
+/** New-format hash on the libuv pool (never blocks the event loop). Every runtime path uses this. */
+export async function passwordHashAsync(password: string): Promise<string> {
+  const salt = opaque();
+  return format(salt, await derive(password, salt, PASSWORD_PARAMS));
 }
+/**
+ * Synchronous new-format hash. Kept only for test fixtures that build hashes in module-level
+ * constants or sync factories; runtime code (login, password change, admin, bootstrap, seed)
+ * uses passwordHashAsync.
+ */
+export function passwordHash(password: string): string {
+  const salt = opaque();
+  return format(salt, scryptSync(password, salt, KEY_BYTES, scryptOptions(PASSWORD_PARAMS)));
+}
+/** Synchronous verify of either format (tests and tooling only; runtime uses passwordCheckAsync). */
 export function passwordMatches(password: string, saved: string) {
-  const [salt, digest] = saved.split(':');
-  if (!salt || !digest) return false;
-  const actual = scryptSync(password, salt, 64);
-  const expected = Buffer.from(digest, 'hex');
-  return expected.length === actual.length && timingSafeEqual(expected, actual);
+  const s = parseStored(saved);
+  if (!s) return false;
+  return timingSafeEqual(s.key, scryptSync(password, s.salt, KEY_BYTES, scryptOptions(s)));
 }
 /** Shortest password accepted for a role: account students 8, every staff/manager role 16. */
 export const passwordMinFor = (role: string) => (role === 'student' ? 8 : 16);
-// Burned on unknown usernames so a missing account costs the same scrypt work as a wrong password.
-const decoyHash = passwordHash(opaque());
-export function passwordCheck(password: string, saved: string | undefined) {
-  return passwordMatches(password, saved ?? decoyHash) && saved !== undefined;
+// Verified against when the account is missing or its hash malformed, so that costs the same
+// scrypt work (current parameters) as a wrong password. Random key: nothing ever matches it.
+const decoy: StoredPassword = { ...PASSWORD_PARAMS, salt: opaque(), key: randomBytes(KEY_BYTES) };
+/** The decoy's parameters (always the current ones; exported for the cost-parity test). */
+export const decoyPasswordParams = (): ScryptParams => ({ N: decoy.N, r: decoy.r, p: decoy.p });
+/**
+ * Verifies a password on the libuv pool. `needsRehash` is true only for a correct password whose
+ * stored hash uses other parameters (legacy rows). A missing or malformed hash burns the decoy and
+ * fails. A legacy row also burns one decoy round, so a not-yet-upgraded account costs at least as
+ * much as an unknown username.
+ */
+export async function passwordCheckAsync(
+  password: string,
+  saved: string | null | undefined,
+): Promise<{ ok: boolean; needsRehash: boolean }> {
+  const stored = parseStored(saved);
+  const target = stored ?? decoy;
+  const actual = await derive(password, target.salt, target);
+  const ok = !!stored && timingSafeEqual(actual, target.key);
+  if (stored && !isCurrent(stored)) await derive(password, decoy.salt, decoy);
+  return { ok, needsRehash: ok && !isCurrent(target) };
 }
 /** Deletes a user's sessions (optionally keeping one), e.g. after a password change or disable. */
 export function revokeUserSessions(
@@ -314,42 +378,72 @@ export class EditingGuard implements CanActivate {
     return true;
   }
 }
+/** Login budgets per 10-minute window (fixed, from the first attempt). */
+export const LOGIN_LIMITS = { perIp: 20, perPair: 10, perName: 100, windowMs: 600000 } as const;
+const KNOWN_IP_MS = 24 * 3600000;
+type Bucket = { count: number; until: number };
 @Injectable()
 export class LoginLimiter {
-  private buckets = new Map<string, { count: number; until: number }>();
-  private names = new Map<string, { count: number; until: number }>();
+  private buckets = new Map<string, Bucket>();
+  private pairs = new Map<string, Bucket>();
+  private names = new Map<string, Bucket>();
+  /** `ip \0 name` -> time of the last successful login of that name from that IP. */
+  private known = new Map<string, number>();
   private prune(now: number) {
-    for (const [key, b] of this.buckets) if (b.until < now) this.buckets.delete(key);
-    for (const [key, b] of this.names) if (b.until < now) this.names.delete(key);
+    for (const map of [this.buckets, this.pairs, this.names])
+      for (const [key, b] of map) if (b.until < now) map.delete(key);
+    for (const [key, at] of this.known) if (now - at >= KNOWN_IP_MS) this.known.delete(key);
   }
   private blocked = () => new HttpException('Quá nhiều lần thử. Thử lại sau 10 phút.', 429);
-  /**
-   * Gate AND reserve, synchronously and before any await in the login flow: throws 429 when the IP
-   * (20 / 10 min) or, with a username, the lowercased name (10 / 10 min) is already full, without
-   * counting further; otherwise takes one slot in each bucket. A failed login keeps its slot.
-   */
-  check(ip: string, username?: string) {
-    const now = Date.now();
-    this.prune(now);
-    const name = username?.toLowerCase();
-    const bucket = this.buckets.get(ip) ?? { count: 0, until: now + 600000 };
-    const named = name === undefined ? undefined : this.names.get(name);
-    if (bucket.count >= 20 || (named?.count ?? 0) >= 10) throw this.blocked();
-    bucket.count++;
-    this.buckets.set(ip, bucket);
-    if (name === undefined) return;
-    const next = named ?? { count: 0, until: now + 600000 };
-    next.count++;
-    this.names.set(name, next);
+  private take(map: Map<string, Bucket>, key: string, now: number) {
+    const b = map.get(key) ?? { count: 0, until: now + LOGIN_LIMITS.windowMs };
+    b.count++;
+    map.set(key, b);
+  }
+  private isKnown(pair: string, now: number) {
+    const at = this.known.get(pair);
+    return at !== undefined && now - at < KNOWN_IP_MS;
   }
   /**
-   * After a successful login: refunds the IP slot taken by `check` and clears the bucket of the
-   * username that just authenticated (never any other), so successes never consume the budget.
+   * Gate AND reserve, synchronously and before any await in the login flow (unknown usernames
+   * included). Throws 429 without counting when the IP (20 / 10 min) or, with a username, the
+   * (IP, lowercased name) pair (10 / 10 min) or the name alone (100 / 10 min) is full; otherwise
+   * takes one slot in each. An IP that signed in as that name within 24 h skips the per-name
+   * bucket entirely, so strangers cannot lock the owner out of a known IP. A failure keeps its slots.
    */
-  succeed(ip: string, username?: string) {
+  check(ip: string, username?: string, now = Date.now()) {
+    this.prune(now);
+    const full = (map: Map<string, Bucket>, key: string, max: number) =>
+      (map.get(key)?.count ?? 0) >= max;
+    const name = username?.toLowerCase();
+    const pair = name === undefined ? undefined : `${ip}\0${name}`;
+    const exempt = pair !== undefined && this.isKnown(pair, now);
+    if (
+      full(this.buckets, ip, LOGIN_LIMITS.perIp) ||
+      (pair !== undefined && full(this.pairs, pair, LOGIN_LIMITS.perPair)) ||
+      (name !== undefined && !exempt && full(this.names, name, LOGIN_LIMITS.perName))
+    )
+      throw this.blocked();
+    this.take(this.buckets, ip, now);
+    if (name === undefined || pair === undefined) return;
+    this.take(this.pairs, pair, now);
+    if (!exempt) this.take(this.names, name, now);
+  }
+  /**
+   * After a successful login: refunds the IP slot and the per-name slot taken by `check`, clears
+   * that (IP, name) pair (never any other) and remembers the IP as known-good for 24 h. Successes
+   * never consume budget, and other IPs' failures against the name stay counted.
+   */
+  succeed(ip: string, username?: string, now = Date.now()) {
     const bucket = this.buckets.get(ip);
     if (bucket && bucket.count > 0) bucket.count--;
-    if (username !== undefined) this.names.delete(username.toLowerCase());
+    if (username === undefined) return;
+    const name = username.toLowerCase();
+    const pair = `${ip}\0${name}`;
+    const named = this.names.get(name);
+    if (!this.isKnown(pair, now) && named && named.count > 0) named.count--;
+    this.pairs.delete(pair);
+    this.known.set(pair, now);
   }
   private guests = new Map<string, { count: number; until: number }>();
   /**

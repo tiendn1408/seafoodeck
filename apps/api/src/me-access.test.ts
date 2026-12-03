@@ -72,11 +72,11 @@ test('student and manager stay out of staff routes', () => {
   assert.equal(status(() => requireRole(req('manager', 'u1'), ['editor', 'admin'])).status, 403);
 });
 
-test('LoginLimiter blocks the 11th reservation for one username across IPs, case-insensitively', () => {
+test('LoginLimiter blocks the 101st reservation for one username across IPs, case-insensitively', () => {
   const limiter = new LoginLimiter();
-  for (let i = 0; i < 10; i++) limiter.check(`10.0.0.${i}`, i % 2 ? 'Alice' : 'alice');
-  assert.equal(status(() => limiter.check('10.0.1.1', 'ALICE')).status, 429);
-  assert.equal(status(() => limiter.check('10.0.1.2', 'bob')).status, 200);
+  for (let i = 0; i < 100; i++) limiter.check(`10.0.${i >> 4}.${i}`, i % 2 ? 'Alice' : 'alice');
+  assert.equal(status(() => limiter.check('10.0.9.1', 'ALICE')).status, 429);
+  assert.equal(status(() => limiter.check('10.0.9.2', 'bob')).status, 200);
 });
 
 test('LoginLimiter keeps the 20-per-IP bucket without usernames', () => {
@@ -89,7 +89,7 @@ test('LoginLimiter keeps the 20-per-IP bucket without usernames', () => {
   assert.equal(status(() => mixed.check('10.0.0.9', 'fresh')).status, 429);
 });
 
-test('LoginLimiter: a blocked check does not count; succeed refunds the IP and clears only that name', () => {
+test('LoginLimiter: a blocked check does not count; succeed refunds the IP and clears only that pair', () => {
   const limiter = new LoginLimiter();
   for (let i = 0; i < 25; i++) {
     limiter.check('10.0.0.1', 'alice');
@@ -98,15 +98,21 @@ test('LoginLimiter: a blocked check does not count; succeed refunds the IP and c
   for (let i = 0; i < 10; i++) limiter.check('10.0.0.2', 'alice');
   limiter.check('10.0.0.2', 'bob');
   for (let i = 0; i < 5; i++)
-    assert.equal(status(() => limiter.check('10.0.0.3', 'alice')).status, 429);
-  limiter.succeed('10.0.0.3', 'bob');
+    assert.equal(status(() => limiter.check('10.0.0.2', 'alice')).status, 429);
+  limiter.succeed('10.0.0.2', 'bob');
   assert.equal(
-    status(() => limiter.check('10.0.0.3', 'alice')).status,
+    status(() => limiter.check('10.0.0.2', 'alice')).status,
     429,
     'bob success keeps alice',
   );
+  limiter.succeed('10.0.0.3', 'alice');
+  assert.equal(
+    status(() => limiter.check('10.0.0.2', 'alice')).status,
+    429,
+    'success elsewhere keeps the pair',
+  );
   limiter.succeed('10.0.0.2', 'alice');
-  assert.equal(status(() => limiter.check('10.0.0.3', 'alice')).status, 200);
+  assert.equal(status(() => limiter.check('10.0.0.2', 'alice')).status, 200);
   // Refund never goes below zero.
   const fresh = new LoginLimiter();
   for (let i = 0; i < 5; i++) fresh.succeed('1.1.1.1', 'x');

@@ -1,11 +1,21 @@
-import { Body, Controller, Get, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Logger,
+  Post,
+  Req,
+  Res,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { IsString, MaxLength, IsOptional } from 'class-validator';
 import { ApiOkResponse, ApiProperty } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import {
   Auth,
   LoginLimiter,
-  passwordCheck,
+  passwordCheckAsync,
+  passwordHashAsync,
   hash,
   loginRealmRefused,
   AllowWhilePasswordChange,
@@ -20,6 +30,7 @@ class LoginDto {
 }
 @Controller('auth')
 export class AuthController {
+  private readonly logger = new Logger(AuthController.name);
   constructor(
     private auth: Auth,
     private db: Db,
@@ -64,19 +75,19 @@ export class AuthController {
       throw new UnauthorizedException(message);
     };
     let role = 'learner',
-      userId: string | undefined;
+      userId: string | undefined,
+      upgrade: { id: string; from: string } | undefined;
     if (data.username) {
       const user = await findUserByUsername(this.db, data.username);
-      // Disabled accounts and wrong-realm logins share the wrong-password response and its scrypt cost.
-      if (
-        !passwordCheck(data.credential, user?.passwordHash) ||
-        !user ||
-        user.disabledAt ||
-        loginRealmRefused(origin, user.role)
-      )
+      // Unknown usernames verify against the decoy; disabled accounts and wrong-realm logins share
+      // the wrong-password response and its scrypt cost.
+      const verdict = await passwordCheckAsync(data.credential, user?.passwordHash);
+      if (!verdict.ok || !user || user.disabledAt || loginRealmRefused(origin, user.role))
         return reject('Thông tin đăng nhập không hợp lệ.');
       role = user.role;
       userId = user.id;
+      if (verdict.needsRehash && process.env.PASSWORD_REHASH !== 'off')
+        upgrade = { id: user.id, from: user.passwordHash };
     } else if (
       !process.env.LEARNER_INVITE_CODE ||
       hash(data.credential) !== hash(process.env.LEARNER_INVITE_CODE) ||
@@ -93,7 +104,24 @@ export class AuthController {
     await this.db.authSession.delete({ where: { id: before.id } });
     if (userId)
       await this.db.user.update({ where: { id: userId }, data: { lastLoginAt: new Date() } });
+    if (upgrade) await this.rehash(upgrade.id, upgrade.from, data.credential);
     return this.viewWithProfile(after);
+  }
+  /**
+   * Upgrades a legacy password hash after a successful login. The write only applies while the
+   * row still holds the hash that was verified, so concurrent logins or a password change in
+   * between are never overwritten. Failure is logged and ignored: the next login retries.
+   */
+  private async rehash(id: string, from: string, password: string) {
+    try {
+      const next = await passwordHashAsync(password);
+      await this.db.user.updateMany({
+        where: { id, passwordHash: from },
+        data: { passwordHash: next },
+      });
+    } catch (error) {
+      this.logger.warn(`Password rehash skipped: ${(error as Error)?.name ?? 'error'}`);
+    }
   }
   @AllowWhilePasswordChange()
   @Post('logout')

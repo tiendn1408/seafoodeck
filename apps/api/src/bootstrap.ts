@@ -1,5 +1,5 @@
 import { Db } from './db';
-import { passwordHash } from './security';
+import { passwordHashAsync } from './security';
 import { ensureAdmin } from './users';
 async function main() {
   const db = new Db();
@@ -7,7 +7,11 @@ async function main() {
     if (!process.env.ADMIN_PASSWORD || process.env.ADMIN_PASSWORD.length < 16)
       throw Error('Set a strong ADMIN_PASSWORD first.');
     const username = process.env.ADMIN_USERNAME ?? 'owner';
-    const result = await ensureAdmin(db, username, passwordHash(process.env.ADMIN_PASSWORD));
+    const result = await ensureAdmin(
+      db,
+      username,
+      await passwordHashAsync(process.env.ADMIN_PASSWORD),
+    );
     console.log(
       result === 'exists'
         ? 'Administrator exists; credentials were not overwritten.'

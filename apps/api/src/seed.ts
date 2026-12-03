@@ -4,7 +4,7 @@ import path from 'node:path';
 import { Db } from './db';
 import { Catalog, ItemData, Kind } from './catalog';
 import { Media } from './media';
-import { passwordHash } from './security';
+import { passwordHashAsync } from './security';
 import { ensureAdmin } from './users';
 interface Pack {
   species: {
@@ -67,7 +67,7 @@ async function main() {
     await ensureAdmin(
       db,
       process.env.ADMIN_USERNAME ?? 'owner',
-      passwordHash(process.env.ADMIN_PASSWORD),
+      await passwordHashAsync(process.env.ADMIN_PASSWORD),
     );
     const existing = await db.setting.findUnique({ where: { id: 'current:internal' } });
     if (existing) {

@@ -32,7 +32,7 @@ import {
   AccessGuard,
   ActorRequest,
   requireRole,
-  passwordHash,
+  passwordHashAsync,
   passwordMinFor,
 } from './security';
 import { CreatedUserResponse } from './contract';
@@ -103,7 +103,7 @@ export class AdminExtraController {
         data: {
           username: dto.username,
           role: dto.role,
-          passwordHash: passwordHash(dto.password),
+          passwordHash: await passwordHashAsync(dto.password),
           displayName: dto.displayName || null,
           mustChangePassword: dto.mustChangePassword ?? false,
         },

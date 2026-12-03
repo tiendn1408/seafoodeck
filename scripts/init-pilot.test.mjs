@@ -36,3 +36,11 @@ test('deploy/pilot.env.example names the same keys and no WEB_IMAGE_REF', () => 
   for (const key of ['EDGE_IMAGE_REF', 'LEARNER_IMAGE_REF', 'STUDIO_IMAGE_REF']) assert.match(raw, new RegExp(`^${key}=`, 'm'));
   assert.doesNotMatch(raw, /WEB_IMAGE_REF/);
 });
+
+test('fresh installs get a random admin-xxxxxx username, never owner', () => {
+  const a = initEnv();
+  const b = initEnv();
+  assert.match(a.ADMIN_USERNAME, /^admin-[a-z0-9]{6}$/);
+  assert.match(b.ADMIN_USERNAME, /^admin-[a-z0-9]{6}$/);
+  assert.notEqual(a.ADMIN_USERNAME, b.ADMIN_USERNAME);
+});
