@@ -9,6 +9,7 @@ import {
   type MeHome,
 } from './api';
 import { confirmLeave, leaveGuarded, setLeaveGuard } from './leaveGuard';
+import { installClientErrors, setClientErrorsEnabled } from './clientErrors';
 import { stopAudio } from './Media';
 import { ErrorNote } from '../learner/ErrorNote';
 import { ChangePassword } from '../learner/ChangePassword';
@@ -118,6 +119,10 @@ export default function PilotApp() {
   const signedIn = kind !== 'guest';
   // Only an authenticated session can be forced; a flag raised while a guest never sticks.
   const forced = !!auth && signedIn && (mustChange || auth.mustChangePassword === true);
+  // Browser errors are logged for account students only (the API accepts no one else).
+  useEffect(() => installClientErrors(), []);
+  const reportErrors = kind === 'student' && !forced;
+  useEffect(() => setClientErrorsEnabled(reportErrors), [reportErrors]);
   const loginShown = !!auth && !forced && !signedIn;
   // A route this kind may not open goes back to home (replace, so Back does not bounce).
   const permitted = !auth || forced || routeAllowed(kind, route);

@@ -270,6 +270,29 @@ let csrf = '';
 export function setCsrf(value: string) {
   csrf = value;
 }
+/** The current CSRF token (for requests sent outside `api`, such as the error reporter). */
+export function csrfToken(): string {
+  return csrf;
+}
+type ApiFailureReporter = (method: string, path: string, status: number) => void;
+let failureReporter: ApiFailureReporter | null = null;
+/**
+ * Called for every failed request (status 0 when the server could not be reached; never for an
+ * abort). Only the method, the path and the status are passed: never the body or the answer.
+ */
+export function setApiFailureReporter(fn: ApiFailureReporter | null): () => void {
+  failureReporter = fn;
+  return () => {
+    if (fn && failureReporter === fn) failureReporter = null;
+  };
+}
+function failed(method: string, path: string, status: number) {
+  try {
+    failureReporter?.(method, path, status);
+  } catch {
+    // A reporter must never change how a request fails.
+  }
+}
 type AuthRequiredHandler = (code: string) => void;
 let authRequired: AuthRequiredHandler | null = null;
 /** Called for any API response carrying code MUST_CHANGE_PASSWORD. */
@@ -297,9 +320,10 @@ export async function api<T>(
   method?: 'POST' | 'PATCH' | 'DELETE',
 ): Promise<T> {
   let response: Response;
+  const verb = body === undefined ? 'GET' : (method ?? 'POST');
   try {
     response = await fetch('/api/v1' + path, {
-      method: body === undefined ? 'GET' : (method ?? 'POST'),
+      method: verb,
       credentials: 'same-origin',
       headers:
         body === undefined
@@ -313,18 +337,21 @@ export async function api<T>(
     });
   } catch (e) {
     if ((e as Error).name === 'AbortError') throw e;
+    failed(verb, path, 0);
     throw new ApiError('Không kết nối được máy chủ. Kiểm tra mạng và thử lại.', 0);
   }
   let data;
   try {
     data = await response.json();
   } catch {
+    failed(verb, path, response.status);
     throw new ApiError(
       'API trả phản hồi không hợp lệ; kiểm tra proxy và máy chủ.',
       response.status,
     );
   }
   if (!response.ok) {
+    failed(verb, path, response.status);
     const code = typeof data?.code === 'string' ? data.code : undefined;
     if (code === 'MUST_CHANGE_PASSWORD') authRequired?.(code);
     if (response.status === 401 && !path.startsWith('/auth/')) unauthorized?.();

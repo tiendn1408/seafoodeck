@@ -874,3 +874,60 @@ describe('PilotApp 401 on a signed-in route', () => {
     expect(body).toEqual({ mode: 'review', kind: 'en', limit: 1 });
   });
 });
+
+describe('PilotApp browser error log', () => {
+  const reject = (message: string) => {
+    const e = new Event('unhandledrejection');
+    Object.defineProperty(e, 'reason', { get: () => new Error(message) });
+    window.dispatchEvent(e);
+  };
+  const reported = () =>
+    inits
+      .filter((_, i) => calls[i] === 'POST /client-events')
+      .map((init) => ({
+        body: JSON.parse(String(init!.body)),
+        csrf: (init!.headers as Record<string, string>)['X-CSRF-Token'],
+      }));
+
+  it('a student session reports uncaught rejections with its csrf; logout stops it', async () => {
+    routes['GET /auth/me'] = () => json(view('student'));
+    routes['GET /me/home'] = () => json(meHome(null));
+    routes['GET /catalog/overview'] = () => json(overview);
+    routes['POST /client-events'] = () => Promise.resolve(new Response(null, { status: 204 }));
+    routes['POST /auth/logout'] = () => json(view('guest'));
+    const host = mount(<PilotApp />);
+    await tick();
+    await tick();
+    reject('student boom');
+    await tick();
+    expect(reported()).toEqual([
+      {
+        body: { kind: 'unhandledrejection', message: 'Error: student boom', page: '/home' },
+        csrf: 'c-student',
+      },
+    ]);
+    await click(button(host, 'Đăng xuất'));
+    await tick();
+    reject('after logout');
+    await tick();
+    expect(reported()).toHaveLength(1);
+  });
+
+  it('trial and forced-password sessions never report', async () => {
+    routes['GET /auth/me'] = () => json(view('learner', { userId: undefined }));
+    routes['GET /catalog/overview'] = () => json(overview);
+    mount(<PilotApp />);
+    await tick();
+    await tick();
+    reject('trial boom');
+    await tick();
+    unmountAll();
+    routes['GET /auth/me'] = () => json(view('student', { mustChangePassword: true }));
+    mount(<PilotApp />);
+    await tick();
+    await tick();
+    reject('forced boom');
+    await tick();
+    expect(calls).not.toContain('POST /client-events');
+  });
+});
