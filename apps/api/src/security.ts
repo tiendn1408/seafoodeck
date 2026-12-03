@@ -353,13 +353,13 @@ export class LoginLimiter {
   }
   private guests = new Map<string, { count: number; until: number }>();
   /**
-   * GET /auth/me without a live session creates a guest session row: 30 / minute per IP, then a
+   * GET /auth/me without a live session creates a guest session row: 120 / minute per IP, then a
    * generic 429 (no row). Requests that carry a live session never reach this.
    */
   checkGuest(ip: string, now = Date.now()) {
     for (const [key, b] of this.guests) if (b.until <= now) this.guests.delete(key);
     const bucket = this.guests.get(ip) ?? { count: 0, until: now + 60000 };
-    if (bucket.count >= 30)
+    if (bucket.count >= 120)
       throw new HttpException('Quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.', 429);
     bucket.count++;
     this.guests.set(ip, bucket);

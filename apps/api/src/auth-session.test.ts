@@ -179,11 +179,11 @@ const statusOf = async (p: Promise<unknown>) => {
   }
 };
 
-test('GET /auth/me without a cookie: 30 per minute per IP, then a generic 429', async () => {
+test('GET /auth/me without a cookie: 120 per minute per IP, then a generic 429', async () => {
   const limiter = new LoginLimiter();
   const { db, created } = fakeDb(null);
-  for (let i = 0; i < 30; i++) assert.equal(await statusOf(me(db, limiter, reqWith())), 200);
-  assert.equal(created.length, 30, 'each first load gets its guest session');
+  for (let i = 0; i < 120; i++) assert.equal(await statusOf(me(db, limiter, reqWith())), 200);
+  assert.equal(created.length, 120, 'each first load gets its guest session');
   try {
     await me(db, limiter, reqWith());
     assert.fail('expected 429');
@@ -192,14 +192,14 @@ test('GET /auth/me without a cookie: 30 per minute per IP, then a generic 429', 
     assert.equal(h.getStatus(), 429);
     assert.equal(h.getResponse(), 'Quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.');
   }
-  assert.equal(created.length, 30, 'no session row once limited');
+  assert.equal(created.length, 120, 'no session row once limited');
   assert.equal(await statusOf(me(db, limiter, reqWith(undefined, '10.0.0.2'))), 200, 'other IP');
 });
 
 test('an unknown or expired cookie counts like no cookie', async () => {
   const limiter = new LoginLimiter();
   const { db } = fakeDb(null);
-  for (let i = 0; i < 30; i++) await me(db, limiter, reqWith('stale-token'));
+  for (let i = 0; i < 120; i++) await me(db, limiter, reqWith('stale-token'));
   assert.equal(await statusOf(me(db, limiter, reqWith('stale-token'))), 429);
 });
 
@@ -209,7 +209,7 @@ test('a valid session is never limited and does not use the budget', async () =>
   for (let i = 0; i < 40; i++)
     assert.equal(await statusOf(me(live.db, limiter, reqWith(TOKEN))), 200);
   const none = fakeDb(null);
-  for (let i = 0; i < 30; i++)
+  for (let i = 0; i < 120; i++)
     assert.equal(await statusOf(me(none.db, limiter, reqWith())), 200, `first load ${i + 1}`);
   // Over the budget, a learner who already has a session still loads.
   assert.equal(await statusOf(me(none.db, limiter, reqWith())), 429);
@@ -219,7 +219,7 @@ test('a valid session is never limited and does not use the budget', async () =>
 test('the cookie-less budget refills after a minute', () => {
   const limiter = new LoginLimiter();
   const t0 = 1_000_000;
-  for (let i = 0; i < 30; i++) limiter.checkGuest('10.0.0.9', t0);
+  for (let i = 0; i < 120; i++) limiter.checkGuest('10.0.0.9', t0);
   assert.throws(() => limiter.checkGuest('10.0.0.9', t0 + 59000), { status: 429 });
   assert.doesNotThrow(() => limiter.checkGuest('10.0.0.9', t0 + 60001));
 });
