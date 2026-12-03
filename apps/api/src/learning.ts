@@ -29,6 +29,7 @@ import {
 import { validateSteps, type HsStep } from './hs';
 import { imageQuizChoices } from './quiz-media';
 import { budgetFor, clockOf, verdict, type Clock } from './session-clock';
+import { afterAnswer, clipUserAgent } from './session-log';
 type Option = { id: string; label: string };
 /** A guide step in a question's private JSON; `picked` is the learner's first, final pick. */
 export interface PrivateStep {
@@ -282,6 +283,16 @@ async function contentVersions(
   }
   return versions;
 }
+/** Counts a newly stored attempt in the session's log; sessions started before the log have none. */
+async function logAnswer(
+  tx: Prisma.TransactionClient,
+  sessionId: string,
+  answer: { timedOut: boolean; at: Date },
+) {
+  const log = await tx.sessionLog.findUnique({ where: { id: sessionId } });
+  if (!log) return;
+  await tx.sessionLog.update({ where: { id: sessionId }, data: afterAnswer(log, answer) });
+}
 @Injectable()
 export class Learning {
   constructor(
@@ -324,7 +335,52 @@ export class Learning {
     focusCaseId?: string,
     limit = 8,
     timed = false,
+    userAgent?: string | string[],
   ) {
+    const built = await this.build(
+      actor,
+      mode,
+      kind,
+      revisionId,
+      reviewOf,
+      reviewTargets,
+      focusTarget,
+      focusCaseId,
+      limit,
+      timed,
+    );
+    const userId = studentId(actor);
+    if (userId) {
+      const at = new Date(this.now());
+      await this.db.sessionLog.create({
+        data: {
+          id: built.id,
+          userId,
+          mode,
+          startedAt: at,
+          lastActivityAt: at,
+          userAgent: clipUserAgent(userAgent),
+          timed: built.timeBudgetMs != null,
+          budgetMs: built.timeBudgetMs,
+          questionCount: built.questionCount,
+        },
+      });
+    }
+    return this.view(actor, built.id);
+  }
+  /** Builds and stores a game session (no SessionLog: review builds throwaway sessions here). */
+  private async build(
+    actor: AuthSession,
+    mode: string,
+    kind: Kind,
+    revisionId: string | undefined,
+    reviewOf: string | undefined,
+    reviewTargets: { targetId: string; skill: string }[] | undefined,
+    focusTarget: boolean,
+    focusCaseId: string | undefined,
+    limit: number,
+    timed: boolean,
+  ): Promise<{ id: string; timeBudgetMs: number | null; questionCount: number }> {
     if (
       !['flashcard', 'match', 'image', 'hs', 'full', 'review', 'listening'].includes(mode) ||
       !['en', 'ja', 'scientific'].includes(kind)
@@ -361,7 +417,7 @@ export class Learning {
         });
         let temporary: { id: string };
         try {
-          temporary = await this.start(
+          temporary = await this.build(
             actor,
             nextMode,
             (direction ?? target.targetId.split('/listening/')[1] ?? 'en') as Kind,
@@ -370,6 +426,8 @@ export class Learning {
             undefined,
             true,
             category === 'hs' ? target.targetId : undefined,
+            8,
+            false,
           );
         } catch (e) {
           // Server-chosen items that no longer have enough data are skipped silently.
@@ -613,17 +671,18 @@ export class Learning {
     if (!questions.length && serverChosen)
       throw new BadRequestException('Chưa có mục nào đến hạn ôn.');
     if (!questions.length) throw new BadRequestException('Không có câu hỏi hợp lệ.');
+    const timeBudgetMs = budgetFor(
+      mode,
+      timed,
+      questions.map((q) => q.type),
+    );
     const session = await this.db.gameSession.create({
       data: {
         actorId: actor.id,
         releaseId: release.id,
         mode,
         ...(retryOf ? { reviewOfId: retryOf } : {}),
-        timeBudgetMs: budgetFor(
-          mode,
-          timed,
-          questions.map((q) => q.type),
-        ),
+        timeBudgetMs,
         expiresAt: new Date(Date.now() + Number(process.env.GAME_TTL_MINUTES ?? 120) * 60000),
         questions: {
           create: questions.map((q, position) => ({
@@ -633,7 +692,7 @@ export class Learning {
         },
       },
     });
-    return this.view(actor, session.id);
+    return { id: session.id, timeBudgetMs, questionCount: questions.length };
   }
   async session(actor: AuthSession, id: string) {
     const session = await this.db.gameSession.findFirst({
@@ -945,6 +1004,7 @@ export class Learning {
                 ctx,
                 buildLogRows(ctx, { ...result, items: logItems }, (id) => versions.get(id)),
               );
+              await logAnswer(tx, s.id, { timedOut, at: new Date(now) });
             }
             return created;
           },

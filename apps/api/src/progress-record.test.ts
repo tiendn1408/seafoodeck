@@ -549,9 +549,9 @@ const root = path.join(__dirname, '..');
 const modelBlock = (schema: string, name: string) =>
   schema.slice(schema.indexOf(`model ${name} {`)).split('\n}')[0];
 
-test('LearningAttempt/ReviewProgress hang off User only, not sessions', () => {
+test('LearningAttempt/ReviewProgress/SessionLog hang off User only, not sessions', () => {
   const schema = readFileSync(path.join(root, 'prisma/schema.prisma'), 'utf8');
-  for (const name of ['LearningAttempt', 'ReviewProgress']) {
+  for (const name of ['LearningAttempt', 'ReviewProgress', 'SessionLog']) {
     const block = modelBlock(schema, name);
     const relations = block.split('\n').filter((l) => l.includes('@relation'));
     assert.deepEqual(
@@ -561,12 +561,14 @@ test('LearningAttempt/ReviewProgress hang off User only, not sessions', () => {
     );
   }
   for (const name of ['AuthSession', 'GameSession', 'Question', 'Attempt'])
-    assert.doesNotMatch(modelBlock(schema, name), /LearningAttempt|ReviewProgress/);
+    assert.doesNotMatch(modelBlock(schema, name), /LearningAttempt|ReviewProgress|SessionLog/);
+  // SessionLog goes with its student (cascade) but outlives the game and auth sessions.
+  assert.match(modelBlock(schema, 'SessionLog'), /@relation\([^)]*onDelete: Cascade\)/);
 });
 
 test('maintenance and re-login do not delete the durable log', () => {
   for (const file of ['maintenance.ts', 'auth.controller.ts']) {
     const source = readFileSync(path.join(root, 'src', file), 'utf8');
-    assert.doesNotMatch(source, /learningAttempt|reviewProgress|user\.delete/, file);
+    assert.doesNotMatch(source, /learningAttempt|reviewProgress|sessionLog|user\.delete/, file);
   }
 });

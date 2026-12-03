@@ -352,6 +352,34 @@ export class ManagerLearnerResponse {
   @ApiProperty() createdAt!: string;
   @ApiProperty({ nullable: true, type: String }) lastLoginAt!: string | null;
 }
+export class LearnerSessionResponse {
+  @ApiProperty({ description: 'Game session id (the session itself may already be deleted).' })
+  id!: string;
+  @ApiProperty() mode!: string;
+  @ApiProperty() startedAt!: string;
+  @ApiProperty() lastActivityAt!: string;
+  @ApiProperty({ nullable: true, type: String }) endedAt!: string | null;
+  @ApiProperty({ nullable: true, enum: ['completed', 'timeout'], type: String })
+  endReason!: 'completed' | 'timeout' | null;
+  @ApiProperty({
+    enum: ['completed', 'timeout', 'active', 'abandoned'],
+    description:
+      'completed/timeout once ended; otherwise active with activity in the last 30 min, else abandoned.',
+  })
+  status!: 'completed' | 'timeout' | 'active' | 'abandoned';
+  @ApiProperty() answered!: number;
+  @ApiProperty() total!: number;
+  @ApiProperty() timedOut!: number;
+  @ApiProperty() timed!: boolean;
+  @ApiProperty({
+    description: 'Short label from the User-Agent, e.g. "Safari · iPhone", or "Không rõ".',
+  })
+  device!: string;
+}
+export class LearnerSessionsResponse {
+  @ApiProperty({ type: [LearnerSessionResponse], description: 'Newest first, at most 20.' })
+  sessions!: LearnerSessionResponse[];
+}
 export class LearnerRowResponse {
   @ApiProperty() id!: string;
   @ApiProperty() username!: string;

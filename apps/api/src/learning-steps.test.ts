@@ -124,6 +124,7 @@ function harness(q: PrivateQuestion = stepsQ) {
       createMany: async ({ data }: { data: unknown[] }) => ({ count: data.length }),
     },
     reviewProgress: { findUnique: async () => null, upsert: async () => undefined },
+    sessionLog: { findUnique: async () => null },
   };
   const db = {
     gameSession: {
@@ -149,6 +150,7 @@ function harness(q: PrivateQuestion = stepsQ) {
     revision: { findMany: async () => [], findFirst: async () => null },
     tradeScenario: { findMany: async () => [] },
     reviewProgress: { findMany: async () => [] },
+    sessionLog: { create: async () => ({}) },
     $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
   } as unknown as Db;
   const catalog = { current: async () => ({ id: 'r1', internal: false }) } as unknown as Catalog;
@@ -601,6 +603,7 @@ async function startHs(datas: Record<string, unknown>[]) {
       }),
     },
     mediaAsset: { findUnique: async () => null },
+    sessionLog: { create: async () => ({}) },
   } as unknown as Db;
   const catalog = { current: async () => ({ id: 'r1', internal: false }) } as unknown as Catalog;
   const learning = new Learning(db, catalog, {} as Media, {} as ProgressService);

@@ -198,6 +198,7 @@ export class LearningController {
       undefined,
       dto.limit,
       dto.timed === true,
+      req.headers['user-agent'],
     );
   }
   @ApiOkResponse({ type: GameResponse })

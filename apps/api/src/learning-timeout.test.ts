@@ -118,9 +118,13 @@ function harness(
     now?: number;
     /** Extra never-shown image questions q2, q3, ... after q1. */
     extraUnshown?: number;
+    /** Seed a SessionLog row for 'sess' (a session started after the log existed). */
+    log?: boolean;
   } = {},
 ) {
   const attempts: Stored[] = [];
+  const sessionLogs = new Map<string, Record<string, unknown>>();
+  const startedSessions: Record<string, unknown>[] = [];
   const logs: Record<string, unknown>[] = [];
   const progress: Record<string, unknown>[] = [];
   const makeRow = (id: string, position: number, shownAt: Date | null) => ({
@@ -137,6 +141,27 @@ function harness(
     row,
     ...Array.from({ length: opts.extraUnshown ?? 0 }, (_, i) => makeRow(`q${i + 2}`, i + 1, null)),
   ];
+  if (opts.log)
+    sessionLogs.set('sess', {
+      id: 'sess',
+      userId: 'u1',
+      mode: 'image',
+      startedAt: new Date(0),
+      lastActivityAt: new Date(0),
+      endedAt: null,
+      endReason: null,
+      userAgent: '',
+      timed: opts.budgetMs != null,
+      budgetMs: opts.budgetMs ?? null,
+      questionCount: rows.length,
+      answeredCount: 0,
+      timedOutCount: 0,
+    });
+  const sessionLog = {
+    findUnique: async ({ where }: { where: { id: string } }) => sessionLogs.get(where.id) ?? null,
+    update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) =>
+      Object.assign(sessionLogs.get(where.id)!, data),
+  };
   const session = {
     id: 'sess',
     actorId: 'a1',
@@ -185,9 +210,28 @@ function harness(
       findUnique: async () => null,
       upsert: async ({ create }: { create: Record<string, unknown> }) => void progress.push(create),
     },
+    sessionLog,
   };
   const db = {
-    gameSession: { findFirst: async () => session },
+    gameSession: {
+      findFirst: async () => session,
+      create: async ({ data }: { data: Record<string, unknown> }) => (
+        startedSessions.push(data),
+        { id: 'sess' }
+      ),
+    },
+    sessionLog: {
+      create: async ({ data }: { data: Record<string, unknown> & { id: string } }) => {
+        if (sessionLogs.has(data.id)) throw Object.assign(new Error('unique'), { code: 'P2002' });
+        sessionLogs.set(data.id, {
+          endedAt: null,
+          endReason: null,
+          answeredCount: 0,
+          timedOutCount: 0,
+          ...data,
+        });
+      },
+    },
     question: {
       updateMany: async ({
         where,
@@ -240,7 +284,7 @@ function harness(
   const learning = new Learning(db, catalog, {} as Media, svc);
   const clock = { now: opts.now ?? Date.now() };
   learning.now = () => clock.now;
-  return { learning, attempts, logs, progress, row, clock };
+  return { learning, attempts, logs, progress, row, clock, sessionLogs, startedSessions };
 }
 const submit = (h: ReturnType<typeof harness>, key: string, answer: Record<string, unknown>) =>
   h.learning.submit(student, 'sess', 'q1', key, answer) as Promise<Record<string, unknown>>;
@@ -571,17 +615,160 @@ test('StartDto: timed must be a real boolean; a string "true" is a 400', async (
   assert.equal((await validStart({ mode: 'image' })).ok, true);
 });
 
-test('LearningController.start passes timed through to Learning.start (false when absent)', async () => {
+test('LearningController.start passes timed and the User-Agent through to Learning.start', async () => {
   const calls: unknown[][] = [];
   const learning = {
     start: async (...args: unknown[]) => (calls.push(args), { id: 'g' }),
   } as unknown as Learning;
   const ctrl = new LearningController(learning);
-  const req = { actor: student } as ActorRequest;
+  const req = { actor: student, headers: { 'user-agent': 'UA/1' } } as unknown as ActorRequest;
   await ctrl.start(req, Object.assign(new StartDto(), { mode: 'image', timed: true }) as never);
-  await ctrl.start(req, Object.assign(new StartDto(), { mode: 'image' }) as never);
+  await ctrl.start(
+    { actor: student, headers: {} } as unknown as ActorRequest,
+    Object.assign(new StartDto(), { mode: 'image' }) as never,
+  );
   assert.equal(calls[0][0], student);
   assert.equal(calls[0][1], 'image');
-  assert.equal(calls[0].at(-1), true);
-  assert.equal(calls[1].at(-1), false);
+  // (actor, mode, kind, revisionId, reviewOf, reviewTargets, focusTarget, focusCaseId, limit,
+  //  timed, userAgent)
+  assert.equal(calls[0].length, 11);
+  assert.equal(calls[0][9], true);
+  assert.equal(calls[0][10], 'UA/1');
+  assert.equal(calls[1][9], false);
+  assert.equal(calls[1][10], undefined);
+});
+
+// ---- SessionLog: written at start for students, updated in the attempt transaction ----
+
+const IPHONE =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+/** A retry session (reviewOf) of the harness session: q1 answered wrong first. */
+const startRetry = async (
+  h: ReturnType<typeof harness>,
+  actor: AuthSession,
+  userAgent?: string | string[],
+) => {
+  await h.learning.submit(actor, 'sess', 'q1', 'wrong-key-0001', { optionId: 'o-wrong' });
+  h.sessionLogs.clear();
+  return h.learning.start(
+    actor,
+    'review',
+    'en',
+    undefined,
+    'sess',
+    undefined,
+    false,
+    undefined,
+    8,
+    false,
+    userAgent,
+  );
+};
+
+test('session log: start writes one row for a student with the request User-Agent (cut to 200)', async () => {
+  const h = harness(imageQ, { now: T0 });
+  await startRetry(h, student, ' ' + IPHONE + 'x'.repeat(300));
+  assert.equal(h.startedSessions.length, 1);
+  assert.deepEqual(h.sessionLogs.get('sess'), {
+    id: 'sess',
+    userId: 'u1',
+    mode: 'review',
+    startedAt: new Date(T0),
+    lastActivityAt: new Date(T0),
+    endedAt: null,
+    endReason: null,
+    userAgent: (IPHONE + 'x'.repeat(300)).slice(0, 200),
+    timed: false,
+    budgetMs: null,
+    questionCount: 1,
+    answeredCount: 0,
+    timedOutCount: 0,
+  });
+  const none = harness(imageQ, { now: T0 });
+  await startRetry(none, student);
+  assert.equal(none.sessionLogs.get('sess')?.userAgent, '');
+});
+
+test('session log: invite-code learners and staff write no row, at start or on answers', async () => {
+  for (const role of ['learner', 'editor', 'manager', 'admin']) {
+    const actor = { ...student, role, userId: role === 'learner' ? null : 'x1' } as AuthSession;
+    const h = harness(imageQ, { now: T0 });
+    await startRetry(h, actor, IPHONE);
+    assert.equal(h.sessionLogs.size, 0, role);
+    await h.learning.submit(actor, 'sess', 'q1', 'other-key-0001', { optionId: 'o-wrong' });
+    assert.equal(h.sessionLogs.size, 0, role);
+  }
+});
+
+test('session log: each answer counts and moves lastActivityAt; the last one ends "completed"', async () => {
+  const h = harness(imageQ, { log: true, now: T0, extraUnshown: 1 });
+  await submit(h, 'option-key-0001', { optionId: 'o-right' });
+  assert.deepEqual(
+    (({ answeredCount, timedOutCount, lastActivityAt, endedAt, endReason }) => ({
+      answeredCount,
+      timedOutCount,
+      lastActivityAt,
+      endedAt,
+      endReason,
+    }))(h.sessionLogs.get('sess')!),
+    {
+      answeredCount: 1,
+      timedOutCount: 0,
+      lastActivityAt: new Date(T0),
+      endedAt: null,
+      endReason: null,
+    },
+  );
+  h.clock.now = T0 + 9_000;
+  await h.learning.submit(student, 'sess', 'q2', 'option-key-0002', { optionId: 'o-wrong' });
+  const log = h.sessionLogs.get('sess')!;
+  assert.equal(log.answeredCount, 2);
+  assert.deepEqual(log.lastActivityAt, new Date(T0 + 9_000));
+  assert.deepEqual(log.endedAt, new Date(T0 + 9_000));
+  assert.equal(log.endReason, 'completed');
+});
+
+test('session log: a timed session whose clock ran out ends "timeout" (forced and client timeouts)', async () => {
+  // Budget 2 x 15 s; q1 on screen for 33 s: its answer is forced, then q2's client timeout is
+  // accepted (clock already out) and closes the session.
+  const h = harness(imageQ, {
+    log: true,
+    budgetMs: 30_000,
+    shownAt: new Date(T0),
+    now: T0 + 33_000,
+    extraUnshown: 1,
+  });
+  const forced = await submit(h, 'option-key-0001', { optionId: 'o-right' });
+  assert.equal(forced.timedOut, true);
+  assert.equal(h.sessionLogs.get('sess')!.timedOutCount, 1);
+  assert.equal(h.sessionLogs.get('sess')!.endedAt, null);
+  await h.learning.submit(student, 'sess', 'q2', 'timeout-key-0002', { timeout: true });
+  const log = h.sessionLogs.get('sess')!;
+  assert.equal(log.answeredCount, 2);
+  assert.equal(log.timedOutCount, 2);
+  assert.equal(log.endReason, 'timeout');
+  assert.deepEqual(log.endedAt, new Date(T0 + 33_000));
+});
+
+test('session log: a 409 and replays (same or other key) change nothing', async () => {
+  const h = harness(imageQ, {
+    log: true,
+    budgetMs: 45_000,
+    shownAt: new Date(T0),
+    now: T0 + 5_000,
+  });
+  await conflictBody(submit(h, 'timeout-key-0001', { timeout: true }));
+  assert.equal(h.sessionLogs.get('sess')!.answeredCount, 0);
+  await submit(h, 'option-key-0001', { optionId: 'o-right' });
+  await submit(h, 'option-key-0001', { optionId: 'o-right' });
+  await submit(h, 'option-key-0002', { optionId: 'o-right' });
+  assert.equal(h.sessionLogs.get('sess')!.answeredCount, 1);
+  assert.equal(h.sessionLogs.get('sess')!.endReason, 'completed');
+});
+
+test('session log: a session started before the log existed still grades (no row, no error)', async () => {
+  const h = harness();
+  const r = await submit(h, 'option-key-0001', { optionId: 'o-right' });
+  assert.equal(r.correct, true);
+  assert.equal(h.sessionLogs.size, 0);
 });

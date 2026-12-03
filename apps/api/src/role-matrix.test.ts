@@ -107,6 +107,7 @@ const EXPECTED: Record<string, Role[] | 'public'> = {
   'GET /manager/learners/:id/review': MANAGER,
   'GET /manager/learners/:id/progress': MANAGER,
   'GET /manager/learners/:id/mastery': MANAGER,
+  'GET /manager/learners/:id/sessions': MANAGER,
   'GET /manager/feedback': MANAGER,
   'POST /manager/feedback/:id/seen': MANAGER,
   'GET /manager/report': MANAGER,

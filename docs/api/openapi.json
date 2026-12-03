@@ -1073,6 +1073,41 @@
         ]
       }
     },
+    "/api/v1/manager/learners/{id}/sessions": {
+      "get": {
+        "operationId": "ManagerController_sessions",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearnerSessionsResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "seafoodeck_session": []
+          }
+        ],
+        "tags": [
+          "Manager"
+        ]
+      }
+    },
     "/api/v1/manager/feedback": {
       "get": {
         "operationId": "ManagerController_feedback",
@@ -3578,6 +3613,91 @@
           "disabled",
           "createdAt",
           "lastLoginAt"
+        ]
+      },
+      "LearnerSessionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Game session id (the session itself may already be deleted)."
+          },
+          "mode": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "lastActivityAt": {
+            "type": "string"
+          },
+          "endedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "endReason": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "completed",
+              "timeout"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "timeout",
+              "active",
+              "abandoned"
+            ],
+            "description": "completed/timeout once ended; otherwise active with activity in the last 30 min, else abandoned."
+          },
+          "answered": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "timedOut": {
+            "type": "number"
+          },
+          "timed": {
+            "type": "boolean"
+          },
+          "device": {
+            "type": "string",
+            "description": "Short label from the User-Agent, e.g. \"Safari · iPhone\", or \"Không rõ\"."
+          }
+        },
+        "required": [
+          "id",
+          "mode",
+          "startedAt",
+          "lastActivityAt",
+          "endedAt",
+          "endReason",
+          "status",
+          "answered",
+          "total",
+          "timedOut",
+          "timed",
+          "device"
+        ]
+      },
+      "LearnerSessionsResponse": {
+        "type": "object",
+        "properties": {
+          "sessions": {
+            "description": "Newest first, at most 20.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LearnerSessionResponse"
+            }
+          }
+        },
+        "required": [
+          "sessions"
         ]
       },
       "FeedbackContextResponse": {

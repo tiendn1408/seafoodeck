@@ -31,6 +31,7 @@ import {
   FeedbackSeenResponse,
   ReportResponse,
   LearnerPageResponse,
+  LearnerSessionsResponse,
   ManagerLearnerResponse,
   MeMasteryEntryResponse,
   MeProgressResponse,
@@ -41,6 +42,7 @@ import type { LearnerMetrics } from './progress-manager';
 import { inLast7Days } from './progress-manager';
 import { AccessGuard, ActorRequest, requireManager } from './security';
 import { buildReport, REPORT_DAYS, windowStart, type ReportDays } from './report';
+import { deviceLabel, sessionStatus } from './session-log';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const bool = ({ value }: { value: unknown }) => value === true || value === 'true';
@@ -57,6 +59,7 @@ type LearnerSort = (typeof LEARNER_SORTS)[number];
 export const LEARNER_FILTERS = ['idle7d', 'overdue', 'disabled'] as const;
 export const MAX_LEARNER_LIMIT = 200;
 export const DEFAULT_LEARNER_LIMIT = 50;
+export const SESSION_LOG_LIMIT = 20;
 
 export class LearnersQuery {
   @ApiProperty({ required: false, enum: LEARNER_SORTS, default: 'lastStudyAt' })
@@ -314,6 +317,34 @@ export class ManagerController {
   @Get('learners/:id/mastery')
   async mastery(@Req() req: ActorRequest, @Param('id') id: string) {
     return this.svc.mastery(req.actor, this.now(), (await this.student(req, id)).id);
+  }
+  /** The learner's last 20 game sessions from the durable SessionLog, newest first. */
+  @ApiOkResponse({ type: LearnerSessionsResponse })
+  @Get('learners/:id/sessions')
+  async sessions(@Req() req: ActorRequest, @Param('id') id: string) {
+    const userId = (await this.student(req, id)).id;
+    const now = this.now();
+    const rows = await this.db.sessionLog.findMany({
+      where: { userId },
+      orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
+      take: SESSION_LOG_LIMIT,
+    });
+    return {
+      sessions: rows.map((r) => ({
+        id: r.id,
+        mode: r.mode,
+        startedAt: r.startedAt.toISOString(),
+        lastActivityAt: r.lastActivityAt.toISOString(),
+        endedAt: r.endedAt ? r.endedAt.toISOString() : null,
+        endReason: r.endedAt ? (r.endReason === 'timeout' ? 'timeout' : 'completed') : null,
+        status: sessionStatus(r, now),
+        answered: r.answeredCount,
+        total: r.questionCount,
+        timedOut: r.timedOutCount,
+        timed: r.timed,
+        device: deviceLabel(r.userAgent),
+      })),
+    };
   }
   /** Feedback inbox, newest first. Messages are returned as stored (plain text, never HTML). */
   @ApiOkResponse({ type: FeedbackPageResponse })

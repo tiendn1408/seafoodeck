@@ -138,6 +138,7 @@ model User {
   lastLoginAt DateTime?
   attempts LearningAttempt[]
   reviews ReviewProgress[]
+  sessionLogs SessionLog[]
 }
 model AuthSession {
   id String @id
@@ -161,6 +162,27 @@ model GameSession {
   actor AuthSession @relation(fields: [actorId], references: [id], onDelete: Cascade)
   release ContentRelease @relation(fields: [releaseId], references: [id])
   questions Question[]
+}
+/// Durable per-session trace for students. `id` is the GameSession id with no foreign key, so the
+/// log outlives the game session and its auth session.
+model SessionLog {
+  id String @id
+  userId String
+  mode String
+  startedAt DateTime
+  lastActivityAt DateTime
+  endedAt DateTime?
+  /// 'completed' or 'timeout' once the last question is answered; null while open.
+  endReason String?
+  /// Request User-Agent, at most 200 characters ('' when absent).
+  userAgent String
+  timed Boolean
+  budgetMs Int?
+  questionCount Int
+  answeredCount Int @default(0)
+  timedOutCount Int @default(0)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, startedAt])
 }
 model Question {
   id String @id @default(uuid())
