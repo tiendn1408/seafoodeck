@@ -161,11 +161,11 @@ Backup trước, và diễn tập trên bản sao DB trước khi chạy trên V
 
 ### F. Quyền riêng tư và giới hạn đã biết
 
-- Email được lưu làm tên đăng nhập của học viên (`User.username`). Xóa tài khoản ở Studio xóa luôn email đó khỏi bảng người dùng. Mã đăng ký đang chờ (đã băm, kèm email) chỉ sống tối đa 15 phút trừ khi được dùng sớm hơn. Email cũng đi qua Resend khi gửi thư; hãy nói rõ với học viên.
-- Không có liên kết xác minh trong thư, chỉ mã 6 số (hiệu lực 15 phút, sai 5 lần thì mã hỏng, gửi lại sau 60 giây). Thư có thể vào hộp **spam** hoặc đến chậm; cách duy nhất là "gửi lại mã".
+- Email được lưu làm tên đăng nhập của học viên (`User.username`). Xóa tài khoản ở Studio xóa luôn email đó khỏi bảng người dùng. Mã đang chờ (chỉ lưu bản băm, kèm email, không lưu mật khẩu) hết hiệu lực sau 15 phút nhưng dòng dữ liệu được dọn theo chu kỳ dọn hằng giờ (khoảng 75 phút; không dọn nếu `SESSION_CLEANUP=off`). Email cũng đi qua Resend khi gửi thư; hãy nói rõ với học viên.
+- Không có liên kết xác minh trong thư, chỉ mã 6 số (hiệu lực 15 phút, sai 5 lần thì mã hỏng, gửi lại sau 60 giây; yêu cầu gửi mã trong vòng 60 giây sau lần trước được bỏ qua âm thầm). Tên hiển thị và mật khẩu được gửi cùng mã ở bước xác nhận, không lưu trước, nên người xin mã hộ không chọn được mật khẩu. Thư có thể vào hộp **spam** hoặc đến chậm; cách duy nhất là "gửi lại mã".
 - Đặt lại mật khẩu bằng email chỉ áp dụng cho tài khoản học viên. Tài khoản nhân sự (admin, manager) **không** đặt lại bằng email; admin đặt lại ở Studio → Người dùng.
 - Yêu cầu đăng ký/đặt lại luôn trả lời giống nhau dù email đã có hay chưa, nên người lạ không dò được email nào đã đăng ký.
-- Giới hạn nằm trong bộ nhớ API (khởi động lại là xóa): mỗi IP 10 yêu cầu gửi mã mỗi giờ, mỗi email 5 thư mỗi giờ, 30 lần nhập mã mỗi giờ mỗi IP, cùng trần `SIGNUP_DAILY_CAP` mỗi ngày.
+- Giới hạn nằm trong bộ nhớ API (khởi động lại là xóa): mỗi IP 40 yêu cầu gửi mã mỗi giờ (đủ cho một lớp dùng chung wifi), mỗi email 5 thư mỗi giờ, 90 lần nhập mã mỗi giờ mỗi IP, cùng trần `SIGNUP_DAILY_CAP` mỗi ngày.
 - `MAIL_TRANSPORT=capture` chỉ để thử trên máy local: nó in cả mã đăng nhập vào log API; không dùng trên máy dùng chung.
 
 ## Backup và phục hồi

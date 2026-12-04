@@ -292,7 +292,7 @@ export function Signup({
     codeRef = useRef<HTMLInputElement>(null);
   useEffect(() => (step === 'form' ? emailRef : codeRef).current?.focus(), [step]);
   const normalised = normaliseEmail(email);
-  const request = () => requestSignup({ email: normalised, displayName: name.trim(), password });
+  const request = () => requestSignup({ email: normalised });
   const fail = (message: string, at?: RefObject<HTMLInputElement | null>) => {
     setError(message);
     at?.current?.focus();
@@ -324,7 +324,7 @@ export function Signup({
     setBusy(true);
     setError('');
     try {
-      const a = await verifySignup({ email: normalised, code });
+      const a = await verifySignup({ email: normalised, code, displayName: name.trim(), password });
       onLogin(a);
     } catch (e) {
       setError(codeFailure(e));

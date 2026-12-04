@@ -2524,22 +2524,10 @@
             "type": "string",
             "maxLength": 80,
             "description": "Trimmed and lower-cased by the server."
-          },
-          "displayName": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 80
-          },
-          "password": {
-            "type": "string",
-            "minLength": 8,
-            "maxLength": 150
           }
         },
         "required": [
-          "email",
-          "displayName",
-          "password"
+          "email"
         ]
       },
       "EmailCodeRequestedResponse": {
@@ -2567,11 +2555,23 @@
           "code": {
             "type": "string",
             "pattern": "^[0-9]{6}$"
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 150
           }
         },
         "required": [
           "email",
-          "code"
+          "code",
+          "displayName",
+          "password"
         ]
       },
       "ResetRequestDto": {

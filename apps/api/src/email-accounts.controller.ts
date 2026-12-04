@@ -32,7 +32,16 @@ class EmailField {
   @MaxLength(EMAIL_MAX, { message: EMAIL_MSG })
   email!: string;
 }
-export class SignupRequestDto extends EmailField {
+/** Only the email: the name and password are sent with the code (see SignupVerifyDto). */
+export class SignupRequestDto extends EmailField {}
+export class CodeDto extends EmailField {
+  @ApiProperty({ pattern: '^[0-9]{6}$' })
+  @IsString({ message: CODE_MSG })
+  @Matches(/^[0-9]{6}$/, { message: CODE_MSG })
+  code!: string;
+}
+/** Name and password travel with the code, so whoever requested the code cannot choose them. */
+export class SignupVerifyDto extends CodeDto {
   @ApiProperty({ minLength: 1, maxLength: 80 })
   @IsString({ message: 'Tên hiển thị cần từ 1 đến 80 ký tự.' })
   @MinLength(1, { message: 'Tên hiển thị cần từ 1 đến 80 ký tự.' })
@@ -44,14 +53,8 @@ export class SignupRequestDto extends EmailField {
   @MaxLength(150, { message: PASSWORD_MSG })
   password!: string;
 }
-export class SignupVerifyDto extends EmailField {
-  @ApiProperty({ pattern: '^[0-9]{6}$' })
-  @IsString({ message: CODE_MSG })
-  @Matches(/^[0-9]{6}$/, { message: CODE_MSG })
-  code!: string;
-}
 export class ResetRequestDto extends EmailField {}
-export class ResetConfirmDto extends SignupVerifyDto {
+export class ResetConfirmDto extends CodeDto {
   @ApiProperty({ minLength: 8, maxLength: 150 })
   @IsString({ message: PASSWORD_MSG })
   @MinLength(8, { message: PASSWORD_MSG })
@@ -78,7 +81,7 @@ export class EmailAccountsController {
   @Post('signup/request')
   async signupRequest(@Body() dto: SignupRequestDto, @Req() req: Request) {
     const { ip } = await this.gate(req, { mail: true });
-    await this.svc.requestSignup(ip, dto.email, dto.displayName, dto.password);
+    await this.svc.requestSignup(ip, dto.email);
     return { ok: true as const };
   }
 
@@ -91,7 +94,13 @@ export class EmailAccountsController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const { ip, session: before } = await this.gate(req, {});
-    const user = await this.svc.verifySignup(ip, dto.email, dto.code);
+    const user = await this.svc.verifySignup(
+      ip,
+      dto.email,
+      dto.code,
+      dto.displayName,
+      dto.password,
+    );
     // Rotate like login: a new session for the student, the previous one removed.
     const after = await this.auth.create(res, 'student', false, user.id);
     await this.db.authSession.delete({ where: { id: before.id } });

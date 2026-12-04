@@ -98,35 +98,39 @@ export class EmailAccounts {
   }
 
   /** POST signup/request. Resolves the same way for new and existing emails. */
-  async requestSignup(ip: string, rawEmail: string, rawName: string, password: string) {
+  async requestSignup(ip: string, rawEmail: string) {
     const now = this.now();
     this.limiter.request(ip, now);
+    const email = this.email(rawEmail);
+    if (this.limiter.signupCapReached(now)) throw emailTooMany();
+    if (this.limiter.mailSlot('signup', email, now) === 'cooldown') return;
+    if (await findUserByUsername(this.db, email)) {
+      this.deliver('signup-exists', alreadyRegisteredMail(email));
+      return;
+    }
+    const code = await this.storeCode('signup', email, now);
+    this.deliver('signup-code', codeMail('signup', email, code));
+  }
+
+  /** POST signup/verify: creates the student (username = email). The caller signs it in. */
+  async verifySignup(
+    ip: string,
+    rawEmail: string,
+    code: string,
+    rawName: string,
+    password: string,
+  ) {
+    const now = this.now();
+    this.limiter.attempt(ip, now);
     const email = this.email(rawEmail);
     const displayName = typeof rawName === 'string' ? rawName.trim() : '';
     if (!displayName || displayName.length > DISPLAY_NAME_MAX)
       throw new BadRequestException(`Tên hiển thị cần từ 1 đến ${DISPLAY_NAME_MAX} ký tự.`);
     this.checkPassword(password);
-    if (this.limiter.signupCapReached(now)) throw emailTooMany();
-    if (this.limiter.mailSlot('signup', email, now) === 'cooldown') return;
-    // Hashed for new and existing emails alike, so both answers cost the same.
-    const passwordHash = await this.hashPassword(password);
-    if (await findUserByUsername(this.db, email)) {
-      this.deliver('signup-exists', alreadyRegisteredMail(email));
-      return;
-    }
-    const code = await this.storeCode('signup', email, now, { passwordHash, displayName });
-    this.deliver('signup-code', codeMail('signup', email, code));
-  }
-
-  /** POST signup/verify: creates the student (username = email). The caller signs it in. */
-  async verifySignup(ip: string, rawEmail: string, code: string) {
-    const now = this.now();
-    this.limiter.attempt(ip, now);
-    const email = this.email(rawEmail);
     this.limiter.reserveSignup(now);
     try {
       const row = await this.check('signup', email, code, now);
-      if (!row.passwordHash) throw new BadRequestException(BAD_CODE);
+      const passwordHash = await this.hashPassword(password);
       return await this.db.$transaction(async (tx) => {
         if (await findUserByUsername(tx, email)) throw new ConflictException(TAKEN);
         await this.consume(tx, row.id, now);
@@ -134,9 +138,9 @@ export class EmailAccounts {
           .create({
             data: {
               username: email,
-              passwordHash: row.passwordHash!,
+              passwordHash,
               role: STUDENT,
-              displayName: row.displayName,
+              displayName,
               lastLoginAt: new Date(now),
             },
             select: { id: true, displayName: true },
@@ -165,7 +169,7 @@ export class EmailAccounts {
     if (this.limiter.mailSlot('reset', email, now) === 'cooldown') return;
     const user = await findUserByUsername(this.db, email);
     if (!resettable(user)) return;
-    const code = await this.storeCode('reset', email, now, {});
+    const code = await this.storeCode('reset', email, now);
     this.deliver('reset-code', codeMail('reset', email, code));
   }
 
@@ -209,12 +213,7 @@ export class EmailAccounts {
       throw new BadRequestException(`Mật khẩu cần từ ${min} đến ${PASSWORD_MAX} ký tự.`);
   }
   /** Replaces every code of (email, purpose) with a new one; returns the code in clear. */
-  private async storeCode(
-    purpose: Purpose,
-    email: string,
-    now: number,
-    pending: { passwordHash?: string; displayName?: string },
-  ) {
+  private async storeCode(purpose: Purpose, email: string, now: number) {
     const code = this.newCode();
     await this.db.$transaction(async (tx) => {
       await tx.emailCode.deleteMany({ where: { email, purpose } });
@@ -224,7 +223,6 @@ export class EmailAccounts {
           purpose,
           codeHash: codeHash(this.secret, purpose, email, code),
           expiresAt: new Date(now + CODE_TTL_MS),
-          ...pending,
         },
       });
     });

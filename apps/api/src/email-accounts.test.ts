@@ -25,6 +25,7 @@ import {
   ResetConfirmDto,
   ResetRequestDto,
   SignupRequestDto,
+  CodeDto,
   SignupVerifyDto,
 } from './email-accounts.controller';
 import { Auth, EMAIL_LIMITS, EmailLimiter, hash, passwordHash, passwordMatches } from './security';
@@ -149,19 +150,19 @@ const message = (fn: () => unknown) => {
   return undefined;
 };
 
-test('EmailLimiter: 10 code requests per hour per IP, 30 code attempts per hour per IP', () => {
+test('EmailLimiter: 40 code requests per hour per IP, 90 code attempts per hour per IP', () => {
   assert.deepEqual(
     { ...EMAIL_LIMITS },
     {
-      requestsPerIp: 10,
+      requestsPerIp: 40,
       mailsPerEmail: 5,
-      attemptsPerIp: 30,
+      attemptsPerIp: 90,
       windowMs: HOUR,
       cooldownMs: MIN,
     },
   );
   const l = new EmailLimiter();
-  for (let i = 0; i < 10; i++)
+  for (let i = 0; i < 40; i++)
     assert.equal(
       status(() => l.request('1.1.1.1', T0)),
       200,
@@ -183,7 +184,7 @@ test('EmailLimiter: 10 code requests per hour per IP, 30 code attempts per hour 
     200,
     'window over',
   );
-  for (let i = 0; i < 30; i++)
+  for (let i = 0; i < 90; i++)
     assert.equal(
       status(() => l.attempt('1.1.1.1', T0)),
       200,
@@ -449,9 +450,9 @@ const IP = '10.0.0.1';
 const EMAIL = 'an@example.com';
 const PW = 'mat-khau-dai';
 
-test('signup: request sends a code; verify creates the student with that password and name', async () => {
+test('signup: request sends a code; verify creates the student with the name and password sent with the code', async () => {
   const s = setup();
-  await s.svc.requestSignup(IP, '  An@Example.com ', 'An Nguyễn', PW);
+  await s.svc.requestSignup(IP, '  An@Example.com ');
   await s.flush();
   assert.equal(s.mailer.sent.length, 1);
   assert.equal(s.mailer.sent[0].to, EMAIL);
@@ -462,11 +463,11 @@ test('signup: request sends a code; verify creates the student with that passwor
   assert.equal(row.purpose, 'signup');
   assert.equal(row.codeHash, codeHash(SECRET, 'signup', EMAIL, '111111'));
   assert.equal(row.expiresAt.getTime(), T0 + CODE_TTL_MS);
-  assert.equal(row.displayName, 'An Nguyễn');
-  assert.ok(passwordMatches(PW, row.passwordHash!));
+  assert.equal(row.passwordHash, null, 'the row holds no password');
+  assert.equal(row.displayName, null);
   assert.equal(s.userRows.size, 0, 'no account before the code is confirmed');
   s.advance(5 * MIN);
-  const user = await s.svc.verifySignup(IP, 'AN@example.com', '111111');
+  const user = await s.svc.verifySignup(IP, 'AN@example.com', '111111', ' An Nguyễn ', PW);
   assert.equal(user.displayName, 'An Nguyễn');
   const created = s.userRows.get(user.id)!;
   assert.equal(created.username, EMAIL);
@@ -480,30 +481,30 @@ test('signup: request sends a code; verify creates the student with that passwor
     ['user.signup'],
   );
   // A consumed code cannot be used again.
-  assert.equal(await code(s.svc.verifySignup(IP, EMAIL, '111111')), 400);
+  assert.equal(await code(s.svc.verifySignup(IP, EMAIL, '111111', 'An', PW)), 400);
 });
 
-test('signup: same email twice with different passwords: only the latest code verifies', async () => {
+test('signup: same email requested twice: only the latest code verifies', async () => {
   const s = setup();
-  await s.svc.requestSignup(IP, EMAIL, 'First', 'first-password');
+  await s.svc.requestSignup(IP, EMAIL);
   s.advance(MIN);
-  await s.svc.requestSignup(IP, EMAIL, 'Second', 'second-password');
+  await s.svc.requestSignup(IP, EMAIL);
   await s.flush();
   assert.equal(s.mailer.sent.length, 2);
   assert.equal(s.codes.length, 1, 'the new request replaced the old code');
-  await assert.rejects(s.svc.verifySignup(IP, EMAIL, '111111'), (e: HttpException) => {
+  await assert.rejects(s.svc.verifySignup(IP, EMAIL, '111111', 'An', PW), (e: HttpException) => {
     assert.equal(e.getStatus(), 400);
     assert.equal((e.getResponse() as { message: string }).message, BAD_CODE);
     return true;
   });
-  const user = await s.svc.verifySignup(IP, EMAIL, '222222');
+  const user = await s.svc.verifySignup(IP, EMAIL, '222222', 'Second', 'second-password');
   assert.equal(user.displayName, 'Second');
   assert.ok(passwordMatches('second-password', s.userRows.get(user.id)!.passwordHash));
 });
 
 test('signup: an older row left behind by a race never verifies; only the newest counts', async () => {
   const s = setup();
-  await s.svc.requestSignup(IP, EMAIL, 'First', 'first-password');
+  await s.svc.requestSignup(IP, EMAIL);
   // Simulate a concurrent request whose delete ran before the first insert: two rows remain.
   await s.db.emailCode.create({
     data: {
@@ -511,29 +512,27 @@ test('signup: an older row left behind by a race never verifies; only the newest
       purpose: 'signup',
       codeHash: codeHash(SECRET, 'signup', EMAIL, '777777'),
       expiresAt: new Date(T0 + CODE_TTL_MS),
-      passwordHash: passwordHash('race-password'),
-      displayName: 'Race',
     },
   });
-  assert.equal(await code(s.svc.verifySignup(IP, EMAIL, '111111')), 400);
+  assert.equal(await code(s.svc.verifySignup(IP, EMAIL, '111111', 'An', PW)), 400);
   assert.equal(s.userRows.size, 0);
-  assert.equal((await s.svc.verifySignup(IP, EMAIL, '777777')).displayName, 'Race');
+  assert.equal((await s.svc.verifySignup(IP, EMAIL, '777777', 'Race', PW)).displayName, 'Race');
 });
 
 test('signup: a request inside the 60 s cooldown answers normally but sends and changes nothing', async () => {
   const s = setup();
-  await s.svc.requestSignup(IP, EMAIL, 'First', 'first-password');
+  await s.svc.requestSignup(IP, EMAIL);
   s.advance(MIN - 1000);
-  await s.svc.requestSignup(IP, EMAIL, 'Second', 'second-password');
+  await s.svc.requestSignup(IP, EMAIL);
   await s.flush();
   assert.equal(s.mailer.sent.length, 1);
   assert.equal(s.codes.length, 1);
-  assert.equal((await s.svc.verifySignup(IP, EMAIL, '111111')).displayName, 'First');
+  assert.equal((await s.svc.verifySignup(IP, EMAIL, '111111', 'First', PW)).displayName, 'First');
 });
 
 test('signup: an existing username equal to the email (any case) gets the "already" mail, no code', async () => {
   const s = setup([{ username: 'An@Example.com', role: 'manager' }]);
-  await s.svc.requestSignup(IP, EMAIL, 'Thief', 'thief-password');
+  await s.svc.requestSignup(IP, EMAIL);
   await s.flush();
   assert.equal(s.codes.length, 0);
   assert.equal(s.mailer.sent.length, 1);
@@ -544,9 +543,9 @@ test('signup: an existing username equal to the email (any case) gets the "alrea
 
 test('signup: an account created after the code was sent makes verify a 409 and keeps the code', async () => {
   const s = setup();
-  await s.svc.requestSignup(IP, EMAIL, 'An', PW);
+  await s.svc.requestSignup(IP, EMAIL);
   s.add({ username: 'AN@EXAMPLE.COM' });
-  assert.equal(await code(s.svc.verifySignup(IP, EMAIL, '111111')), 409);
+  assert.equal(await code(s.svc.verifySignup(IP, EMAIL, '111111', 'An', PW)), 409);
   assert.equal(s.codes[0].consumedAt, null);
   assert.equal(s.userRows.size, 1);
   assert.equal(s.limiter.signupCapReached(T0, 1), false, 'cap slot refunded');
@@ -554,54 +553,73 @@ test('signup: an account created after the code was sent makes verify a 409 and 
 
 test('signup: 5 wrong codes kill the code even if the 6th is right', async () => {
   const s = setup();
-  await s.svc.requestSignup(IP, EMAIL, 'An', PW);
+  await s.svc.requestSignup(IP, EMAIL);
   for (let i = 0; i < 5; i++)
-    assert.equal(await code(s.svc.verifySignup(IP, EMAIL, '000000')), 400);
+    assert.equal(await code(s.svc.verifySignup(IP, EMAIL, '000000', 'An', PW)), 400);
   assert.equal(s.codes[0].attempts, 5);
-  assert.equal(await code(s.svc.verifySignup(IP, EMAIL, '111111')), 400);
+  assert.equal(await code(s.svc.verifySignup(IP, EMAIL, '111111', 'An', PW)), 400);
   assert.equal(s.userRows.size, 0);
 });
 
 test('signup: the right code on the 5th try still works', async () => {
   const s = setup();
-  await s.svc.requestSignup(IP, EMAIL, 'An', PW);
-  for (let i = 0; i < 4; i++) await code(s.svc.verifySignup(IP, EMAIL, '000000'));
-  assert.equal(await code(s.svc.verifySignup(IP, EMAIL, '111111')), 200);
+  await s.svc.requestSignup(IP, EMAIL);
+  for (let i = 0; i < 4; i++) await code(s.svc.verifySignup(IP, EMAIL, '000000', 'An', PW));
+  assert.equal(await code(s.svc.verifySignup(IP, EMAIL, '111111', 'An', PW)), 200);
 });
 
 test('signup: an expired code is refused', async () => {
   const s = setup();
-  await s.svc.requestSignup(IP, EMAIL, 'An', PW);
+  await s.svc.requestSignup(IP, EMAIL);
   s.advance(CODE_TTL_MS);
-  assert.equal(await code(s.svc.verifySignup(IP, EMAIL, '111111')), 400);
+  assert.equal(await code(s.svc.verifySignup(IP, EMAIL, '111111', 'An', PW)), 400);
   assert.equal(s.userRows.size, 0);
 });
 
 test('signup: no code, wrong purpose and unknown email all give the same 400', async () => {
   const s = setup();
-  await s.svc.requestSignup(IP, EMAIL, 'An', PW);
-  assert.equal(await code(s.svc.verifySignup(IP, 'bi@example.com', '111111')), 400);
+  await s.svc.requestSignup(IP, EMAIL);
+  assert.equal(await code(s.svc.verifySignup(IP, 'bi@example.com', '111111', 'An', PW)), 400);
   assert.equal(await code(s.svc.confirmReset(IP, EMAIL, '111111', 'new-password-1')), 400);
 });
 
 test('signup: daily cap answers 429 at request and at verify', async () => {
   process.env.SIGNUP_DAILY_CAP = '1';
   const s = setup();
-  await s.svc.requestSignup(IP, EMAIL, 'An', PW);
-  await s.svc.requestSignup(IP, 'bi@example.com', 'Bi', PW);
-  await s.svc.verifySignup(IP, EMAIL, '111111');
-  assert.equal(await code(s.svc.verifySignup(IP, 'bi@example.com', '222222')), 429);
+  await s.svc.requestSignup(IP, EMAIL);
+  await s.svc.requestSignup(IP, 'bi@example.com');
+  await s.svc.verifySignup(IP, EMAIL, '111111', 'An', PW);
+  assert.equal(await code(s.svc.verifySignup(IP, 'bi@example.com', '222222', 'An', PW)), 429);
   assert.equal(s.codes.find((c) => c.email === 'bi@example.com')!.consumedAt, null);
-  assert.equal(await code(s.svc.requestSignup(IP, 'ca@example.com', 'Ca', PW)), 429);
+  assert.equal(await code(s.svc.requestSignup(IP, 'ca@example.com')), 429);
   await s.flush();
   assert.equal(s.mailer.sent.length, 2);
 });
 
-test('signup: invalid email or blank display name is a 400 before anything is sent', async () => {
+test('signup: whoever asked for the code cannot choose the password: the verifier does', async () => {
   const s = setup();
-  assert.equal(await code(s.svc.requestSignup(IP, 'not-an-email', 'An', PW)), 400);
-  assert.equal(await code(s.svc.requestSignup(IP, EMAIL, '   ', PW)), 400);
-  assert.equal(await code(s.svc.requestSignup(IP, EMAIL, 'An', 'short')), 400);
+  // An attacker asks for a code for the victim's email; the victim's own request is inside the cooldown.
+  await s.svc.requestSignup('9.9.9.9', EMAIL);
+  s.advance(1000);
+  await s.svc.requestSignup(IP, EMAIL);
+  await s.flush();
+  assert.equal(s.mailer.sent.length, 1);
+  const user = await s.svc.verifySignup(IP, EMAIL, '111111', 'Victim', 'victim-password');
+  assert.ok(passwordMatches('victim-password', s.userRows.get(user.id)!.passwordHash));
+});
+
+test('signup: invalid name or password is a 400 at verify and keeps the code', async () => {
+  const s = setup();
+  await s.svc.requestSignup(IP, EMAIL);
+  assert.equal(await code(s.svc.verifySignup(IP, EMAIL, '111111', '   ', PW)), 400);
+  assert.equal(await code(s.svc.verifySignup(IP, EMAIL, '111111', 'An', 'short')), 400);
+  assert.equal(s.codes[0].attempts, 0);
+  assert.equal(s.userRows.size, 0);
+});
+
+test('signup: invalid email is a 400 before anything is sent', async () => {
+  const s = setup();
+  assert.equal(await code(s.svc.requestSignup(IP, 'not-an-email')), 400);
   await s.flush();
   assert.equal(s.mailer.sent.length, 0);
   assert.equal(s.codes.length, 0);
@@ -613,7 +631,7 @@ test('requests: 5 mails per email per hour, then 429 for new and existing accoun
     const ips = ['1.0.0.1', '1.0.0.2', '1.0.0.3', '1.0.0.4', '1.0.0.5', '1.0.0.6'];
     const got: number[] = [];
     for (const ip of ips) {
-      got.push(await code(s.svc.requestSignup(ip, EMAIL, 'An', PW)));
+      got.push(await code(s.svc.requestSignup(ip, EMAIL)));
       s.advance(MIN);
     }
     assert.deepEqual(got, [200, 200, 200, 200, 200, 429], JSON.stringify(users));
@@ -630,34 +648,34 @@ test('requests: 5 mails per email per hour, then 429 for new and existing accoun
   }
 });
 
-test('requests: 10 per IP per hour across both endpoints', async () => {
+test('requests: 40 per IP per hour across both endpoints', async () => {
   const s = setup();
   const got: number[] = [];
-  for (let i = 0; i < 11; i++)
+  for (let i = 0; i < 41; i++)
     got.push(
       await code(
         i % 2
           ? s.svc.requestReset(IP, `r${i}@example.com`)
-          : s.svc.requestSignup(IP, `s${i}@example.com`, 'An', PW),
+          : s.svc.requestSignup(IP, `s${i}@example.com`),
       ),
     );
-  assert.deepEqual(got.slice(0, 10), Array(10).fill(200));
-  assert.equal(got[10], 429);
+  assert.deepEqual(got.slice(0, 40), Array(40).fill(200));
+  assert.equal(got[40], 429);
 });
 
-test('attempts: 30 verify+confirm per IP per hour', async () => {
+test('attempts: 90 verify+confirm per IP per hour', async () => {
   const s = setup();
   const got: number[] = [];
-  for (let i = 0; i < 31; i++)
+  for (let i = 0; i < 91; i++)
     got.push(
       await code(
         i % 2
-          ? s.svc.verifySignup(IP, 'x@example.com', '000000')
+          ? s.svc.verifySignup(IP, 'x@example.com', '000000', 'An', PW)
           : s.svc.confirmReset(IP, 'x@example.com', '000000', 'new-password-1'),
       ),
     );
-  assert.deepEqual(got.slice(0, 30), Array(30).fill(400));
-  assert.equal(got[30], 429);
+  assert.deepEqual(got.slice(0, 90), Array(90).fill(400));
+  assert.equal(got[90], 429);
 });
 
 test('reset: code mail, new password works, old does not, every session revoked, no login', async () => {
@@ -755,7 +773,7 @@ test('reset: 5 wrong codes kill it; a new request after the cooldown replaces it
 test('mail failure is not revealed to the caller and is logged without the code', async () => {
   const s = setup();
   s.mailer.fail = true;
-  assert.equal(await code(s.svc.requestSignup(IP, EMAIL, 'An', PW)), 200);
+  assert.equal(await code(s.svc.requestSignup(IP, EMAIL)), 200);
   await s.flush();
   assert.equal(s.logs.length, 1);
   assert.match(s.logs[0], /signup/);
@@ -814,8 +832,14 @@ test('controller: every endpoint is a 404 unless SELF_SIGNUP is on', async () =>
   const c = await controllerSetup();
   const { res } = cookieRes();
   const results = await Promise.all([
-    call(c.ctrl.signupRequest({ email: EMAIL, displayName: 'An', password: PW }, httpReq())),
-    call(c.ctrl.signupVerify({ email: EMAIL, code: '111111' }, httpReq(), res)),
+    call(c.ctrl.signupRequest({ email: EMAIL }, httpReq())),
+    call(
+      c.ctrl.signupVerify(
+        { email: EMAIL, code: '111111', displayName: 'An', password: PW },
+        httpReq(),
+        res,
+      ),
+    ),
     call(c.ctrl.resetRequest({ email: EMAIL }, httpReq())),
     call(c.ctrl.resetConfirm({ email: EMAIL, code: '111111', newPassword: PW }, httpReq())),
   ]);
@@ -829,7 +853,7 @@ test('controller: without a mail transport the request endpoints answer 503 "Đ�
   process.env.SELF_SIGNUP = 'on';
   const c = await controllerSetup([], null);
   for (const r of [
-    await call(c.ctrl.signupRequest({ email: EMAIL, displayName: 'An', password: PW }, httpReq())),
+    await call(c.ctrl.signupRequest({ email: EMAIL }, httpReq())),
     await call(c.ctrl.resetRequest({ email: EMAIL }, httpReq())),
   ]) {
     assert.equal(r.status, 503);
@@ -850,13 +874,17 @@ test('controller: CSRF token and Origin are checked like login', async () => {
     httpReq({ 'x-csrf-token': CSRF, origin: 'https://studio.example.com' }),
   ];
   for (const r of bad) {
+    assert.equal((await call(c.ctrl.signupRequest({ email: EMAIL }, r))).status, 403);
     assert.equal(
-      (await call(c.ctrl.signupRequest({ email: EMAIL, displayName: 'An', password: PW }, r)))
-        .status,
-      403,
-    );
-    assert.equal(
-      (await call(c.ctrl.signupVerify({ email: EMAIL, code: '111111' }, r, res))).status,
+      (
+        await call(
+          c.ctrl.signupVerify(
+            { email: EMAIL, code: '111111', displayName: 'An', password: PW },
+            r,
+            res,
+          ),
+        )
+      ).status,
       403,
     );
     assert.equal((await call(c.ctrl.resetRequest({ email: EMAIL }, r))).status, 403);
@@ -869,10 +897,10 @@ test('controller: CSRF token and Origin are checked like login', async () => {
   await c.flush();
   assert.equal(c.mailer.sent.length, 0);
   const ok = httpReq({ 'x-csrf-token': CSRF, origin: 'https://learn.example.com' });
-  assert.deepEqual(
-    await call(c.ctrl.signupRequest({ email: EMAIL, displayName: 'An', password: PW }, ok)),
-    { status: 200, body: { ok: true } },
-  );
+  assert.deepEqual(await call(c.ctrl.signupRequest({ email: EMAIL }, ok)), {
+    status: 200,
+    body: { ok: true },
+  });
   // Without a session there is no CSRF token to match: 401 like login.
   const noCookie = { ...httpReq(), cookies: {} } as unknown as Request;
   assert.equal((await call(c.ctrl.resetRequest({ email: EMAIL }, noCookie))).status, 401);
@@ -882,11 +910,8 @@ test('controller: request bodies are identical for new, existing and unknown ema
   process.env.SELF_SIGNUP = 'on';
   const c = await controllerSetup([{ username: 'old@example.com' }]);
   const bodies = [
-    await c.ctrl.signupRequest({ email: EMAIL, displayName: 'An', password: PW }, httpReq()),
-    await c.ctrl.signupRequest(
-      { email: 'old@example.com', displayName: 'An', password: PW },
-      httpReq(),
-    ),
+    await c.ctrl.signupRequest({ email: EMAIL }, httpReq()),
+    await c.ctrl.signupRequest({ email: 'old@example.com' }, httpReq()),
     await c.ctrl.resetRequest({ email: 'old@example.com' }, httpReq()),
     await c.ctrl.resetRequest({ email: 'nobody@example.com' }, httpReq()),
   ];
@@ -897,10 +922,10 @@ test('controller: verify rotates the guest session into the student session and 
   process.env.SELF_SIGNUP = 'on';
   process.env.MAIL_TRANSPORT = 'capture';
   const c = await controllerSetup();
-  await c.ctrl.signupRequest({ email: EMAIL, displayName: 'An', password: PW }, httpReq());
+  await c.ctrl.signupRequest({ email: EMAIL }, httpReq());
   const { jar, res } = cookieRes();
   const body = (await c.ctrl.signupVerify(
-    { email: EMAIL, code: '111111' },
+    { email: EMAIL, code: '111111', displayName: 'An', password: PW },
     httpReq(),
     res,
   )) as Record<string, unknown>;
@@ -955,25 +980,34 @@ test('controller: GET /auth/me view carries signupEnabled from SELF_SIGNUP', asy
 test('DTOs: lengths, digits-only code and Vietnamese messages', async () => {
   const errors = async (cls: new () => object, body: object) =>
     (await validate(plainToInstance(cls, body))).map((e) => e.property).sort();
+  assert.deepEqual(await errors(SignupRequestDto, { email: EMAIL }), []);
+  assert.deepEqual(await errors(SignupRequestDto, { email: 'e'.repeat(81) }), ['email']);
+  const ok = { displayName: 'An', password: 'x'.repeat(8) };
   assert.deepEqual(
-    await errors(SignupRequestDto, { email: EMAIL, displayName: 'An', password: 'x'.repeat(8) }),
-    [],
+    await errors(SignupVerifyDto, {
+      email: EMAIL,
+      code: '1234567',
+      displayName: '',
+      password: 'x'.repeat(7),
+    }),
+    ['code', 'displayName', 'password'],
   );
   assert.deepEqual(
-    await errors(SignupRequestDto, { email: EMAIL, displayName: '', password: 'x'.repeat(7) }),
-    ['displayName', 'password'],
-  );
-  assert.deepEqual(
-    await errors(SignupRequestDto, {
-      email: 'e'.repeat(81),
+    await errors(SignupVerifyDto, {
+      email: EMAIL,
+      code: '123456',
       displayName: 'x'.repeat(81),
       password: 'x'.repeat(151),
     }),
-    ['displayName', 'email', 'password'],
+    ['displayName', 'password'],
   );
-  assert.deepEqual(await errors(SignupVerifyDto, { email: EMAIL, code: '012345' }), []);
+  assert.deepEqual(await errors(SignupVerifyDto, { email: EMAIL, code: '012345', ...ok }), []);
   for (const bad of ['12345', '1234567', '12345a', ' 12345', '１２３４５６'])
-    assert.deepEqual(await errors(SignupVerifyDto, { email: EMAIL, code: bad }), ['code'], bad);
+    assert.deepEqual(
+      await errors(SignupVerifyDto, { email: EMAIL, code: bad, ...ok }),
+      ['code'],
+      bad,
+    );
   assert.deepEqual(await errors(ResetRequestDto, { email: 3 }), ['email']);
   assert.deepEqual(
     await errors(ResetConfirmDto, { email: EMAIL, code: '123456', newPassword: 'x'.repeat(7) }),
@@ -983,6 +1017,6 @@ test('DTOs: lengths, digits-only code and Vietnamese messages', async () => {
     await errors(ResetConfirmDto, { email: EMAIL, code: '123456', newPassword: 'x'.repeat(150) }),
     [],
   );
-  const [err] = await validate(plainToInstance(SignupVerifyDto, { email: EMAIL, code: 'abc' }));
+  const [err] = await validate(plainToInstance(CodeDto, { email: EMAIL, code: 'abc' }));
   assert.match(Object.values(err.constraints ?? {})[0], /6 chữ số/);
 });

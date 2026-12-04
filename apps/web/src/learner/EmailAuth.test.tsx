@@ -101,7 +101,7 @@ describe('Signup', () => {
     await fillSignup(host);
     expect(call(0)).toEqual({
       path: '/api/v1/auth/signup/request',
-      body: { email: 'hoa@example.com', displayName: 'Hoa', password: 'dummy-pass-123' },
+      body: { email: 'hoa@example.com' },
     });
     expect(host.textContent).toContain('Mã đã gửi tới hoa@example.com');
     const code = field(host, 'Mã 6 số');
@@ -119,7 +119,12 @@ describe('Signup', () => {
     await submit(host);
     expect(call(1)).toEqual({
       path: '/api/v1/auth/signup/verify',
-      body: { email: 'hoa@example.com', code: '123456' },
+      body: {
+        email: 'hoa@example.com',
+        code: '123456',
+        displayName: 'Hoa',
+        password: 'dummy-pass-123',
+      },
     });
     expect(onLogin).toHaveBeenCalledWith(auth);
   });

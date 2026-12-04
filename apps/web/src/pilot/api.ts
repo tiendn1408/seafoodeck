@@ -391,12 +391,17 @@ export function writeLocal(key: string, value: unknown) {
 export interface CodeRequested {
   ok: true;
 }
-/** `POST /auth/signup/request`: sends a 6-digit code to the email (202). */
-export function requestSignup(body: { email: string; displayName: string; password: string }) {
+/** `POST /auth/signup/request`: sends a 6-digit code to the email (202). Name and password go with the code. */
+export function requestSignup(body: { email: string }) {
   return api<CodeRequested>('/auth/signup/request', body);
 }
 /** `POST /auth/signup/verify`: creates the student and signs in (the session is rotated). */
-export function verifySignup(body: { email: string; code: string }) {
+export function verifySignup(body: {
+  email: string;
+  code: string;
+  displayName: string;
+  password: string;
+}) {
   return api<AuthView>('/auth/signup/verify', body);
 }
 /** `POST /auth/reset/request`: sends a reset code if a student account has this email (202). */

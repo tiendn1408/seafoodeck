@@ -520,9 +520,9 @@ export const signupEnabled = (env: NodeJS.ProcessEnv = process.env) =>
   env.SELF_SIGNUP === 'on' || env.SELF_SIGNUP === 'true';
 /** Budgets of the email-code endpoints (fixed one-hour windows from the first use). */
 export const EMAIL_LIMITS = Object.freeze({
-  requestsPerIp: 10,
+  requestsPerIp: 40,
   mailsPerEmail: 5,
-  attemptsPerIp: 30,
+  attemptsPerIp: 90,
   windowMs: 3600000,
   cooldownMs: 60000,
 });
@@ -561,11 +561,11 @@ export class EmailLimiter {
     b.count++;
     map.set(key, b);
   }
-  /** One code request (signup or reset) from an IP: 10 per hour. */
+  /** One code request (signup or reset) from an IP: 40 per hour. */
   request(ip: string, now = Date.now()) {
     this.take(this.requests, ip, EMAIL_LIMITS.requestsPerIp, now);
   }
-  /** One code check (signup verify or reset confirm) from an IP: 30 per hour. */
+  /** One code check (signup verify or reset confirm) from an IP: 90 per hour. */
   attempt(ip: string, now = Date.now()) {
     this.take(this.attempts, ip, EMAIL_LIMITS.attemptsPerIp, now);
   }
