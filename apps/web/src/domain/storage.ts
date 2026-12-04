@@ -1,5 +1,6 @@
 import type { AppState } from './models';
 import { emptyState } from './session';
+import { INTERVAL_DAYS } from './review';
 
 export const STORAGE_KEY = 'seafood-deck:state:v1';
 export interface StorageLike {
@@ -47,7 +48,7 @@ export function validState(v: unknown): v is AppState {
         typeof r.selfRated === 'boolean' &&
         Number.isInteger(r.stage) &&
         Number(r.stage) >= 0 &&
-        Number(r.stage) <= 3 &&
+        Number(r.stage) <= INTERVAL_DAYS.length - 1 &&
         isoDate(r.dueAt),
     )
   )

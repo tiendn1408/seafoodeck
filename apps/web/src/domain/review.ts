@@ -1,8 +1,8 @@
 import type { Attempt, ReviewState } from './models';
 
 export const DAY = 86_400_000;
-/** Days until the next review at each mastery stage (0–3). */
-export const INTERVAL_DAYS: readonly number[] = [1, 3, 7, 14];
+/** Days until the next review at each mastery stage (0–5). */
+export const INTERVAL_DAYS: readonly number[] = [1, 3, 7, 14, 30, 60];
 export const reviewKey = (targetId: string, skill: string) => `${targetId}/${skill}`;
 export function scheduleReview(previous: ReviewState | undefined, attempt: Attempt): ReviewState {
   const sameSession = previous?.lastSessionId === attempt.sessionId;
@@ -19,7 +19,7 @@ export function scheduleReview(previous: ReviewState | undefined, attempt: Attem
   const stage = !attempt.correct
     ? 0
     : canAdvance
-      ? Math.min(previous.stage + 1, 3)
+      ? Math.min(previous.stage + 1, INTERVAL_DAYS.length - 1)
       : previous && sameVersion
         ? previous.stage
         : 0;

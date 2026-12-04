@@ -153,16 +153,46 @@ describe('content publication gate', () => {
 });
 
 describe('review scheduling', () => {
-  it('starts at one day, advances in due review sessions through 3/7/14 days, then caps', () => {
+  it('starts at one day, advances in due review sessions through 3/7/14/30/60 days, then caps', () => {
     let r = scheduleReview(undefined, attempt());
     expect(r.stage).toBe(0);
     expect(Date.parse(r.dueAt) - Date.parse(now)).toBe(DAY);
-    for (const [i, days] of [3, 7, 14, 14].entries()) {
+    for (const [i, days] of [3, 7, 14, 30, 60, 60].entries()) {
       const at = r.dueAt;
       r = scheduleReview(r, attempt({ sessionId: `review-${i}`, at, isReview: true }));
       expect(Date.parse(r.dueAt) - Date.parse(at)).toBe(days * DAY);
     }
+    expect(r.stage).toBe(5);
+  });
+  it('a correct review at stage 3 moves to stage 4 with a 30-day due date', () => {
+    let r = scheduleReview(undefined, attempt());
+    for (let i = 0; i < 3; i++)
+      r = scheduleReview(r, attempt({ sessionId: `r${i}`, at: r.dueAt, isReview: true }));
     expect(r.stage).toBe(3);
+    const at = r.dueAt;
+    r = scheduleReview(r, attempt({ sessionId: 'r3', at, isReview: true }));
+    expect(r.stage).toBe(4);
+    expect(r.dueAt).toBe(new Date(Date.parse(at) + 30 * DAY).toISOString());
+  });
+  it('stage 5 stays at 5 and the due date is 60 days out', () => {
+    let r = scheduleReview(undefined, attempt());
+    for (let i = 0; i < 6; i++)
+      r = scheduleReview(r, attempt({ sessionId: `r${i}`, at: r.dueAt, isReview: true }));
+    expect(r.stage).toBe(5);
+    const at = r.dueAt;
+    r = scheduleReview(r, attempt({ sessionId: 'r9', at, isReview: true }));
+    expect(r.stage).toBe(5);
+    expect(r.dueAt).toBe(new Date(Date.parse(at) + 60 * DAY).toISOString());
+  });
+  it('a wrong answer at stage 5 resets to stage 0 and due in 1 day', () => {
+    let r = scheduleReview(undefined, attempt());
+    for (let i = 0; i < 5; i++)
+      r = scheduleReview(r, attempt({ sessionId: `r${i}`, at: r.dueAt, isReview: true }));
+    expect(r.stage).toBe(5);
+    const at = r.dueAt;
+    r = scheduleReview(r, attempt({ sessionId: 'rx', at, isReview: true, correct: false }));
+    expect(r.stage).toBe(0);
+    expect(r.dueAt).toBe(new Date(Date.parse(at) + DAY).toISOString());
   });
   it('resets a failure to one day and never promotes same-session retries', () => {
     let r = scheduleReview(undefined, attempt());
@@ -324,6 +354,12 @@ describe('session idempotency, retry and recovery', () => {
     expect(
       loadState({ getItem: () => JSON.stringify({ ...state, schemaVersion: 2 }), setItem }).warning,
     ).toBeDefined();
+  });
+  it('stage 4 and 5 rows are accepted by stored-state validation', () => {
+    const row = scheduleReview(undefined, attempt());
+    for (const stage of [4, 5])
+      expect(validState({ ...state, reviews: { [row.key]: { ...row, stage } } })).toBe(true);
+    expect(validState({ ...state, reviews: { [row.key]: { ...row, stage: 6 } } })).toBe(false);
   });
   it('rejects valid JSON with a malformed nested session or reviews', () => {
     expect(validState({ ...state, session: { ...state.session, cursor: -1 } })).toBe(false);

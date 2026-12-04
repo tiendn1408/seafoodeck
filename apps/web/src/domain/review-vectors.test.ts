@@ -121,7 +121,7 @@ function handwritten(): Vector[] {
       ],
     ],
     [
-      'stage 3 stays at 3 (due +14d)',
+      'stage 3 advances to 4 at the next due review (due +30d)',
       [
         step(0, { isReview: false }),
         step(1, { sessionId: 's2' }),
@@ -129,6 +129,30 @@ function handwritten(): Vector[] {
         step(11, { sessionId: 's4' }),
         step(25, { sessionId: 's5' }),
         step(39, { sessionId: 's6' }),
+      ],
+    ],
+    [
+      'full ladder from stage 0 to stage 5 (due +60d), then stays at 5',
+      [
+        step(0, { isReview: false }),
+        step(1, { sessionId: 's2' }),
+        step(4, { sessionId: 's3' }),
+        step(11, { sessionId: 's4' }),
+        step(25, { sessionId: 's5' }),
+        step(55, { sessionId: 's6' }),
+        step(115, { sessionId: 's7' }),
+      ],
+    ],
+    [
+      'wrong answer at stage 5 resets to stage 0 (due +1d)',
+      [
+        step(0, { isReview: false }),
+        step(1, { sessionId: 's2' }),
+        step(4, { sessionId: 's3' }),
+        step(11, { sessionId: 's4' }),
+        step(25, { sessionId: 's5' }),
+        step(55, { sessionId: 's6' }),
+        step(115, { sessionId: 's7', correct: false }),
       ],
     ],
   ];

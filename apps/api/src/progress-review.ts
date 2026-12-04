@@ -1,6 +1,6 @@
 export const DAY = 86_400_000;
-/** Days until the next review at each mastery stage (0-3). */
-export const INTERVAL_DAYS: readonly number[] = [1, 3, 7, 14];
+/** Days until the next review at each mastery stage (0-5). */
+export const INTERVAL_DAYS: readonly number[] = [1, 3, 7, 14, 30, 60];
 
 export interface ReviewAttempt {
   sessionId: string;
@@ -39,7 +39,7 @@ export function scheduleReview(previous: ReviewRow | undefined, attempt: ReviewA
   const stage = !attempt.correct
     ? 0
     : canAdvance
-      ? Math.min(previous.stage + 1, 3)
+      ? Math.min(previous.stage + 1, INTERVAL_DAYS.length - 1)
       : previous && sameVersion
         ? previous.stage
         : 0;
