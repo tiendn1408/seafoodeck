@@ -412,8 +412,22 @@ it('keeps name practice available and disables modes whose content is missing', 
   );
   expect([...host.querySelectorAll('.home-mode:disabled')].map((el) => el.textContent)).toEqual([
     expect.stringContaining('Đoán hình'),
+    expect.stringContaining('Dễ nhầm'),
     expect.stringContaining('Cần thêm hồ sơ HS'),
   ]);
   (host.querySelector('.home-mode:not(:disabled)') as HTMLButtonElement).click();
   expect(start).toHaveBeenCalledWith('flashcard', 'r1', 'en');
+});
+
+it('Home lists the "Dễ nhầm" mode next to "Đoán hình" and starts it', async () => {
+  const start = vi.fn(async () => {});
+  const host = await student(meHome(), { onStart: start });
+  const labels = [...host.querySelectorAll('.home-mode')].map((el) => el.textContent ?? '');
+  const image = labels.findIndex((t) => t.includes('Đoán hình'));
+  expect(labels[image + 1]).toContain('Dễ nhầm');
+  expect(labels[image + 1]).toContain('đều là loài họ hàng');
+  expect(labels[image + 1]).toContain('3 câu');
+  const tile = [...host.querySelectorAll<HTMLButtonElement>('.home-mode')][image + 1];
+  tile.click();
+  expect(start).toHaveBeenLastCalledWith('lookalike', expect.anything(), expect.anything());
 });

@@ -34,6 +34,7 @@ const MODES: Record<string, string> = {
   flashcard: 'Flashcard',
   match: 'Ghép tên',
   image: 'Đoán hình',
+  lookalike: 'Dễ nhầm',
   hs: 'HS',
   listening: 'Nghe tên',
 };

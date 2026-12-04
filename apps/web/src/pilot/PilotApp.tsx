@@ -176,9 +176,9 @@ export default function PilotApp() {
         ...(reviewOf ? { reviewOf } : {}),
         ...(reviewTargets ? { reviewTargets } : {}),
         ...(limit !== undefined ? { limit } : {}),
-        // Đoán hình with "Tính giờ" on: the server keeps the session clock.
+        // Đoán hình / Dễ nhầm with "Tính giờ" on: the server keeps the session clock.
         // Only sent when on: an API that predates the server clock rejects unknown fields.
-        ...(mode === 'image' && getTimerOn() ? { timed: true } : {}),
+        ...((mode === 'image' || mode === 'lookalike') && getTimerOn() ? { timed: true } : {}),
       });
       opened(next);
       refreshProgress();

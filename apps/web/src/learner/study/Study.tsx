@@ -55,9 +55,9 @@ function usePrefetch(next: ApiQuestion | undefined) {
   }, [url]);
 }
 
-/** Đoán hình: the only mode with a session clock. */
+/** Đoán hình and Dễ nhầm: the only modes with a session clock. */
 const isImageSession = (game: Game) =>
-  game.mode === 'image' &&
+  (game.mode === 'image' || game.mode === 'lookalike') &&
   game.questions.length > 0 &&
   game.questions.every((x) => x.type === 'image');
 
@@ -345,7 +345,9 @@ export function Study({
           <div className="study-bar">
             <p className="study-mode">
               <span>
-                {modeNames[q.type] || (q.type === 'listening' ? 'Nghe và chọn tên' : 'Ôn tập')}
+                {(game.mode === 'lookalike' && 'Dễ nhầm') ||
+                  modeNames[q.type] ||
+                  (q.type === 'listening' ? 'Nghe và chọn tên' : 'Ôn tập')}
               </span>
               <span className="study-count">
                 Câu {cursor + 1} / {game.questions.length}

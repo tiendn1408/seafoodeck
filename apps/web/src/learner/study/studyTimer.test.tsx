@@ -210,6 +210,19 @@ function settleImage(host: HTMLElement, type: 'load' | 'error' = 'load') {
 const onSummary = (host: HTMLElement) => !!host.querySelector('#haul-title');
 const by = (qid: string) => posts.filter((p) => p.qid === qid);
 
+describe('Study timer: lookalike sessions', () => {
+  it('a lookalike session gets the clock and the "Tính giờ" toggle, titled "Dễ nhầm"', async () => {
+    const host = await start({
+      ...imageGame([image('a'), image('b'), image('c')]),
+      mode: 'lookalike',
+    });
+    settleImage(host);
+    expect(clock(host)).toBe('00:45');
+    expect(toggle(host)).not.toBeNull();
+    expect(host.querySelector('.study-mode')?.textContent).toContain('Dễ nhầm');
+  });
+});
+
 describe('Study timer: the clock', () => {
   it('waits for the first image to load, then counts down', async () => {
     const host = await start(imageGame([image('a'), image('b'), image('c')]));

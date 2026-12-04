@@ -67,6 +67,7 @@ describe('labels and dates', () => {
     expect(modeLabel('flashcard')).toBe('Flashcard');
     expect(modeLabel('match')).toBe('Ghép tên');
     expect(modeLabel('image')).toBe('Đoán hình');
+    expect(modeLabel('lookalike')).toBe('Dễ nhầm');
     expect(modeLabel('hs')).toBe('HS');
     expect(modeLabel('listening')).toBe('Nghe tên');
     expect(modeLabel('other')).toBe('other');

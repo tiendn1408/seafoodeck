@@ -542,7 +542,7 @@ describe('PilotApp role-aware routes', () => {
     expect(sessionStorage.getItem(TRIAL_SESSION_KEY)).toBeNull();
   });
 
-  it('an image start asks for a timed session when "Tính giờ" is on; other modes never do', async () => {
+  it('an image or lookalike start asks for a timed session when "Tính giờ" is on; other modes never do', async () => {
     routes['GET /auth/me'] = () => json(view('learner', { userId: undefined }));
     routes['GET /catalog/overview'] = () => json(overview);
     routes['POST /learning/sessions'] = () => json(studyGame('t8'));
@@ -553,7 +553,7 @@ describe('PilotApp role-aware routes', () => {
       const host = mount(<PilotApp />);
       await tick();
       await tick();
-      for (const label of ['Đoán hình nguyên liệu', 'Flashcard tên loài']) {
+      for (const label of ['Đoán hình nguyên liệu', 'Dễ nhầm', 'Flashcard tên loài']) {
         location.hash = '#home';
         await tick();
         await click(button(host, label));
@@ -569,11 +569,14 @@ describe('PilotApp role-aware routes', () => {
     };
     const on = await bodies(true);
     expect(on[0]).toMatchObject({ mode: 'image', timed: true });
-    expect(on[1].mode).toBe('flashcard');
-    expect(on[1]).not.toHaveProperty('timed');
+    expect(on[1]).toMatchObject({ mode: 'lookalike', timed: true });
+    expect(on[2].mode).toBe('flashcard');
+    expect(on[2]).not.toHaveProperty('timed');
     const off = await bodies(false);
     expect(off[0]).toMatchObject({ mode: 'image' });
     expect(off[0]).not.toHaveProperty('timed');
+    expect(off[1]).toMatchObject({ mode: 'lookalike' });
+    expect(off[1]).not.toHaveProperty('timed');
     resetTimerSettingForTests();
   });
 

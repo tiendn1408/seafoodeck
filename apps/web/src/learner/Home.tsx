@@ -1,5 +1,14 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import { ArrowRight, BookOpen, Flame, Library, PackageCheck, ScanLine, Tags } from 'lucide-react';
+import {
+  ArrowRight,
+  BookOpen,
+  Flame,
+  Library,
+  PackageCheck,
+  ScanLine,
+  Split,
+  Tags,
+} from 'lucide-react';
 import {
   api,
   type CatalogItem,
@@ -53,6 +62,13 @@ const modes = [
     note: '3 ảnh khác gốc. Có thể bỏ qua ảnh lỗi.',
     count: '3 câu',
     Icon: ScanLine,
+  },
+  {
+    mode: 'lookalike',
+    label: 'Dễ nhầm',
+    note: '3 ảnh, đáp án đều là loài họ hàng.',
+    count: '3 câu',
+    Icon: Split,
   },
   {
     mode: 'hs',
@@ -195,11 +211,15 @@ export function Home({
         overview?.items.find((i) => i.revisionId === plan.revisionId)?.vi)
       : undefined;
   // Each practice key is led by a species photo: the chosen species for the name modes,
-  // another photographed species for "Đoán hình"; HS keeps its icon (it is about packaging).
+  // another photographed species for "Đoán hình" and "Dễ nhầm"; HS keeps its icon (it is about packaging).
   const chosenItem = overview?.items.find((i) => i.revisionId === chosen);
   const otherPhoto = overview?.items.find((i) => i.imageId && i.revisionId !== chosen)?.imageId;
   const modePhoto = (mode: string): string | null | undefined =>
-    mode === 'hs' ? null : mode === 'image' ? otherPhoto : chosenItem?.imageId;
+    mode === 'hs'
+      ? null
+      : mode === 'image' || mode === 'lookalike'
+        ? otherPhoto
+        : chosenItem?.imageId;
   const minutes = plan?.kind === 'review' ? Math.max(2, Math.ceil(plan.targets.length / 2)) : 2;
 
   const grouped = !!overview && taxa.some((t) => overview.groups[t] > 0);
@@ -444,7 +464,8 @@ export function Home({
               <div className="home-modes">
                 {modes.map(({ mode, label, note, count, Icon }) => {
                   const unavailable =
-                    mode === 'image' && overview.imageQuizAvailable === false
+                    (mode === 'image' || mode === 'lookalike') &&
+                    overview.imageQuizAvailable === false
                       ? 'Cần thêm ảnh nhận diện để mở lượt.'
                       : mode === 'hs' && overview.hsCases < 3
                         ? 'Cần thêm hồ sơ HS để mở lượt.'
