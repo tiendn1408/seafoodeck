@@ -216,6 +216,65 @@ test('lookalike: a photo species with a single sibling is dropped, never padded 
   }
 });
 
+test('lookalike: a species with exactly one sibling among many unrelated photos is never a target', async () => {
+  const specs: Spec[] = [
+    { id: 'A1', vi: 'Tôm A1', family: 'Penaeidae', image: true },
+    { id: 'A2', vi: 'Tôm A2', family: 'Penaeidae', image: true },
+    { id: 'A3', vi: 'Tôm A3', family: 'Penaeidae', image: true },
+    { id: 'S', vi: 'Mực S', family: 'Loliginidae', image: true },
+    { id: 'S2', vi: 'Mực S2', family: 'Loliginidae' },
+    ...Array.from({ length: 12 }, (_, i) => ({
+      id: `U${i}`,
+      vi: `Cá U${i}`,
+      family: `Fam${i}`,
+      image: true,
+    })),
+  ];
+  const siblings: Record<string, Set<string>> = {
+    'item-A1': viOf(specs, ['A1', 'A2', 'A3']),
+    'item-A2': viOf(specs, ['A1', 'A2', 'A3']),
+    'item-A3': viOf(specs, ['A1', 'A2', 'A3']),
+  };
+  for (let run = 0; run < 20; run++) {
+    const h = harness(specs);
+    await h.learning.start(student, 'lookalike');
+    const qs = h.last().qs;
+    assert.equal(qs.length, 3);
+    for (const q of qs) {
+      const allowed = siblings[q.targetId];
+      assert.ok(allowed, `${q.targetId} must not be a target`);
+      for (const o of q.options!) assert.ok(allowed.has(o.label), `${o.label} is padding`);
+    }
+  }
+});
+
+test('lookalike: family-mates outside the first 100 eligible rows are still found', async () => {
+  const specs: Spec[] = [];
+  for (const f of ['F1', 'F2', 'F3'])
+    specs.push(
+      { id: `${f}p`, vi: `Loài ${f}p`, family: f, image: true },
+      { id: `${f}a`, vi: `Loài ${f}a`, family: f },
+      { id: `${f}b`, vi: `Loài ${f}b`, family: f },
+    );
+  for (let i = 0; i < 200; i++) specs.push({ id: `N${i}`, vi: `Khác ${i}`, family: `Solo${i}` });
+  for (let run = 0; run < 30; run++) {
+    const h = harness(specs);
+    await h.learning.start(student, 'lookalike');
+    const qs = h.last().qs;
+    assert.deepEqual(
+      new Set(qs.map((q) => q.targetId)),
+      new Set(['item-F1p', 'item-F2p', 'item-F3p']),
+    );
+    for (const q of qs) {
+      const f = q.targetId.slice(5, 7);
+      assert.deepEqual(
+        new Set(q.options!.map((o) => o.label)),
+        new Set([`Loài ${f}p`, `Loài ${f}a`, `Loài ${f}b`]),
+      );
+    }
+  }
+});
+
 test('lookalike: confusableWith overrides the family for distractors', async () => {
   const specs: Spec[] = [
     { id: 'X', vi: 'Cua X', family: 'Portunidae', image: true, confusableWith: ['P', 'Q'] },

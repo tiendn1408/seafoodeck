@@ -66,6 +66,7 @@ export interface SessionSummary {
 
 function modeOf(rows: LogRow[]): string {
   if (rows.some((r) => r.isReview)) return 'review';
+  if (rows[0]!.mode === 'lookalike') return 'lookalike';
   const skill = rows[0]!.skill;
   if (skill.startsWith('name:')) return 'flashcard';
   if (skill.startsWith('match:')) return 'match';

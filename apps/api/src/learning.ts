@@ -537,7 +537,13 @@ export class Learning {
             })
           ).map((r) => r.id)
         : [];
-      const pool = orderPoolIds(eligibleIds, mediaIds, revisionId);
+      // Lookalike siblings are looked up in the whole release, not a random 100-row sample.
+      const pool = orderPoolIds(
+        eligibleIds,
+        mediaIds,
+        revisionId,
+        mode === 'lookalike' ? eligibleIds.length : 100,
+      );
       const loaded = await this.db.revision.findMany({ where: { id: { in: pool } }, include });
       const rows = pool.flatMap((id) =>
         loaded.filter((r) => r.id === id).map((r) => ({ ...r, externalId: r.item.externalId })),
@@ -635,11 +641,15 @@ export class Learning {
         // Lookalike: only species with two named family-mates are targets, and those
         // family-mates are the only distractors (never padded with random names).
         const lookalike = mode === 'lookalike';
+        // Only photo rows can be targets: skip the sibling scan for the rest.
+        const withPhoto = new Set(mediaIds);
         const ordered = focusTarget
           ? [selected, ...shuffled(rows.filter((r) => r.id !== selected.id))]
           : shuffled(rows);
         const choices = imageQuizChoices(
-          lookalike ? ordered.filter((r) => hasLookalikes(r, rows)) : ordered,
+          lookalike
+            ? ordered.filter((r) => withPhoto.has(r.id) && hasLookalikes(r, rows))
+            : ordered,
           release.internal,
         );
         if (choices.length < 3)

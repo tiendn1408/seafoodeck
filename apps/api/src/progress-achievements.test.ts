@@ -127,6 +127,16 @@ test('recentSessions splits self-rated, percent, mode', () => {
   assert.equal(out.find((s) => s.sessionId === 's3')!.mode, 'review');
 });
 
+test('recentSessions reports a lookalike session as lookalike, not image', () => {
+  const rows = [
+    row({ sessionId: 'l1', skill: 'image', mode: 'lookalike' }),
+    row({ sessionId: 'i1', skill: 'image', mode: 'image', at: '2026-06-02T03:00:00Z' }),
+  ];
+  const out = recentSessions(rows);
+  assert.equal(out.find((s) => s.sessionId === 'l1')!.mode, 'lookalike');
+  assert.equal(out.find((s) => s.sessionId === 'i1')!.mode, 'image');
+});
+
 test('figures follows the Progress screen split', () => {
   const rows = [row(), row({ correct: false }), row({ selfRated: true }), row({ skipped: true })];
   assert.deepEqual(figures(rows), { answered: 2, firstTryPercent: 50, selfRated: 1 });
