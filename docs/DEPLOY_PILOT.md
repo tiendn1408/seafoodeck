@@ -101,6 +101,8 @@ Không xóa `owner` ngay nếu còn cần đối chiếu nhật ký; tài khoả
 
 Tính năng này **tắt mặc định**. Học viên tự tạo tài khoản bằng email, nhận mã 6 số qua thư, và có thể đặt lại mật khẩu bằng mã gửi về email. Tên đăng nhập của tài khoản đó chính là email (chữ thường). Compose cho API đọc cả `.local/pilot.env` qua `env_file` (cả `compose.yaml` lẫn `deploy/compose.pilot.ghcr.yaml`), nên **không cần sửa file compose**: chỉ thêm biến vào `.local/pilot.env` rồi tạo lại container API.
 
+Tài khoản hiện có dùng email làm tên đăng nhập vẫn vào được bằng mật khẩu khi `SELF_SIGNUP=off`. Tên đăng nhập dạng email chưa xác nhận quyền sở hữu hộp thư. Xem [trạng thái tài khoản demo](DEPLOYMENT_STATUS.md#tài-khoản-demo-an).
+
 ### A. Chuẩn bị gửi thư với Resend (làm một lần)
 
 Các bước dưới là những gì ổn định của Resend; giá trị DNS cụ thể và màn hình có thể đổi, nên hãy làm theo hướng dẫn trên màn hình của Resend cho từng giá trị.

@@ -7,6 +7,12 @@
 - Trang [học viên](https://seafoodeck.tiendn.io.vn) và [Studio](https://seafoodeckstudio.tiendn.io.vn) chạy trong project Compose `seafoodeck-pilot` tại `/opt/seafoodeck-pilot`. Bản nâng cấp sử dụng Postgres và SeaweedFS hiện có.
 - Bộ học đang mở vẫn là bản mẫu sáu loài, sáu ảnh thật, ba ảnh Đoán hình và ba tình huống HS. Tài khoản học viên hiện có và mã mời vẫn dùng được.
 
+## Tài khoản demo An
+
+- Trên [trang học viên](https://seafoodeck.tiendn.io.vn), nhập `an@gmail.com` vào ô **Email hoặc tên đăng nhập**. Đây là tên đăng nhập hiện tại của tài khoản An, trước đây dùng `an1`. Tài khoản giữ cùng ID, mật khẩu và tiến độ học.
+- Đã kiểm đăng nhập bằng tên mới trên API VPS và xác nhận vẫn mở được bộ học demo.
+- Địa chỉ này đang dùng làm tên đăng nhập, chưa xác minh hộp thư. Đăng ký, gửi mã và đặt lại mật khẩu qua email đang tắt. Khi cần đặt lại mật khẩu cho An, quản trị viên dùng **Studio → Người dùng**.
+
 ## Tính năng trong bản này
 
 - Trang học viên có chuỗi ngày học và đồng hồ Đoán hình do máy chủ giữ. Studio có nhật ký phiên và lỗi trình duyệt theo học viên.
