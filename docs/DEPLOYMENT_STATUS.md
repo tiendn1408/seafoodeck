@@ -24,7 +24,7 @@
 
 - `SELF_SIGNUP=off`. Đăng ký và đặt lại mật khẩu bằng email chờ cấu hình Resend, tên miền gửi thư và kiểm thử nhận mã. Theo [hướng dẫn vận hành pilot](DEPLOY_PILOT.md#đăng-ký-học-viên-bằng-email-self_signup).
 - `PASSWORD_REHASH=off` giữ khả năng quay về API trước đợt nâng cấp. API mới vẫn xác thực được mật khẩu đang dùng.
-- Dễ nhầm và lịch ôn kéo dài 60 ngày đang ở nhánh `feat/review-ladder-lookalike`. Bản runtime lấy từ `main`.
+- **Chưa chạy trên VPS:** chế độ Dễ nhầm và lịch ôn kéo dài đến 60 ngày đã gộp vào `main` (commit `73645f4`, 04/12/2026) nhưng VPS vẫn chạy `8e3d45d`. Bản mới không có migration; khi triển khai, đưa API lên trước web (web mới gọi chế độ mà API cũ từ chối). Ghi chú triển khai và cách quay lại nằm trong [DEPLOY_RELEASE_20261130.md](DEPLOY_RELEASE_20261130.md) (mục thang ôn mới, mục Dễ nhầm). Dễ nhầm cần ảnh nhận diện đã duyệt và dữ liệu họ, nên với bộ mẫu sáu loài hiện tại sẽ báo chưa đủ mục.
 
 ## Kết quả kiểm tra
 
