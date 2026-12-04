@@ -52,7 +52,16 @@ Hai biến số ngày nhận số nguyên từ 1 trở lên; giá trị trống,
 
 Thang ôn dài thêm hai mốc: bậc 4 là 30 ngày, bậc 5 là 60 ngày (trước đây dừng ở bậc 3, 14 ngày). Không migration, không đổi bảng `ReviewProgress`. Mục đang ở bậc 3 sẽ lên mốc 30 ngày ở lần ôn đúng kế tiếp (đến hạn, phiên mới, trả lời đúng ngay lần đầu); trả lời sai vẫn về bậc 0, hạn 1 ngày. Mức nhớ hiển thị và huy hiệu "mốc 7 ngày" không đổi. Triển khai API và web cùng đợt; web mới với API cũ vẫn chạy (chỉ hiển thị).
 
-**Quay lại API/web cũ sau khi đã có hàng bậc 4-5:** API cũ báo lỗi khi ghi tiếp câu trả lời của mục đó (ngày hạn không hợp lệ) và web cũ bỏ qua hàng bậc lớn hơn 3. Trước khi quay về bản cũ, chạy: `UPDATE "ReviewProgress" SET stage = 3, "dueAt" = LEAST("dueAt", now()) WHERE stage > 3;` (nếu chỉ cần hạ bậc, dùng `UPDATE "ReviewProgress" SET stage = 3 WHERE stage > 3;`).
+**Quay lại API/web cũ sau khi đã có hàng bậc 4-5:** API cũ báo lỗi khi ghi tiếp câu trả lời của mục đó (ngày hạn không hợp lệ). Web cũ kiểm tra trạng thái lưu trên máy (`validState` trong `apps/web/src/domain/storage.ts`) và từ chối **cả trạng thái** nếu có một hàng bậc lớn hơn 3, nên có thể bỏ cả bộ nhớ đệm cục bộ chứ không chỉ một hàng; với học viên đã đăng nhập, server vẫn là nguồn dữ liệu đúng. Trước khi quay về bản cũ, chạy: `UPDATE "ReviewProgress" SET stage = 3, "dueAt" = LEAST("dueAt", now()) WHERE stage > 3;` (nếu chỉ cần hạ bậc, dùng `UPDATE "ReviewProgress" SET stage = 3 WHERE stage > 3;`).
+
+### Chế độ Dễ nhầm (`lookalike`)
+
+Chế độ học mới, câu hỏi dạng Đoán hình (nhìn ảnh, chọn tên Việt) nhưng **ba đáp án đều là họ hàng dễ nhầm** với loài trong ảnh. Không migration. Có đồng hồ và công tắc "Tính giờ" giống Đoán hình (15 giây × số câu, server giữ giờ); chế độ Ôn tập không đổi; Phiên gần đây và Tiến độ hiện nhãn "Dễ nhầm". Triển khai API và web cùng đợt.
+
+- **Cách chọn họ hàng (theo thứ tự):** (1) danh sách chọn tay `confusableWith` (mảng `externalId` trong dữ liệu bản duyệt của loài, có tính đối xứng: A ghi B thì B cũng coi A là họ hàng); (2) nếu không có họ hàng nào từ danh sách đó, lấy cùng họ (`family`); (3) nếu loài chưa có họ, lấy cùng chi (từ chữ đầu của tên khoa học), chỉ trong các loài cũng chưa có họ. Nếu **mọi** `externalId` trong danh sách đều không có trong bản phát hành thì tự rơi về cùng họ (không báo lỗi). Họ hàng trùng tên Việt (hoặc trùng tên với chính loài đó) bị bỏ.
+- **Điều kiện để một loài thành câu hỏi:** có ảnh nhận diện đã duyệt dùng được và ít nhất 2 họ hàng có tên Việt khác nhau. Mỗi câu 3 đáp án (loài đó + 2 họ hàng, không độn tên ngẫu nhiên). Loài không đủ họ hàng bị bỏ qua; nếu cả bộ có dưới 3 câu thì API trả lỗi "Chưa đủ 3 loài có ảnh nhận diện và họ hàng để luyện Dễ nhầm. Có thể học Đoán hình."
+- **`confusableWith` đi theo luồng duyệt bình thường:** nằm trong dữ liệu bản duyệt nên phải qua duyệt và xuất bản như mọi sửa đổi nội dung mới có hiệu lực.
+- **Chưa có giao diện sửa trong Studio.** Hơn nữa, nhập CSV, nhập JSON và API hiện **không mang được khóa này**: `validateItem` trong `apps/api/src/catalog.ts` chỉ giữ các khóa trong `extendedKeys` (chưa có `confusableWith`), nên khóa bị bỏ khi nhập. Muốn dùng danh sách chọn tay cần một việc nhỏ tiếp theo (thêm khóa vào `extendedKeys` và kiểm hợp lệ, hoặc thêm ô sửa ở Studio). Cho tới lúc đó chế độ chạy theo họ (`family`) và chi.
 
 ## 2. Trước khi bắt đầu (kiểm trên máy build)
 
@@ -136,6 +145,7 @@ Mình mới kiểm bằng Chromium và WebKit trên máy Mac; điện thoại th
 
 - [ ] **Giọng máy:** nghe tên Anh, Nhật, khoa học; có tiếng không; có bị cắt giữa chừng; nhấn hai nút liên tiếp.
 - [ ] **Đoán hình có tính giờ:** đồng hồ chạy; khóa máy hoặc đổi tab khoảng 20 giây rồi quay lại: **đồng hồ vẫn chạy khi khóa máy** (đã trừ đúng khoảng đó, không đứng lại); tải lại trang giữa phiên thì đồng hồ lấy lại giờ còn lại từ server; hết giờ sang tổng kết có dòng "Hết giờ"; tắt công tắc "Tính giờ".
+- [ ] **Dễ nhầm:** ba đáp án đều cùng họ; sau khi chọn sai hiện ghi chú nhận diện; hẹn giờ như Đoán hình. Nếu báo "Chưa đủ 3 loài..." thì ghi lại (xem Biết trước).
 - [ ] **Combo:** trả lời đúng liên tiếp ở nhiều câu (nhãn "Combo ×N"), Ghép tên (×2, ×3).
 - [ ] **HS nhiều bước:** nộp từng bước, bẫy chỉ hiện sau khi nộp, tải lại giữa chừng không mất bước, câu cuối chọn mã.
 - [ ] **Nút "Góp ý":** mở, gõ tiếng Việt có dấu (Telex/VNI), bàn phím ảo không che nút Gửi, gửi được; góp ý hiện ở tab Góp ý của Studio kèm tên mục.
@@ -166,6 +176,7 @@ Mình mới kiểm bằng Chromium và WebKit trên máy Mac; điện thoại th
 ## 8. Biết trước (nói thẳng)
 
 - **Nội dung còn mỏng cho khách dùng một tuần:** Đoán hình chỉ có vài ảnh nhận diện đã duyệt (phiên 3 câu sẽ lặp nhanh); HS cần thêm hồ sơ đã duyệt; cổng public chỉ mở khi nội dung đã duyệt.
+- **Dễ nhầm cần ảnh nhận diện đã duyệt và dữ liệu họ (`family`) đã duyệt:** nội dung hiện còn mỏng nên có thể báo "chưa đủ mục" cho tới khi có thêm loài đủ ảnh và họ hàng. Danh sách `confusableWith` chưa nhập được (xem mục Chế độ Dễ nhầm).
 - Hiệu ứng âm thanh đang tắt; bật lại phải build lại ảnh học viên với `--build-arg VITE_SOUND_EFFECTS=on`.
 - Không có nhắc học (thông báo đẩy), không có trả lời góp ý trong app.
 - Báo cáo "mục hay sai nhất" chỉ tính lượt làm đầu tiên ở phiên thường, từ 3 lượt và 2 học viên; khách thử bằng mã mời không có nhật ký nên không vào báo cáo (góp ý của họ vẫn nhận).
