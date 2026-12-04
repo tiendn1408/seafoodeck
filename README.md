@@ -2,7 +2,7 @@
 
 Bản demo học viên đã lên VPS ngày 20/11/2026: tài khoản, đổi mật khẩu lần đầu, học, tổng kết và tiến độ server. Xem [bản phát hành và biên bản VPS](docs/DEPLOY_LEARNER_DEMO_20261120.md). **Ngày 26/11/2026 VPS đã lên 2.5e**: màn quản lý học viên, quản trị người dùng và app Studio riêng cho nhân sự ở host `seafoodeckstudio.tiendn.io.vn`, tầng web tách ba container (xem [DEPLOY_STUDIO_HOST.md](docs/DEPLOY_STUDIO_HOST.md) và [DELIVERY_25E.md](docs/DELIVERY_25E.md)). Giọng máy trên thiết bị (nút "Nghe" với nhãn "Giọng máy, tham khảo") đã vào `main` nhưng **chưa lên VPS**; sẽ đưa lên một lần cùng phần còn lại của giai đoạn 3. Nội dung public khách còn chờ hoàn thiện.
 
-Ứng dụng học tên và nghiệp vụ thủy hải sản cho người mới vào ngành và nhân viên kinh doanh quốc tế. Bản 0.6 online gồm React/Vite trong `apps/web`, NestJS/Prisma trong `apps/api`, PostgreSQL và S3 riêng. Người học dùng tài khoản hoặc mã mời học thử; quản trị đăng nhập, biên tập → duyệt → xuất bản revision. Bốn chế độ: Flashcard, Ghép tên, Đoán hình, HS; tổng kết, ôn lỗi và lịch ôn 1/3/7/14 ngày.
+Ứng dụng học tên và nghiệp vụ thủy hải sản cho người mới vào ngành và nhân viên kinh doanh quốc tế. Bản 0.6 online gồm React/Vite trong `apps/web`, NestJS/Prisma trong `apps/api`, PostgreSQL và S3 riêng. Người học dùng tài khoản hoặc mã mời học thử; quản trị đăng nhập, biên tập → duyệt → xuất bản revision. Các chế độ: Flashcard, Ghép tên, Đoán hình, Dễ nhầm (đáp án đều là loài họ hàng), HS; tổng kết, ôn lỗi và lịch ôn 1/3/7/14/30/60 ngày.
 
 ## Chạy nội bộ
 

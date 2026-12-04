@@ -1,6 +1,6 @@
 # Bản phát hành giai đoạn 3 (30/11/2026, cập nhật 03/12/2026): ghi chú triển khai đầy đủ
 
-Dành cho chủ dự án tự chạy trên VPS. Đây là bản tổng hợp; các lệnh chi tiết nằm ở [DEPLOY_STUDIO_HOST.md](DEPLOY_STUDIO_HOST.md) (mục 3.1, 3.2, 4, **mục 7** và **mục 8**). Cập nhật 03/12/2026 gộp thêm đồng hồ theo server, nhật ký phiên và gia cố (thiết kế: `docs/superpowers/specs/2026-12-03-server-clock-and-hardening-design.md`) vào cùng lần triển khai; bản cập nhật này gộp thêm gia cố đợt 2 và nhật ký lỗi trình duyệt (thiết kế: `docs/superpowers/specs/2026-12-04-hardening-2-design.md`). Phiên bản đang chạy, cấu hình và kết quả kiểm tra trên VPS được ghi trong [trạng thái triển khai](DEPLOYMENT_STATUS.md).
+Dành cho chủ dự án tự chạy trên VPS. Đây là bản tổng hợp; các lệnh chi tiết nằm ở [DEPLOY_STUDIO_HOST.md](DEPLOY_STUDIO_HOST.md) (mục 3.1, 3.2, 4, **mục 7** và **mục 8**). Cập nhật 03/12/2026 gộp thêm đồng hồ theo server, nhật ký phiên và gia cố (thiết kế: `docs/superpowers/specs/2026-12-03-server-clock-and-hardening-design.md`) vào cùng lần triển khai; bản cập nhật này gộp thêm gia cố đợt 2 và nhật ký lỗi trình duyệt (thiết kế: `docs/superpowers/specs/2026-12-04-hardening-2-design.md`), rồi thang ôn dài đến 60 ngày và chế độ Dễ nhầm (thiết kế: `docs/superpowers/specs/2026-12-04-review-ladder-lookalike-design.md`; xem các mục "Thang ôn mới" và "Chế độ Dễ nhầm"). Phiên bản đang chạy, cấu hình và kết quả kiểm tra trên VPS được ghi trong [trạng thái triển khai](DEPLOYMENT_STATUS.md).
 
 ## 1. Bản này gồm gì
 
