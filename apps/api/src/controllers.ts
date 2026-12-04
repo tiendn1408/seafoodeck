@@ -56,8 +56,10 @@ import { Catalog, csvHeader, readCsv, validateItem, Kind } from './catalog';
 import { Media, discard, MediaInfo } from './media';
 import { Learning } from './learning';
 class StartDto {
-  @ApiProperty({ enum: ['flashcard', 'match', 'image', 'hs', 'full', 'review', 'listening'] })
-  @IsIn(['flashcard', 'match', 'image', 'hs', 'full', 'review', 'listening'])
+  @ApiProperty({
+    enum: ['flashcard', 'match', 'image', 'lookalike', 'hs', 'full', 'review', 'listening'],
+  })
+  @IsIn(['flashcard', 'match', 'image', 'lookalike', 'hs', 'full', 'review', 'listening'])
   mode!: string;
   @ApiProperty({ required: false, enum: ['en', 'ja', 'scientific'] })
   @IsOptional()

@@ -596,7 +596,9 @@ async function startHs(datas: Record<string, unknown>[]) {
   const names = ['vi', 'en', 'ja', 'scientific'].map((kind) => ({ kind, label: `n-${kind}` }));
   const db = {
     revision: {
-      findMany: async () => [{ id: 'rev1', itemId: 'item1', names, media: [] }],
+      findMany: async () => [
+        { id: 'rev1', itemId: 'item1', item: { externalId: 'item1' }, names, media: [] },
+      ],
     },
     tradeScenario: {
       findMany: async () =>

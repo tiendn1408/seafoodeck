@@ -160,4 +160,8 @@ test('budgetFor: timed image sessions get 15 s per image question; anything else
   assert.equal(budgetFor('review', true, ['image', 'flashcard']), null);
   assert.equal(budgetFor('match', true, ['match']), null);
   assert.equal(budgetFor('image', true, []), null);
+  assert.equal(budgetFor('lookalike', true, ['image', 'image']), 2 * PER_QUESTION_MS);
+  assert.equal(budgetFor('lookalike', true, ['image', 'image', 'image']), 3 * PER_QUESTION_MS);
+  assert.equal(budgetFor('lookalike', false, ['image']), null);
+  assert.equal(budgetFor('flashcard', true, ['image']), null);
 });

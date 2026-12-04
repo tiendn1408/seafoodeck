@@ -70,8 +70,13 @@ export function verdict(clock: Clock, kind: 'answer' | 'timeout'): Verdict {
   return clock.remainingMs > REJECT_TIMEOUT_MS ? 'rejectTimeout' : 'normal';
 }
 
-/** Budget of a new session: only image mode with `timed` asked for is timed. Null = untimed. */
+/**
+ * Budget of a new session: only image and lookalike modes with `timed` asked for are timed.
+ * Null = untimed.
+ */
 export function budgetFor(mode: string, timed: boolean, types: string[]): number | null {
   const images = types.filter((t) => t === 'image').length;
-  return mode === 'image' && timed && images ? PER_QUESTION_MS * images : null;
+  return (mode === 'image' || mode === 'lookalike') && timed && images
+    ? PER_QUESTION_MS * images
+    : null;
 }

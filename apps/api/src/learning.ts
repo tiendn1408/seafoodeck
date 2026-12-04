@@ -28,6 +28,7 @@ import {
 } from './progress.service';
 import { validateSteps, type HsStep } from './hs';
 import { imageQuizChoices } from './quiz-media';
+import { hasLookalikes, lookalikeSiblings } from './lookalike';
 import { budgetFor, clockOf, verdict, type Clock } from './session-clock';
 import { afterAnswer, clipUserAgent } from './session-log';
 type Option = { id: string; label: string };
@@ -422,7 +423,9 @@ export class Learning {
     timed: boolean,
   ): Promise<{ id: string; timeBudgetMs: number | null; questionCount: number }> {
     if (
-      !['flashcard', 'match', 'image', 'hs', 'full', 'review', 'listening'].includes(mode) ||
+      !['flashcard', 'match', 'image', 'lookalike', 'hs', 'full', 'review', 'listening'].includes(
+        mode,
+      ) ||
       !['en', 'ja', 'scientific'].includes(kind)
     )
       throw new BadRequestException('Chế độ/hướng học không hợp lệ.');
@@ -503,7 +506,11 @@ export class Learning {
         throw new ConflictException('Bộ học đã đổi; lịch sử cũ giữ riêng.');
       retryOf = old.id;
     } else {
-      const include = { names: true, media: { include: { asset: true } } } as const;
+      const include = {
+        names: true,
+        media: { include: { asset: true } },
+        item: { select: { externalId: true } },
+      } as const;
       const base = {
         releases: { some: { releaseId: release.id } },
         AND: ['vi', 'en', 'ja', 'scientific'].map((k) => ({
@@ -519,7 +526,7 @@ export class Learning {
       const mediaAsset =
         mode === 'listening'
           ? { role: 'pronunciation', nameKind: kind, revokedAt: null, ...statusFilter }
-          : mode === 'image'
+          : mode === 'image' || mode === 'lookalike'
             ? { role: 'identification', aiGenerated: false, revokedAt: null, ...statusFilter }
             : undefined;
       const mediaIds = mediaAsset
@@ -532,7 +539,9 @@ export class Learning {
         : [];
       const pool = orderPoolIds(eligibleIds, mediaIds, revisionId);
       const loaded = await this.db.revision.findMany({ where: { id: { in: pool } }, include });
-      const rows = pool.flatMap((id) => loaded.filter((r) => r.id === id));
+      const rows = pool.flatMap((id) =>
+        loaded.filter((r) => r.id === id).map((r) => ({ ...r, externalId: r.item.externalId })),
+      );
       const selected = revisionId ? rows.find((r) => r.id === revisionId) : rows[0];
       if (!selected) throw new BadRequestException('Chưa có mục đủ bốn tên để học.');
       const label = (r: typeof selected, k: string) => r.names.find((n) => n.kind === k)!.label;
@@ -622,20 +631,31 @@ export class Learning {
           });
         }
       }
-      if (mode === 'image') {
+      if (mode === 'image' || mode === 'lookalike') {
+        // Lookalike: only species with two named family-mates are targets, and those
+        // family-mates are the only distractors (never padded with random names).
+        const lookalike = mode === 'lookalike';
+        const ordered = focusTarget
+          ? [selected, ...shuffled(rows.filter((r) => r.id !== selected.id))]
+          : shuffled(rows);
         const choices = imageQuizChoices(
-          focusTarget
-            ? [selected, ...shuffled(rows.filter((r) => r.id !== selected.id))]
-            : shuffled(rows),
+          lookalike ? ordered.filter((r) => hasLookalikes(r, rows)) : ordered,
           release.internal,
         );
         if (choices.length < 3)
-          throw new BadRequestException('Chưa đủ 3 ảnh gốc hợp lệ của 3 mục. Có thể học Ghép tên.');
+          throw new BadRequestException(
+            lookalike
+              ? 'Chưa đủ 3 loài có ảnh nhận diện và họ hàng để luyện Dễ nhầm. Có thể học Đoán hình.'
+              : 'Chưa đủ 3 ảnh gốc hợp lệ của 3 mục. Có thể học Ghép tên.',
+          );
         for (const { r, asset } of choices) {
-          const namedOptions = distinctNames(
-            [r, ...shuffled(rows.filter((s) => s.id !== r.id))],
-            (s) => [label(s, 'vi')],
-          ).slice(0, 3);
+          const distractors = lookalike
+            ? shuffled(lookalikeSiblings(r, rows))
+            : shuffled(rows.filter((s) => s.id !== r.id));
+          const namedOptions = distinctNames([r, ...distractors], (s) => [label(s, 'vi')]).slice(
+            0,
+            3,
+          );
           if (namedOptions.length < 3)
             throw new BadRequestException('Chưa đủ 3 tên Việt không mơ hồ. Có thể học Flashcard.');
           const opts = shuffled(namedOptions).map((s) => ({

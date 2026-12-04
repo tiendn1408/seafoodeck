@@ -1,0 +1,294 @@
+import 'reflect-metadata';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { BadRequestException, HttpException, ValidationPipe } from '@nestjs/common';
+import type { AuthSession } from './generated/prisma/client';
+import type { Db } from './db';
+import type { Catalog } from './catalog';
+import type { Media } from './media';
+import { Learning, type PrivateQuestion } from './learning';
+import type { ProgressService } from './progress.service';
+import { LearningController } from './controllers';
+import { PER_QUESTION_MS } from './session-clock';
+
+const DAY = 86_400_000;
+const student = {
+  id: 'a1',
+  role: 'student',
+  userId: 'u1',
+  internal: false,
+  csrf: 'c',
+  expiresAt: new Date(Date.now() + DAY),
+} as AuthSession;
+/** Not a student: review targets are taken from the request, not from the schedule. */
+const staff = { ...student, role: 'admin', userId: null } as unknown as AuthSession;
+
+const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+
+interface Spec {
+  id: string;
+  vi: string;
+  family?: string;
+  scientific?: string;
+  image?: boolean;
+  confusableWith?: string[];
+}
+function row(s: Spec) {
+  const names = [
+    { kind: 'vi', label: s.vi },
+    { kind: 'en', label: `en ${s.id}` },
+    { kind: 'ja', label: `ja ${s.id}` },
+    { kind: 'scientific', label: s.scientific ?? `Genus${s.id} species` },
+  ];
+  const media = s.image
+    ? [
+        {
+          assetId: `asset-${s.id}`,
+          asset: {
+            id: `asset-${s.id}`,
+            role: 'identification',
+            aiGenerated: false,
+            revokedAt: null,
+            status: 'approved',
+            hash: `hash-${s.id}`,
+            metadata: { credit: 'c', rights: 'r', source: 's' },
+          },
+        },
+      ]
+    : [];
+  return {
+    id: `rev-${s.id}`,
+    itemId: `item-${s.id}`,
+    item: { externalId: s.id },
+    names,
+    media,
+    data: {
+      identification: `Nhận diện ${s.id}`,
+      ...(s.family !== undefined ? { family: s.family } : {}),
+      ...(s.confusableWith ? { confusableWith: s.confusableWith } : {}),
+    },
+  };
+}
+
+type Where = { id?: { in: string[] }; media?: unknown; itemId?: string };
+function harness(specs: Spec[]) {
+  const rows = specs.map(row);
+  const includes: unknown[] = [];
+  const sessions = new Map<string, { data: Record<string, unknown>; qs: PrivateQuestion[] }>();
+  let n = 0;
+  const db = {
+    revision: {
+      findMany: async ({ where, include }: { where: Where; include?: unknown }) => {
+        if (include) includes.push(include);
+        if (where.id?.in) return rows.filter((r) => where.id!.in.includes(r.id));
+        if (where.media) return rows.filter((r) => r.media.length);
+        return rows;
+      },
+      findFirst: async ({ where }: { where: Where }) =>
+        rows.find((r) => r.itemId === where.itemId) ?? null,
+    },
+    tradeScenario: { findMany: async () => [] },
+    gameSession: {
+      create: async ({
+        data,
+      }: {
+        data: Record<string, unknown> & { questions: { create: { private: unknown }[] } };
+      }) => {
+        const id = `sess-${++n}`;
+        sessions.set(id, {
+          data,
+          qs: data.questions.create.map((c) => clone(c.private) as PrivateQuestion),
+        });
+        return { id };
+      },
+      findFirst: async ({ where }: { where: { id: string } }) => {
+        const s = sessions.get(where.id);
+        if (!s) return null;
+        return {
+          id: where.id,
+          actorId: 'a1',
+          releaseId: 'r1',
+          mode: s.data.mode,
+          reviewOfId: null,
+          timeBudgetMs: s.data.timeBudgetMs,
+          createdAt: new Date(),
+          expiresAt: new Date(Date.now() + DAY),
+          release: { internal: false },
+          questions: s.qs.map((p, position) => ({
+            id: `q${position}`,
+            sessionId: where.id,
+            position,
+            private: clone(p),
+            shownAt: null,
+            attempt: null,
+          })),
+        };
+      },
+      delete: async ({ where }: { where: { id: string } }) => sessions.delete(where.id),
+    },
+    question: {
+      findMany: async ({ where }: { where: { sessionId: string } }) =>
+        (sessions.get(where.sessionId)?.qs ?? []).map((p) => ({ private: clone(p) })),
+    },
+    mediaAsset: { findUnique: async () => null },
+    sessionLog: { create: async () => ({}) },
+  } as unknown as Db;
+  const catalog = { current: async () => ({ id: 'r1', internal: false }) } as unknown as Catalog;
+  const learning = new Learning(db, catalog, {} as Media, {} as ProgressService);
+  const last = () => [...sessions.values()].at(-1)!;
+  return { learning, includes, last };
+}
+
+const viOf = (specs: Spec[], ids: string[]) =>
+  new Set(specs.filter((s) => ids.includes(s.id)).map((s) => s.vi));
+
+/** Family A: three with photos, three without. Family B: two with photos, one sibling each. */
+const base: Spec[] = [
+  { id: 'A1', vi: 'Tôm A1', family: 'Penaeidae', image: true },
+  { id: 'A2', vi: 'Tôm A2', family: 'Penaeidae', image: true },
+  { id: 'A3', vi: 'Tôm A3', family: 'penaeidae ', image: true },
+  { id: 'A4', vi: 'Tôm A4', family: 'Penaeidae' },
+  { id: 'A5', vi: 'Tôm A5', family: 'Penaeidae' },
+  { id: 'A6', vi: 'Tôm A6', family: 'Penaeidae' },
+  { id: 'B1', vi: 'Cá B1', family: 'Scombridae', image: true },
+  { id: 'B2', vi: 'Cá B2', family: 'Scombridae', image: true },
+];
+
+test('lookalike: three image questions whose options are all family-mates', async () => {
+  const famA = viOf(base, ['A1', 'A2', 'A3', 'A4', 'A5', 'A6']);
+  for (let run = 0; run < 20; run++) {
+    const h = harness(base);
+    const started = await h.learning.start(student, 'lookalike');
+    assert.equal(started.mode, 'lookalike');
+    const { qs, data } = h.last();
+    assert.equal(data.mode, 'lookalike');
+    assert.equal(qs.length, 3);
+    assert.deepEqual(
+      new Set(qs.map((q) => q.targetId)),
+      new Set(['item-A1', 'item-A2', 'item-A3']),
+    );
+    for (const q of qs) {
+      assert.equal(q.type, 'image');
+      assert.equal(q.skill, 'image');
+      assert.equal(q.prompt, 'Nhìn hình, chọn đúng loài');
+      assert.equal(q.assetId, `asset-${q.targetId.slice(5)}`);
+      assert.equal(q.explanation, `Nhận diện ${q.targetId.slice(5)}`);
+      const labels = q.options!.map((o) => o.label);
+      assert.equal(labels.length, 3);
+      assert.equal(new Set(labels).size, 3);
+      for (const l of labels) assert.ok(famA.has(l), `${l} is not a family-mate`);
+      const right = q.options!.find((o) => o.id === q.correct)!;
+      assert.equal(right.label, `Tôm ${q.targetId.slice(5)}`);
+    }
+  }
+});
+
+test('lookalike: rows are loaded with the item externalId', async () => {
+  const h = harness(base);
+  await h.learning.start(student, 'lookalike');
+  for (const inc of h.includes)
+    assert.deepEqual((inc as { item: unknown }).item, { select: { externalId: true } });
+});
+
+test('lookalike: fewer than 3 photos with two siblings is a Vietnamese 400 pointing to Đoán hình', async () => {
+  const specs = base.map((s) => (s.id === 'A3' ? { ...s, image: false } : s));
+  const h = harness(specs);
+  await assert.rejects(
+    () => h.learning.start(student, 'lookalike'),
+    (e: unknown) =>
+      e instanceof BadRequestException &&
+      e.message.includes('Dễ nhầm') &&
+      e.message.includes('Đoán hình'),
+  );
+});
+
+test('lookalike: a photo species with a single sibling is dropped, never padded with random names', async () => {
+  // B1/B2 have photos but only one sibling each: they are never targets nor distractors.
+  const specs: Spec[] = [
+    ...base.filter((s) => !['A4', 'A5', 'A6'].includes(s.id)),
+    { id: 'A4', vi: 'Tôm A4', family: 'Penaeidae' },
+  ];
+  const h = harness(specs);
+  await h.learning.start(student, 'lookalike');
+  for (const q of h.last().qs) {
+    assert.ok(!q.targetId.startsWith('item-B'));
+    for (const o of q.options!) assert.ok(o.label.startsWith('Tôm'));
+  }
+});
+
+test('lookalike: confusableWith overrides the family for distractors', async () => {
+  const specs: Spec[] = [
+    { id: 'X', vi: 'Cua X', family: 'Portunidae', image: true, confusableWith: ['P', 'Q'] },
+    { id: 'Y', vi: 'Cua Y', family: 'Portunidae' },
+    { id: 'Z', vi: 'Cua Z', family: 'Portunidae' },
+    { id: 'P', vi: 'Ghẹ P', family: 'Other' },
+    { id: 'Q', vi: 'Ghẹ Q', family: 'Another' },
+    { id: 'A1', vi: 'Tôm A1', family: 'Penaeidae', image: true },
+    { id: 'A2', vi: 'Tôm A2', family: 'Penaeidae', image: true },
+    { id: 'A4', vi: 'Tôm A4', family: 'Penaeidae' },
+  ];
+  for (let run = 0; run < 10; run++) {
+    const h = harness(specs);
+    await h.learning.start(student, 'lookalike');
+    const x = h.last().qs.find((q) => q.targetId === 'item-X')!;
+    assert.ok(x, 'X has its question');
+    assert.deepEqual(new Set(x.options!.map((o) => o.label)), new Set(['Cua X', 'Ghẹ P', 'Ghẹ Q']));
+  }
+});
+
+test('lookalike: timed sessions get 15 s per question; untimed get no clock', async () => {
+  const h = harness(base);
+  const timed = await h.learning.start(
+    student,
+    'lookalike',
+    'en',
+    undefined,
+    undefined,
+    undefined,
+    false,
+    undefined,
+    8,
+    true,
+  );
+  assert.equal(h.last().data.timeBudgetMs, 3 * PER_QUESTION_MS);
+  assert.equal((timed as { clock?: { budgetMs: number } }).clock?.budgetMs, 3 * PER_QUESTION_MS);
+  await h.learning.start(student, 'lookalike');
+  assert.equal(h.last().data.timeBudgetMs, null);
+});
+
+test('review with an image target still builds an ordinary Đoán hình question', async () => {
+  // T has no family-mates at all, so a lookalike question could never be built for it.
+  const specs: Spec[] = [
+    { id: 'T', vi: 'Mực T', family: 'Loliginidae', image: true },
+    { id: 'A1', vi: 'Tôm A1', family: 'Penaeidae', image: true },
+    { id: 'B1', vi: 'Cá B1', family: 'Scombridae', image: true },
+    { id: 'C1', vi: 'Cua C1', family: 'Portunidae' },
+  ];
+  const h = harness(specs);
+  await h.learning.start(staff, 'review', 'en', undefined, undefined, [
+    { targetId: 'item-T', skill: 'image' },
+  ]);
+  const { qs, data } = h.last();
+  assert.equal(data.mode, 'review');
+  assert.equal(qs.length, 1);
+  assert.equal(qs[0].type, 'image');
+  assert.equal(qs[0].targetId, 'item-T');
+  assert.equal(qs[0].options!.length, 3);
+});
+
+const pipe = new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true });
+const StartDto = (
+  Reflect.getMetadata('design:paramtypes', LearningController.prototype, 'start') as unknown[]
+)[1] as new () => object;
+
+test('StartDto accepts mode lookalike', async () => {
+  const v = await pipe.transform(
+    { mode: 'lookalike', timed: true },
+    { type: 'body', metatype: StartDto },
+  );
+  assert.equal((v as { mode: string }).mode, 'lookalike');
+  await assert.rejects(
+    () => pipe.transform({ mode: 'lookalikes' }, { type: 'body', metatype: StartDto }),
+    (e: unknown) => e instanceof HttpException && e.getStatus() === 400,
+  );
+});
