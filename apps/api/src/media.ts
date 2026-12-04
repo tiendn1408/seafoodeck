@@ -273,8 +273,9 @@ export class Media {
       include: { links: { include: { revision: { include: { releases: true } } } } },
     });
     if (!asset || asset.revokedAt) throw new NotFoundException();
-    if (!seesIdentification(actor.role)) {
-      if (asset.role === 'identification') throw new NotFoundException();
+    if (asset.role === 'identification' && !seesIdentification(actor.role))
+      throw new NotFoundException();
+    if (!['editor', 'reviewer', 'publisher', 'admin'].includes(actor.role)) {
       const release = await this.catalog.current(actor);
       if (
         !asset.links.some((l) => l.revision.releases.some((r) => r.releaseId === release.id)) ||
