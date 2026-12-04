@@ -65,6 +65,7 @@ export interface ItemData {
     sourced: false;
   };
   hsHints?: { state: string; labelVi: string; hs6: string }[];
+  confusableWith?: string[];
   provenance?: Provenance;
 }
 export type Provenance = {
@@ -84,6 +85,7 @@ export const extendedKeys: readonly string[] = [
   'tradeRestriction',
   'marketPrice',
   'hsHints',
+  'confusableWith',
   'provenance',
 ];
 const taxonomicGroups = ['fish', 'crustacean', 'mollusc', 'other'];
@@ -128,6 +130,19 @@ function validateExtended(row: Record<string, unknown>) {
       ))
   )
     bad('hsHints');
+  if (has('confusableWith')) {
+    const c = row.confusableWith;
+    const ids = Array.isArray(c) ? c.map((v) => (typeof v === 'string' ? v.trim() : '')) : [];
+    const own = typeof row.externalId === 'string' ? row.externalId.trim() : null;
+    if (
+      !Array.isArray(c) ||
+      c.length > 10 ||
+      ids.some((v) => !v || v.length > 80) ||
+      new Set(ids).size !== ids.length ||
+      (own !== null && ids.includes(own))
+    )
+      bad('confusableWith');
+  }
   if (has('provenance')) {
     const p = row.provenance;
     if (

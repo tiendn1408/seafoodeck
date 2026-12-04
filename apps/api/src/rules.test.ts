@@ -83,6 +83,40 @@ test('extended fields are type-checked', () => {
     validateItem({ ...item, provenance: { ...extended.provenance, verified: true } }),
   );
 });
+test('confusableWith is accepted and kept in the saved item data', () => {
+  const ok = validateItem({ ...item, confusableWith: ['EXT-1', ' EXT-2 '] });
+  assert.deepEqual(ok.confusableWith, ['EXT-1', ' EXT-2 ']);
+  assert.deepEqual(validateItem({ ...item, confusableWith: [] }).confusableWith, []);
+  assert.equal(
+    validateItem({ ...item, confusableWith: Array.from({ length: 10 }, (_, i) => `E${i}`) })
+      .confusableWith?.length,
+    10,
+  );
+  assert.equal(
+    validateItem({ ...item, confusableWith: ['x'.repeat(80)] }).confusableWith?.length,
+    1,
+  );
+  assert.equal('confusableWith' in validateItem(item), false);
+});
+test('confusableWith rejects bad shapes with Sai confusableWith', () => {
+  const bad = (v: unknown) =>
+    assert.throws(
+      () => validateItem({ ...item, confusableWith: v }),
+      (e: Error) => e.message === 'Sai confusableWith.',
+    );
+  bad('EXT-1');
+  bad(null);
+  bad({ 0: 'EXT-1' });
+  bad(Array.from({ length: 11 }, (_, i) => `E${i}`));
+  bad(['']);
+  bad(['   ']);
+  bad([1]);
+  bad(['x'.repeat(81)]);
+  bad(['A', 'A']);
+  bad(['A', ' A ']);
+  bad([item.externalId]);
+  bad([` ${item.externalId} `]);
+});
 test('CSV detects every invalid/duplicate row without accepting a partial import', () => {
   const line =
     'sample,S-1,Cá,Cá mẫu,Sample,テスト,Gadus morhua,Test source,,,Test only,Internal fixture,,,\n';

@@ -61,7 +61,7 @@ Chế độ học mới, câu hỏi dạng Đoán hình (nhìn ảnh, chọn tê
 - **Cách chọn họ hàng (theo thứ tự):** (1) danh sách chọn tay `confusableWith` (mảng `externalId` trong dữ liệu bản duyệt của loài, có tính đối xứng: A ghi B thì B cũng coi A là họ hàng); (2) nếu không có họ hàng nào từ danh sách đó, lấy cùng họ (`family`); (3) nếu loài chưa có họ, lấy cùng chi (từ chữ đầu của tên khoa học), chỉ trong các loài cũng chưa có họ. Nếu **mọi** `externalId` trong danh sách đều không có trong bản phát hành thì tự rơi về cùng họ (không báo lỗi). Họ hàng trùng tên Việt (hoặc trùng tên với chính loài đó) bị bỏ.
 - **Điều kiện để một loài thành câu hỏi:** có ảnh nhận diện đã duyệt dùng được và ít nhất 2 họ hàng có tên Việt khác nhau. Mỗi câu 3 đáp án (loài đó + 2 họ hàng, không độn tên ngẫu nhiên). Loài không đủ họ hàng bị bỏ qua; nếu cả bộ có dưới 3 câu thì API trả lỗi "Chưa đủ 3 loài có ảnh nhận diện và họ hàng để luyện Dễ nhầm. Có thể học Đoán hình."
 - **`confusableWith` đi theo luồng duyệt bình thường:** nằm trong dữ liệu bản duyệt nên phải qua duyệt và xuất bản như mọi sửa đổi nội dung mới có hiệu lực.
-- **Chưa có giao diện sửa trong Studio.** Hơn nữa, nhập CSV, nhập JSON và API hiện **không mang được khóa này**: `validateItem` trong `apps/api/src/catalog.ts` chỉ giữ các khóa trong `extendedKeys` (chưa có `confusableWith`), nên khóa bị bỏ khi nhập. Muốn dùng danh sách chọn tay cần một việc nhỏ tiếp theo (thêm khóa vào `extendedKeys` và kiểm hợp lệ, hoặc thêm ô sửa ở Studio). Cho tới lúc đó chế độ chạy theo họ (`family`) và chi.
+- **Cách nhập `confusableWith`:** qua nhập JSON hoặc API sửa loài, thêm khóa vào dữ liệu loài, ví dụ `"confusableWith": ["EXT-ID-1", "EXT-ID-2"]` (tối đa 10 `externalId`, mỗi mã tối đa 80 ký tự, không trùng nhau, không chứa chính `externalId` của loài). Quan hệ có tính đối xứng nên chỉ cần ghi ở một phía. Sau khi nhập vẫn phải duyệt và xuất bản. **Chưa có giao diện sửa trong Studio và chưa có cột CSV** (CSV giữ nguyên tiêu đề cố định). Nếu không nhập, chế độ chạy theo họ (`family`) và chi.
 
 ## 2. Trước khi bắt đầu (kiểm trên máy build)
 
@@ -176,7 +176,7 @@ Mình mới kiểm bằng Chromium và WebKit trên máy Mac; điện thoại th
 ## 8. Biết trước (nói thẳng)
 
 - **Nội dung còn mỏng cho khách dùng một tuần:** Đoán hình chỉ có vài ảnh nhận diện đã duyệt (phiên 3 câu sẽ lặp nhanh); HS cần thêm hồ sơ đã duyệt; cổng public chỉ mở khi nội dung đã duyệt.
-- **Dễ nhầm cần ảnh nhận diện đã duyệt và dữ liệu họ (`family`) đã duyệt:** nội dung hiện còn mỏng nên có thể báo "chưa đủ mục" cho tới khi có thêm loài đủ ảnh và họ hàng. Danh sách `confusableWith` chưa nhập được (xem mục Chế độ Dễ nhầm).
+- **Dễ nhầm cần ảnh nhận diện đã duyệt và dữ liệu họ (`family`) đã duyệt:** nội dung hiện còn mỏng nên có thể báo "chưa đủ mục" cho tới khi có thêm loài đủ ảnh và họ hàng. Danh sách `confusableWith` nhập qua JSON/API, chưa có Studio hay CSV (xem mục Chế độ Dễ nhầm).
 - Hiệu ứng âm thanh đang tắt; bật lại phải build lại ảnh học viên với `--build-arg VITE_SOUND_EFFECTS=on`.
 - Không có nhắc học (thông báo đẩy), không có trả lời góp ý trong app.
 - Báo cáo "mục hay sai nhất" chỉ tính lượt làm đầu tiên ở phiên thường, từ 3 lượt và 2 học viên; khách thử bằng mã mời không có nhật ký nên không vào báo cáo (góp ý của họ vẫn nhận).
