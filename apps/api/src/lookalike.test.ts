@@ -93,3 +93,65 @@ test('target and rows of the same item are never siblings', () => {
   const b = row('Tôm B', { family: 'X' });
   assert.deepEqual(ids(lookalikeSiblings(a, [a, twin, b])), [b.id]);
 });
+
+test('wrong-typed data never throws and counts as absent', () => {
+  const b = row('Tôm B', { family: 'X' });
+  const c = row('Tôm C', { family: 'X' });
+  const bad: unknown[] = [
+    { family: 5 },
+    { family: 'X', confusableWith: 'abc' },
+    { family: 'X', confusableWith: [1, null, 'x'] },
+    null,
+    'str',
+    [],
+  ];
+  for (const data of bad) {
+    const a = { ...row('Tôm A'), data };
+    assert.doesNotThrow(() => lookalikeSiblings(a, [a, b, c]));
+    assert.doesNotThrow(() => lookalikeSiblings(b, [a, b, c]));
+  }
+  const fam = { ...row('Tôm A'), data: { family: 'X', confusableWith: [1, null, 'x'] } };
+  assert.deepEqual(ids(lookalikeSiblings(fam, [fam, b, c])), [b.id, c.id]);
+  const none = { ...row('Tôm A'), data: { family: 5 } };
+  assert.deepEqual(lookalikeSiblings(none, [none, b, c]), []);
+});
+
+test('genus fallback excludes rows with a non-blank family', () => {
+  const a = row('Tôm A', {}, 'Penaeus monodon');
+  const b = row('Tôm B', {}, 'Penaeus vannamei');
+  const withFamily = row('Tôm C', { family: 'Penaeidae' }, 'Penaeus japonicus');
+  assert.deepEqual(ids(lookalikeSiblings(a, [a, withFamily, b])), [b.id]);
+});
+
+test('pool order wins over curated list order', () => {
+  const d = row('Tôm D');
+  const e = row('Tôm E');
+  const f = row('Tôm F');
+  const a = row('Tôm A', { confusableWith: [f.externalId, e.externalId, d.externalId] });
+  assert.deepEqual(ids(lookalikeSiblings(a, [a, d, e, f])), [d.id, e.id, f.id]);
+  assert.deepEqual(ids(lookalikeSiblings(a, [f, a, d, e])), [f.id, d.id, e.id]);
+});
+
+test('curated list with some missing ids keeps the rest', () => {
+  const d = row('Tôm D');
+  const e = row('Tôm E');
+  const f = row('Tôm F', { family: 'X' });
+  const a = row('Tôm A', {
+    family: 'X',
+    confusableWith: ['nope', d.externalId, 'gone', e.externalId],
+  });
+  assert.deepEqual(ids(lookalikeSiblings(a, [a, d, e, f])), [d.id, e.id]);
+});
+
+test('genus fallback when all curated ids are missing', () => {
+  const a = row('Tôm A', { confusableWith: ['nope'] }, 'Penaeus monodon');
+  const b = row('Tôm B', {}, 'Penaeus vannamei');
+  assert.deepEqual(ids(lookalikeSiblings(a, [a, b])), [b.id]);
+});
+
+test('a target without a vi name still gets siblings that have one', () => {
+  const a = { ...row('x', { family: 'X' }), names: [] };
+  const b = row('Tôm B', { family: 'X' });
+  const c = row('Tôm C', { family: 'X' });
+  assert.deepEqual(ids(lookalikeSiblings(a, [a, b, c])), [b.id, c.id]);
+});
