@@ -110,16 +110,16 @@ test('catalog dto hides identification media unless staff', () =>
   }));
 
 const release = { id: 'rel', internal: false };
-function media(assetRole: string) {
+function media(assetRole: string, { linked = true, status = 'approved' } = {}) {
   const db = {
     mediaAsset: {
       findUnique: async () => ({
         id: 'a',
         role: assetRole,
-        status: 'approved',
+        status,
         revokedAt: null,
         metadata: { credit: 'c', rights: 'r', source: 's' },
-        links: [{ revision: { releases: [{ releaseId: 'rel' }] } }],
+        links: linked ? [{ revision: { releases: [{ releaseId: 'rel' }] } }] : [],
       }),
     },
   } as unknown as Db;
@@ -139,4 +139,20 @@ test('GET /media/:id/url returns 404 for identification to non-staff only (flag 
       assert.equal((await media('identification').authorized(actor(role), 'a')).url, 'signed');
     for (const r of ['profile', 'pronunciation'])
       assert.equal((await media(r).authorized(actor('student'), 'a')).url, 'signed');
+  }));
+
+test('flag off still requires release membership and public approval for each learner asset', () =>
+  withFlag('off', async () => {
+    for (const role of ['identification', 'profile', 'pronunciation']) {
+      await assert.rejects(media(role, { linked: false }).authorized(actor('student'), 'a'), {
+        name: 'ForbiddenException',
+      });
+      await assert.rejects(media(role, { status: 'draft' }).authorized(actor('student'), 'a'), {
+        name: 'ForbiddenException',
+      });
+      assert.equal(
+        (await media(role, { linked: false }).authorized(actor('admin'), 'a')).url,
+        'signed',
+      );
+    }
   }));
