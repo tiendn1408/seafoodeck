@@ -264,9 +264,9 @@ test('admin creates An in the UI; manager follows An; lock, unlock and password 
       await expect(row.getByText('Đã khóa', { exact: true })).toBeVisible();
       // An's next request (opening Tiến độ) is refused: back to the sign-in form.
       await s.getByRole('link', { name: 'Tiến độ', exact: true }).click();
-      await expect(s.getByLabel('Tên đăng nhập', { exact: true })).toBeVisible();
+      await expect(s.getByLabel(/^(Email hoặc )?tên đăng nhập$/i)).toBeVisible();
       await expect(s.getByRole('heading', { name: 'Tiến độ học của bạn' })).toHaveCount(0);
-      await s.getByLabel('Tên đăng nhập', { exact: true }).fill(an.username);
+      await s.getByLabel(/^(Email hoặc )?tên đăng nhập$/i).fill(an.username);
       await s.getByLabel('Mật khẩu', { exact: true }).fill(an.password);
       await s.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
       await expect(s.getByRole('alert')).toHaveText(
@@ -299,7 +299,7 @@ test('admin creates An in the UI; manager follows An; lock, unlock and password 
       await expect(row.getByText('Phải đổi mật khẩu', { exact: true })).toBeVisible();
       // The reset ended An's open session too.
       await student.page.goto(LEARNER + '/#review');
-      await expect(student.page.getByLabel('Tên đăng nhập', { exact: true })).toBeVisible();
+      await expect(student.page.getByLabel(/^(Email hoặc )?tên đăng nhập$/i)).toBeVisible();
       an.password = secret();
       await loginForced(student.page, an.username, temporary, an.password);
       await student.page.getByRole('link', { name: 'Tiến độ', exact: true }).click();

@@ -407,7 +407,7 @@ test('a must-change account only reaches the password screen until it changes', 
 }) => {
   const user = users.must;
   await page.goto('/');
-  await page.getByLabel('Tên đăng nhập', { exact: true }).fill(user.username);
+  await page.getByLabel(/^(Email hoặc )?tên đăng nhập$/i).fill(user.username);
   await page.getByLabel('Mật khẩu', { exact: true }).fill(user.password);
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
   const heading = page.getByRole('heading', { level: 1, name: 'Đổi mật khẩu' });
@@ -457,7 +457,7 @@ test('logging out and in as another student never shows the first student’s da
   await expect(figure('Thẻ tự đánh giá')).not.toHaveText('0');
   await expect(figure('Loài đã vào lịch')).not.toHaveText(/^0 \//);
   await page.getByRole('button', { name: 'Đăng xuất' }).click();
-  await expect(page.getByLabel('Tên đăng nhập', { exact: true })).toBeVisible();
+  await expect(page.getByLabel(/^(Email hoặc )?tên đăng nhập$/i)).toBeVisible();
   await login(page, users.second);
   await expect(page.locator('.home-skills')).toBeVisible();
   await page.getByRole('link', { name: 'Tiến độ', exact: true }).click();
@@ -497,10 +497,10 @@ test('learner journeys (visitor, trial, student) never request Studio assets or 
   const seen = studioRequests(page);
   // Signed-out visitor, including staff-looking hash routes.
   await page.goto('/');
-  await expect(page.getByLabel('Tên đăng nhập', { exact: true })).toBeVisible();
+  await expect(page.getByLabel(/^(Email hoặc )?tên đăng nhập$/i)).toBeVisible();
   for (const route of ['#admin', '#admin/users', '#manager', '#study'])
     await page.goto('/' + route);
-  await expect(page.getByLabel('Tên đăng nhập', { exact: true })).toBeVisible();
+  await expect(page.getByLabel(/^(Email hoặc )?tên đăng nhập$/i)).toBeVisible();
   // Student: every screen, a profile, a study round; staff routes bounce to Home.
   await login(page);
   for (const [route, ready] of [

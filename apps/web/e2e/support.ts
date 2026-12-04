@@ -153,7 +153,7 @@ export async function newProjectPage(
 /** Learner sign-in through the learner app's account form (page on the learner origin). */
 export async function learnerLogin(page: Page, user: QaUser) {
   await page.goto(LEARNER + '/');
-  await page.getByLabel('Tên đăng nhập', { exact: true }).fill(user.username);
+  await page.getByLabel(/^(Email hoặc )?tên đăng nhập$/i).fill(user.username);
   await page.getByLabel('Mật khẩu', { exact: true }).fill(user.password);
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Luyện nghiệp vụ' })).toBeVisible();
@@ -161,7 +161,7 @@ export async function learnerLogin(page: Page, user: QaUser) {
 /** Sign in through the learner form when the account must change its password first. */
 export async function loginForced(page: Page, username: string, password: string, next: string) {
   await page.goto(LEARNER + '/');
-  await page.getByLabel('Tên đăng nhập', { exact: true }).fill(username);
+  await page.getByLabel(/^(Email hoặc )?tên đăng nhập$/i).fill(username);
   await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Đổi mật khẩu' })).toBeVisible();
