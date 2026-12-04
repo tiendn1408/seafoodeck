@@ -14,7 +14,7 @@ const LEVELS: { level: MasteryLevel; label: string }[] = [
   { level: 1, label: 'Mốc 1 ngày' },
   { level: 2, label: 'Mốc 3 ngày' },
   { level: 3, label: 'Mốc 7 ngày' },
-  { level: 4, label: 'Mốc 14 ngày' },
+  { level: 4, label: 'Từ mốc 14 ngày' },
 ];
 const skillColor: Record<string, string> = {
   en: 'var(--ice-focus)',

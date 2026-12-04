@@ -642,13 +642,13 @@ export class Learning {
         // family-mates are the only distractors (never padded with random names).
         const lookalike = mode === 'lookalike';
         // Only photo rows can be targets: skip the sibling scan for the rest.
-        const withPhoto = new Set(mediaIds);
+        const withPhoto = lookalike ? new Set(mediaIds) : undefined;
         const ordered = focusTarget
           ? [selected, ...shuffled(rows.filter((r) => r.id !== selected.id))]
           : shuffled(rows);
         const choices = imageQuizChoices(
           lookalike
-            ? ordered.filter((r) => withPhoto.has(r.id) && hasLookalikes(r, rows))
+            ? ordered.filter((r) => withPhoto?.has(r.id) === true && hasLookalikes(r, rows))
             : ordered,
           release.internal,
         );

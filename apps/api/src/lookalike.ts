@@ -37,27 +37,35 @@ function viName(row: LookalikeRow): string {
   return norm(row.names.find((n) => n.kind === 'vi')?.label ?? '');
 }
 
-/** Siblings of `target` in `pool`: curated list (symmetric), else same family, else same genus. */
+/**
+ * Siblings of `target` in `pool`: the curated list first (symmetric); when it resolves to
+ * fewer than 2 siblings, topped up with same-family mates (same genus for a blank family).
+ * Never random species; Vietnamese names are distinct.
+ */
 export function lookalikeSiblings<T extends LookalikeRow>(target: T, pool: readonly T[]): T[] {
   const others = pool.filter((r) => r.id !== target.id && r.itemId !== target.itemId);
+  const seen = new Set([viName(target)]);
+  const out: T[] = [];
+  const add = (rows: T[]) => {
+    for (const r of rows) {
+      const n = viName(r);
+      if (seen.has(n)) continue;
+      seen.add(n);
+      out.push(r);
+    }
+  };
   const mine = curated(target);
-  let found = others.filter((r) => mine.has(r.externalId) || curated(r).has(target.externalId));
-  if (found.length === 0) {
+  add(others.filter((r) => mine.has(r.externalId) || curated(r).has(target.externalId)));
+  if (out.length < 2) {
     const fam = family(target);
     if (fam !== '') {
-      found = others.filter((r) => family(r) === fam);
+      add(others.filter((r) => family(r) === fam));
     } else {
       const g = genus(target);
-      if (g !== '') found = others.filter((r) => family(r) === '' && genus(r) === g);
+      if (g !== '') add(others.filter((r) => family(r) === '' && genus(r) === g));
     }
   }
-  const seen = new Set([viName(target)]);
-  return found.filter((r) => {
-    const n = viName(r);
-    if (seen.has(n)) return false;
-    seen.add(n);
-    return true;
-  });
+  return out;
 }
 
 export function hasLookalikes<T extends LookalikeRow>(target: T, pool: readonly T[]): boolean {

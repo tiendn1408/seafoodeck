@@ -69,7 +69,7 @@ Giữ fixtures tôm cũ trong `src/data/demo.ts` (nay ở `test-fixtures/legacy-
 
 - **Mã HS:** chuẩn hóa dấu chấm/khoảng trắng theo định dạng được hỗ trợ; `0306.17.11` và `03061711` tương đương. Giữ số 0 đầu, từ chối ký tự ngoài định dạng, không chấp nhận mã cha 6 số cho đề hỏi 8 số.
 - **Tên:** chuẩn hóa Unicode và khoảng trắng; bỏ phân biệt hoa/thường khi bài không kiểm tra chính tả; chỉ nhận biến thể đã duyệt. Không bỏ dấu hoặc fuzzy-match mặc định để tránh nhận nhầm tên loài.
-- **Ôn:** đúng ở phiên ôn nâng mốc 1 → 3 → 7 → 14 ngày; sai về mốc 1 ngày. Câu sai có thể xuất hiện lại sau ít nhất hai câu khác, hoặc ưu tiên phiên sau nếu không còn chỗ. Làm lại đúng trong cùng phiên không tăng bậc. Tự đánh giá flashcard tách khỏi kết quả chấm tự động. Tiến độ tiếng Anh, Nhật, nghe, hình và HS không cộng chéo mặc định.
+- **Ôn:** đúng ở phiên ôn nâng mốc 1 → 3 → 7 → 14 → 30 → 60 ngày; sai về mốc 1 ngày. Câu sai có thể xuất hiện lại sau ít nhất hai câu khác, hoặc ưu tiên phiên sau nếu không còn chỗ. Làm lại đúng trong cùng phiên không tăng bậc. Tự đánh giá flashcard tách khỏi kết quả chấm tự động. Tiến độ tiếng Anh, Nhật, nghe, hình và HS không cộng chéo mặc định.
 - **Tiếp tục phiên:** lưu thứ tự câu, vị trí, câu trả lời đã nộp và phiên bản nội dung. Reload không đổi đề hoặc cộng điểm lại. Khi thay đáp án HS, ẩn bản cũ khỏi lượt mới, giữ lịch sử và đưa bản sửa vào hàng đợi ôn.
 
 ## 7. Thứ tự triển khai và nghiệm thu

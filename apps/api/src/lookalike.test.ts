@@ -24,11 +24,38 @@ test('curated confusableWith wins over family', () => {
   const c = row('Tôm C', { family: 'X' });
   const a = row('Tôm A', { family: 'X', confusableWith: [d.externalId] });
   const pool = [a, b, c, d, e];
-  assert.deepEqual(ids(lookalikeSiblings(a, pool)), [d.id]);
-  assert.equal(hasLookalikes(a, pool), false);
+  // one curated sibling is topped up with family mates (curated first)
+  assert.deepEqual(ids(lookalikeSiblings(a, pool)), [d.id, b.id, c.id]);
+  assert.equal(hasLookalikes(a, pool), true);
   const a2 = { ...a, data: { family: 'X', confusableWith: [d.externalId, e.externalId] } };
   assert.deepEqual(ids(lookalikeSiblings(a2, [a2, b, c, d, e])), [d.id, e.id]);
   assert.equal(hasLookalikes(a2, [a2, b, c, d, e]), true);
+});
+
+test('one curated sibling is topped up with family mates, then genus mates', () => {
+  const d = row('Tôm D');
+  const b = row('Tôm B', { family: 'X' });
+  const a = row('Tôm A', { family: 'X', confusableWith: [d.externalId] });
+  assert.deepEqual(ids(lookalikeSiblings(a, [b, a, d])), [d.id, b.id]);
+  // no duplicates when a curated sibling is also a family mate; random species never added
+  const c = row('Tôm C', { family: 'X' });
+  const a3 = row('Tôm A3', { family: 'X', confusableWith: [c.externalId] });
+  const z = row('Tôm Z', { family: 'Y' });
+  assert.deepEqual(ids(lookalikeSiblings(a3, [a3, b, c, z])), [c.id, b.id]);
+  // blank family tops up from genus
+  const g1 = row('Tôm G1', {}, 'Penaeus a');
+  const g2 = row('Tôm G2', {}, 'Penaeus b');
+  const a4 = row('Tôm A4', { confusableWith: [d.externalId] }, 'Penaeus c');
+  assert.deepEqual(ids(lookalikeSiblings(a4, [a4, d, g1, g2])), [d.id, g1.id, g2.id]);
+});
+
+test('a one-pair curated entry makes both species qualify via top-up', () => {
+  const f1 = row('Tôm F1', { family: 'X' });
+  const b = row('Tôm B', { family: 'X' });
+  const a = row('Tôm A', { family: 'X', confusableWith: [b.externalId] });
+  const pool = [a, b, f1];
+  assert.equal(hasLookalikes(a, pool), true);
+  assert.equal(hasLookalikes(b, pool), true);
 });
 
 test('curated relation is symmetric', () => {

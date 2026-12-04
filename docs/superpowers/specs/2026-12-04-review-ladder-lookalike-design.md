@@ -20,7 +20,7 @@ Ngày 04/12/2026. Chủ dự án đã chọn hướng A (tự suy ra từ cùng 
 ## Việc 2: chế độ `lookalike`
 - API: `mode = 'lookalike'` thêm vào danh sách chế độ hợp lệ. Câu hỏi có kiểu `image` và kỹ năng `image` như Đoán hình (cùng ảnh gốc đã duyệt, cùng đồng hồ máy chủ 15 giây mỗi câu, cùng giải thích bằng ghi chú nhận diện `identification` sau khi trả lời, cùng cách ghi tiến độ và nhật ký phiên). Chỉ khác cách chọn đáp án nhiễu.
 - Nhóm họ hàng của một mục, theo thứ tự ưu tiên:
-  1. **B (chừa chỗ):** nếu dữ liệu bản ghi (`Revision.data`) có `confusableWith: string[]` (danh sách `externalId`) không rỗng thì dùng các mục đó. Khóa này đi qua quy trình duyệt và xuất bản bản ghi sẵn có nên "admin duyệt" đã có sẵn; chưa có giao diện sửa trong Studio.
+  1. **B (chừa chỗ):** nếu dữ liệu bản ghi (`Revision.data`) có `confusableWith: string[]` (danh sách `externalId`) không rỗng thì dùng các mục đó. Khóa này đi qua quy trình duyệt và xuất bản bản ghi sẵn có nên "admin duyệt" đã có sẵn; chưa có giao diện sửa trong Studio. Nếu danh sách do admin duyệt cho ít hơn 2 loài thì bổ sung bằng cùng họ.
   2. **A:** cùng `data.family`; nếu thiếu họ thì cùng chi (từ đầu tiên của tên khoa học).
   3. Không đủ: mục đó bị bỏ khỏi phiên (không trộn đáp án ngẫu nhiên vào).
 - Mục mục tiêu chỉ vào phiên khi có ảnh nhận diện hợp lệ như Đoán hình và có ít nhất 2 loài họ hàng với tên Việt phân biệt được trong bộ học đã xuất bản. Mỗi câu 3 đáp án: đáp án đúng cộng 2 loài họ hàng chọn ngẫu nhiên. Tên Việt trùng nhau thì bỏ (như `distinctNames` hiện có).
