@@ -27,6 +27,13 @@ Kết quả truy vấn chỉ đọc trên PostgreSQL của VPS theo `current:int
 | Nghêu Bến Tre (*Meretrix lyrata*) | Veneridae | 0 |
 | Vẹm xanh (*Perna viridis*) | Mytilidae | 1 đã duyệt |
 
-**Tối thiểu để có ba câu theo điều kiện cùng họ: thêm 2 loài, 2 ảnh gốc đã duyệt, 0 họ mới.** Chọn một họ đang có loài với ảnh đã duyệt: Scombridae, Gadidae hoặc Mytilidae. Bổ sung hai loài thật cùng họ đó vào cùng release. Mỗi loài mới cần đủ bốn tên và một ảnh nhận diện thật đã duyệt. Ba loài phải có ba tên Việt riêng biệt và ba ảnh gốc khác nhau. Khi đó mỗi loài làm mục tiêu cho một câu, hai loài còn lại làm phương án nhiễu.
+**Tối thiểu để có ba câu theo điều kiện cùng họ: thêm 2 loài, 2 ảnh gốc đã duyệt, 0 họ mới.**
+
+1. Chọn một họ đang có loài với ảnh đã duyệt (Scombridae, Gadidae hoặc Mytilidae) rồi tạo bản ghi cho hai loài thật cùng họ. Điền đúng chính tả `data.family` cho cả ba loài. API so khớp tên họ không phân biệt hoa thường và bỏ khoảng trắng đầu cuối.
+2. Điền đủ bốn tên Việt, Anh, Nhật và khoa học cho mỗi loài mới. Ba tên Việt phải phân biệt được. Viết ghi chú nhận diện vào `data.identification` để người học thấy phần giải thích sau khi trả lời.
+3. Gắn cho mỗi loài mới một ảnh nhận diện thật, chưa thu hồi. Metadata của từng ảnh phải có `credit` (tác giả hoặc đơn vị ghi công), `rights` (quyền sử dụng) và `source` (nguồn). Thiếu trường nào, dòng nguồn có thể hiện `undefined`. Nếu metadata là `null`, API có thể lỗi khi tạo phiên. Ba ảnh dùng trong phiên phải có khóa ảnh gốc khác nhau. API dùng `originalImageId`, hoặc `hash` khi không có `originalImageId`. Kiểm hai ảnh mới với nhau và với ảnh đã có của loài thứ ba để tránh dùng trùng ảnh gốc.
+4. Duyệt bản ghi của hai loài mới, rồi xuất bản và mở một release nội bộ mới có cả ba loài. Hai loài mới chỉ xuất hiện trong bộ học sau bước này. Nên duyệt cả hai ảnh trước khi xuất bản nội bộ. Trạng thái ảnh `approved` là bắt buộc với release công khai, còn release nội bộ cho phép ảnh chưa duyệt.
+
+Khi hoàn tất, mỗi loài làm mục tiêu cho một câu, hai loài còn lại làm phương án nhiễu.
 
 Đã đối chiếu logic API trên dữ liệu truy vấn. Cả sáu loài đều đủ bốn tên và không loài nào có danh sách `confusableWith` để bổ sung phương án nhiễu. Release nội bộ cho phép ảnh nhận diện chưa duyệt; lần kiểm này không có ảnh nào thuộc nhóm đó. Không tạo phiên học hay sửa dữ liệu.
