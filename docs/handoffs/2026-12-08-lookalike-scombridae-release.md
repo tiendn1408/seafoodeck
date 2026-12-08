@@ -38,4 +38,15 @@ SHA-256 đã đối chiếu với hash Studio lưu:
 
 Đọc dữ liệu release trên VPS trong giao dịch chỉ đọc, rồi chạy logic `lookalike.ts` và `quiz-media.ts` trên kết quả. Đủ **3/3 câu**. Cá ngừ mắt to, Cá ngừ vằn và Cá ngừ vây vàng đều thuộc Scombridae. Mỗi loài có một ảnh nhận diện thật đã duyệt, khác nhau theo `originalImageId`, có `credit`, `rights`, `source` và ghi chú nhận diện. Với từng loài làm đáp án đúng, hai loài còn lại là phương án cùng họ.
 
-Đã thực hiện thao tác ghi qua API Studio từ VPS host. Chưa gọi API tạo phiên học hoặc kiểm tải ảnh và hiển thị phần giải thích trong một phiên thực tế.
+Đã thực hiện thao tác ghi qua API Studio từ VPS host. Chưa gọi API tạo phiên học. Số câu thực trả, cách hiển thị ảnh trong phiên, nguồn ảnh và ghi chú nhận diện sau khi nộp đáp án vẫn cần kiểm bằng tài khoản demo.
+
+## Kiểm tải hai ảnh mới qua VPS
+
+Đã lấy URL ảnh qua API bằng phiên Studio, rồi gửi yêu cầu tải bản hiển thị và bản thu nhỏ. Cả bốn tải về đều trả HTTP `200`, MIME `image/jpeg` và có chữ ký định dạng JPEG hợp lệ.
+
+| Ảnh | Bản hiển thị | Bản thu nhỏ | Link lấy URL sau khi đăng nhập Studio |
+| --- | ---: | ---: | --- |
+| Cá ngừ mắt to | 211.846 byte | 23.575 byte | [API media của VPS](https://seafoodeckstudio.tiendn.io.vn/api/v1/media/2a78ca00-3078-494d-9361-04293348d1e8/url) |
+| Cá ngừ vằn | 69.272 byte | 11.351 byte | [API media của VPS](https://seafoodeckstudio.tiendn.io.vn/api/v1/media/4082c1c8-95cc-421b-abf7-50dab7ea6256/url) |
+
+Để xem ảnh, mở giá trị `url` API trả về trong tab mới. URL ảnh có hiệu lực 120 giây. Mở lại link API để lấy URL mới.
