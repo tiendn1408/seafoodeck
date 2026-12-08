@@ -1,5 +1,7 @@
 # Release nội bộ Dễ nhầm — 08/12/2026
 
+**Release đang mở sau khi sửa ghi chú:** `fafffdd1-1371-4208-90ef-e2f1bfd083ed`. Phần dưới ghi lại lần xuất bản đầu và lần kiểm lại sau chỉnh sửa.
+
 Lúc 16:00:13 giờ Việt Nam, `current:internal` trên VPS trỏ đến release `ade4b13c-c34b-4015-82a0-5c67bccc7b69`. API Studio trả HTTP 201 khi xuất bản. Release giữ sáu revision của bản trước `c4d063b5-3a5f-4d4c-8a2f-943cb48d59ae` và thêm hai revision Scombridae. Chưa có release công khai.
 
 ## Revision trong release
@@ -50,3 +52,14 @@ SHA-256 đã đối chiếu với hash Studio lưu:
 | Cá ngừ vằn | 69.272 byte | 11.351 byte | [API media của VPS](https://seafoodeckstudio.tiendn.io.vn/api/v1/media/4082c1c8-95cc-421b-abf7-50dab7ea6256/url) |
 
 Để xem ảnh, mở giá trị `url` API trả về trong tab mới. URL ảnh có hiệu lực 120 giây. Mở lại link API để lấy URL mới.
+
+## Bỏ nhãn Nháp khỏi nội dung demo
+
+Đã xuất bản release nội bộ `fafffdd1-1371-4208-90ef-e2f1bfd083ed` qua Studio, HTTP `201`. Release mới giữ sáu revision cũ và thay hai revision dưới đây. Giữ nguyên bốn tên, họ, nguồn tên và phần mô tả nhận diện. Bỏ tiền tố “Nháp”, đổi ghi chú hồ sơ thành nhãn dữ liệu mẫu và dùng SKU `DEMO-` cho hai mục mới. Hai ảnh được gắn và duyệt lại từ đúng file gốc, giữ nguyên SHA-1, SHA-256, `originalImageId` và metadata nguồn.
+
+| Loài | Revision đang mở | Media ID |
+| --- | --- | --- |
+| Cá ngừ mắt to | `0c25284e-6e86-4971-82b4-430cf4d16718` | `ae5bedfc-22d3-4333-9ab9-0b6dc7dc3f9e` |
+| Cá ngừ vằn | `70159111-1790-4b50-bd88-dc07effacb9d` | `cb8614f9-2ed3-4bcd-83e1-60dc7b4617d8` |
+
+Kiểm lại trên Chromium mobile với phiên demo nội bộ. API mở đúng release mới và trả đủ ba câu Dễ nhầm. Cả ba ảnh tải được, nguồn và ghi chú hiện sau khi nộp, ba lần nộp đều trả HTTP `201` và mở được tổng kết. Hai hồ sơ loài và phần giải thích trong phiên đã bỏ chữ “Nháp”. Chưa mở release công khai. Việc đối chiếu nguồn tên Nhật vẫn ghi trong dữ liệu nguồn.
