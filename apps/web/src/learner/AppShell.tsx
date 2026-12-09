@@ -96,7 +96,7 @@ export function AppShell({
     if (desktop || !shellEl || !header || typeof ResizeObserver === 'undefined') return;
     const root = document.documentElement;
     const write = (h: number) => {
-      const v = `${Math.round(h)}px`;
+      const v = `${Math.ceil(h)}px`;
       shellEl.style.setProperty('--shell-header-live-h', v);
       root.style.setProperty('--shell-header-live-h', v);
     };

@@ -227,7 +227,7 @@ describe('AppShell live header height', () => {
     stubMedia(false);
     const { cbs } = stubRO();
     const host = mount(el());
-    act(() => cbs.forEach((cb) => cb([{ borderBoxSize: [{ blockSize: 88.4 }] }])));
+    act(() => cbs.forEach((cb) => cb([{ borderBoxSize: [{ blockSize: 87.4 }] }])));
     expect(shellVar(host)).toBe('88px');
     expect(rootVar()).toBe('88px');
   });
