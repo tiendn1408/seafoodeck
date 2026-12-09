@@ -177,3 +177,55 @@ describe('AppShell feedback button', () => {
     expect(feedback(forced)).toBeUndefined();
   });
 });
+
+describe('AppShell live header height', () => {
+  const stubMedia = (isDesktop: boolean) =>
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: isDesktop && q === '(min-width: 900px)',
+      media: q,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+  const stubRO = () => {
+    const cbs: Array<(e: unknown[]) => void> = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: (e: unknown[]) => void) {
+          cbs.push(cb);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    return cbs;
+  };
+  const el = () => (
+    <AppShell route="study" tone="deep" kind="student" internal={false} onLogout={() => {}}>
+      <p>x</p>
+    </AppShell>
+  );
+
+  it('writes the measured header height on the phone shell', () => {
+    stubMedia(false);
+    const cbs = stubRO();
+    const host = mount(el());
+    cbs.forEach((cb) => cb([{ borderBoxSize: [{ blockSize: 88.4 }] }]));
+    const shellEl = host.querySelector<HTMLElement>('.shell')!;
+    expect(shellEl.style.getPropertyValue('--shell-header-live-h')).toBe('88px');
+  });
+  it('does not set it on desktop', () => {
+    stubMedia(true);
+    const cbs = stubRO();
+    const host = mount(el());
+    expect(cbs).toHaveLength(0);
+    expect(
+      host.querySelector<HTMLElement>('.shell')!.style.getPropertyValue('--shell-header-live-h'),
+    ).toBe('');
+  });
+  it('is harmless without ResizeObserver', () => {
+    stubMedia(false);
+    vi.stubGlobal('ResizeObserver', undefined);
+    expect(() => mount(el())).not.toThrow();
+  });
+});

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BookOpen, Library, LogOut, Moon, RotateCcw, Sun, Target, UserRound } from 'lucide-react';
 import { FeedbackButton } from './Feedback';
 import { useMedia } from './useMedia';
@@ -86,6 +86,32 @@ export function AppShell({
   children: ReactNode;
 }) {
   const desktop = useMedia('(min-width: 900px)');
+  const shellRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  // Phone: the sticky header can outgrow its minimum (large fonts wrap it), so the sticky frame
+  // beneath it follows the measured height. The html element gets it too (scroll-padding-top).
+  useEffect(() => {
+    const shellEl = shellRef.current;
+    const header = headerRef.current;
+    if (desktop || !shellEl || !header || typeof ResizeObserver === 'undefined') return;
+    const root = document.documentElement;
+    const write = (h: number) => {
+      const v = `${Math.round(h)}px`;
+      shellEl.style.setProperty('--shell-header-live-h', v);
+      root.style.setProperty('--shell-header-live-h', v);
+    };
+    const ro = new ResizeObserver((entries) => {
+      const e = entries[entries.length - 1];
+      if (!e) return;
+      write(e.borderBoxSize?.[0]?.blockSize ?? header.getBoundingClientRect().height);
+    });
+    ro.observe(header);
+    return () => {
+      ro.disconnect();
+      shellEl.style.removeProperty('--shell-header-live-h');
+      root.style.removeProperty('--shell-header-live-h');
+    };
+  }, [desktop]);
   const current = tabFor(route);
   const bar = signedIn ? tabsFor[kind] : [];
   const accountLabel = userName?.trim() || 'Tài khoản';
@@ -147,6 +173,7 @@ export function AppShell({
   );
   return (
     <div
+      ref={shellRef}
       className="shell"
       data-tone={tone}
       data-layout={desktop ? 'desktop' : 'phone'}
@@ -162,7 +189,7 @@ export function AppShell({
       >
         Đến nội dung
       </a>
-      <header className="shell-header">
+      <header ref={headerRef} className="shell-header">
         {brand}
         {desktop && bar.length > 0 && (
           <nav className="shell-tabs" aria-label="Điều hướng chính">

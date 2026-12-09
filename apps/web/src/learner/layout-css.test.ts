@@ -79,7 +79,9 @@ describe('phone image questions (Đoán hình, Dễ nhầm)', () => {
   it('keeps the frame (mode, count, timer, rope) stuck under the header', () => {
     const r = rule(tall, ".study[data-type='image'] .study-frame");
     expect(r).toMatch(/position:\s*sticky/);
-    expect(r).toMatch(/top:[^;]*var\(--shell-header-phone-h\)/);
+    expect(r).toMatch(
+      /top:\s*var\(\s*--shell-header-live-h,\s*calc\(var\(--shell-header-phone-h\) \+ env\(safe-area-inset-top, 0px\)\)\s*\)/,
+    );
     expect(r).toMatch(/background:\s*var\(--deep-900\)/);
     expect(r).toMatch(/z-index:\s*30/); // below the shell header and tab bar (40)
   });
@@ -96,7 +98,12 @@ describe('phone image questions (Đoán hình, Dễ nhầm)', () => {
   });
   it('pads scrolling to focus below the sticky header and frame', () => {
     const r = rule(tall, "html:has(.shell[data-layout='phone'] .study[data-type='image'])");
-    expect(r).toMatch(/scroll-padding-top:[^;]*var\(--shell-header-phone-h\)/);
+    expect(r).toMatch(
+      /scroll-padding-top:[^;]*var\(\s*--shell-header-live-h,[^;]*--shell-header-phone-h/,
+    );
+    expect(rule(short, "html:has(.shell[data-layout='phone'] .study[data-type='image'])")).toMatch(
+      /scroll-padding-top:[^;]*var\(\s*--shell-header-live-h,/,
+    );
   });
   it('keeps landscape phones (under 520px tall) free of sticky chrome', () => {
     expect(phone).not.toMatch(/sticky/);

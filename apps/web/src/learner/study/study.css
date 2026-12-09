@@ -1212,7 +1212,10 @@
   }
   .study[data-type='image'] .study-frame {
     position: sticky;
-    top: calc(var(--shell-header-phone-h) + env(safe-area-inset-top, 0px));
+    top: var(
+      --shell-header-live-h,
+      calc(var(--shell-header-phone-h) + env(safe-area-inset-top, 0px))
+    );
     z-index: 30; /* under the shell header and tab bar (40) */
     margin-inline: calc(-1 * var(--gutter));
     padding: var(--space-2) var(--gutter);
@@ -1220,7 +1223,13 @@
   }
   /* Focused options are not left under the header and frame (frame height, roughly). */
   html:has(.shell[data-layout='phone'] .study[data-type='image']) {
-    scroll-padding-top: calc(var(--shell-header-phone-h) + env(safe-area-inset-top, 0px) + 8.5rem);
+    scroll-padding-top: calc(
+      var(
+          --shell-header-live-h,
+          calc(var(--shell-header-phone-h) + env(safe-area-inset-top, 0px))
+        ) +
+        8.5rem
+    );
   }
 }
 /* Short phones, image questions: a smaller rope shares its row with the tools; the mode line
@@ -1248,7 +1257,13 @@
     grid-row: 2;
   }
   html:has(.shell[data-layout='phone'] .study[data-type='image']) {
-    scroll-padding-top: calc(var(--shell-header-phone-h) + env(safe-area-inset-top, 0px) + 7rem);
+    scroll-padding-top: calc(
+      var(
+          --shell-header-live-h,
+          calc(var(--shell-header-phone-h) + env(safe-area-inset-top, 0px))
+        ) +
+        7rem
+    );
   }
 }
 @media (max-width: 599px) {
