@@ -2,13 +2,13 @@
 
 ## Bản đang chạy
 
-- Hoàn tất hai đợt triển khai ngày **09/12/2026**, giờ Việt Nam (UTC+7). API được xác nhận lúc **13:46:59** và web học viên lúc **13:47:07**.
-- API và web học viên build từ `main` tại commit `17865abffc5b5db9b5f673889809ea1c237ed721`. `git rev-parse origin/main` ở máy build trước cập nhật tài liệu và checkout trên VPS đều khớp commit này. Studio và edge tiếp tục dùng image trước đó.
+- Hoàn tất triển khai ngày **09/12/2026**. API được xác nhận lúc **15:14:53** và web học viên lúc **15:15:01**, giờ Việt Nam (UTC+7).
+- API và web học viên build từ `main` tại commit `bcee224420b208e5278b1f178d811d59b8203ebf`. `git rev-parse origin/main` ở máy build trước cập nhật tài liệu và checkout trên VPS đều khớp commit này. Studio và edge tiếp tục dùng image trước đó.
 
 | Dịch vụ      | Image thực tế trên VPS                         | Kiến trúc     |
 | ------------ | ---------------------------------------------- | ------------- |
-| API          | `seafoodeck-api:main-20261209-17865ab`         | `linux/amd64` |
-| Web học viên | `seafoodeck-web-learner:main-20261209-17865ab` | `linux/amd64` |
+| API          | `seafoodeck-api:main-20261209-bcee224`         | `linux/amd64` |
+| Web học viên | `seafoodeck-web-learner:main-20261209-bcee224` | `linux/amd64` |
 | Web Studio   | `seafoodeck-web-studio:main-20261204-e48ca3e`  | `linux/amd64` |
 | Edge (Caddy) | `seafoodeck-edge:main-20261204-8e3d45d`        | `linux/amd64` |
 
@@ -24,11 +24,25 @@ Release nội bộ đang mở là `2aee9596-2b91-4cbc-9c35-61e192cbcd7b`, gồm 
 
 ## Tính năng trong bản này
 
-- **API.** `GET /api/v1/catalog/overview` trả `lookalikeAvailable` bằng cùng logic chọn câu Dễ nhầm. Đã dùng chỉ mục để tra loài dễ nhầm.
-- **Web học viên.** Điều kiện bật Dễ nhầm dùng trường riêng. Trên điện thoại, ảnh thẻ lấp đầy khung tròn, liên kết Đến nội dung hiện khi được focus bằng bàn phím, thanh tiến trình và đồng hồ dính theo chiều cao thực của thanh đầu, dòng ghi công ảnh gọn hơn.
+- **API.** Đoán hình và Dễ nhầm có 3–5 câu mỗi lượt, tính giờ 15 giây mỗi câu khi bật đồng hồ. Ghép tên có 3–5 cặp mỗi lượt. Flashcard và HS giữ 3 mục mỗi lượt.
+- **Web học viên.** Năm thẻ trong **Luyện nghiệp vụ** dùng biểu tượng riêng trên vòng tròn màu và hiển thị số câu hoặc cặp phù hợp.
 - Không có thay đổi migration và không chạy dịch vụ `migrate`.
 
-## Kết quả kiểm tra ngày 09/12/2026
+## Kết quả kiểm tra `bcee224` ngày 09/12/2026
+
+- Trước deploy, `npm test` qua **1.730 test**. Lint, build và kiểm tách bundle học viên/Studio đều qua.
+- Sáu dịch vụ healthy. Hai domain trả HTTP `200`. API health trả đúng tag `main-20261209-bcee224`. API overview trả HTTP `200` và `lookalikeAvailable: true` trên release đang mở gồm 107 mục.
+- Trên Chromium mô phỏng điện thoại **390 × 664 CSS px**, cả năm thẻ **Luyện nghiệp vụ** có một biểu tượng SVG, vòng tròn có năm màu riêng và không có phần tử ảnh. Đoán hình và Dễ nhầm ghi **3–5 câu**, Ghép tên ghi **3–5 cặp**. Flashcard ghi **3 câu**, HS ghi **3 hồ sơ**.
+
+| Lượt kiểm bằng mã mời demo | Kết quả trên VPS |
+| --- | --- |
+| Đoán hình | API mở lượt HTTP `201`, trả **5 câu**. Đồng hồ **75 giây**, tải đủ 5 ảnh, nộp đủ 5 câu và tới tổng kết. |
+| Dễ nhầm | API mở lượt HTTP `201`, trả **5 câu**. Đồng hồ **75 giây**, tải đủ 5 ảnh, nộp đủ 5 câu và tới tổng kết. |
+| Ghép tên | API mở lượt HTTP `201`, trả **5 cặp**. Hai cột có đủ 5 nút mỗi bên, bảng rộng 326 px. Chiều rộng trang bằng viewport 390 px, không tràn ngang. Ghép đúng 5 cặp và tới tổng kết. |
+
+## Kết quả kiểm tra `17865ab` ngày 09/12/2026
+
+API được xác nhận lúc 13:46:59 và web học viên lúc 13:47:07 giờ Việt Nam.
 
 - Trước deploy, `npm test` qua **1.720 test**. Lint, build và kiểm tách bundle học viên/Studio đều qua.
 - Sáu dịch vụ `api`, `web-learner`, `web-studio`, `edge`, `db` và `storage` đều healthy. Cả hai domain trả HTTP `200`. API health trả tag `main-20261209-17865ab`.
@@ -159,7 +173,13 @@ docker image rm \
   seafoodeck-web-learner:phase3-20261127-r2
 ```
 
-## Sao lưu và quay về bản trước ngày 09/12/2026
+## Sao lưu và quay về bản `17865ab`
+
+Bản sao lưu trước khi lên `bcee224` nằm ở `/opt/seafoodeck-pilot/.local/deploy-backups/before-bcee224-20261209T081051Z`. Có `db.dump` (189.678 byte), danh mục `pg_restore --list` đọc được (130 dòng), danh sách image đang chạy và file `image-refs.env` chứa tham chiếu image. Kiểm SHA-256 thành công. Sao lưu PostgreSQL khi API đang chạy.
+
+Nếu cần quay về, từ `/opt/seafoodeck-pilot` khôi phục riêng `LEARNER_IMAGE_REF` từ bản sao rồi tạo lại web học viên trước. Khi web healthy, khôi phục riêng `API_IMAGE_REF` và tạo lại API. Dùng hai lệnh Compose dưới mục quay về bản 04/12 theo đúng thứ tự. Cả hai image quay về dùng tag `main-20261209-17865ab`. Kiểm lại sáu dịch vụ, hai domain và release nội bộ 107 mục. Không chạy migration khi quay về.
+
+## Sao lưu và quay về bản 04/12/2026 sau đợt `17865ab`
 
 Bản sao lưu ở `/opt/seafoodeck-pilot/.local/deploy-backups/before-17865ab-20261209T064155Z`. Có `db.dump` (187.622 byte), danh mục `pg_restore --list` đọc được (130 dòng), danh sách image đang chạy và file `image-refs.env` chỉ chứa tham chiếu image. Kiểm SHA-256 thành công. Sao lưu PostgreSQL khi API đang chạy.
 
