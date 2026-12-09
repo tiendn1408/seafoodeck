@@ -1,6 +1,6 @@
 # Demo batch 3 — xuất bản release nội bộ
 
-Lần xuất bản batch 3 đầu tiên qua Studio lúc 16:28:53 ngày 09/12/2026 theo giờ Việt Nam (HTTP 201) tạo release `8a48376e-c5c8-481f-bd6d-0dbea0632762`, gồm 107 mục với 107 tên Việt khác nhau. Release trước đó là `2aee9596-2b91-4cbc-9c35-61e192cbcd7b`. Xem release đang mở ở mục [Kết quả sau xuất bản](#kết-quả-sau-xuất-bản).
+Lần xuất bản batch 3 đầu tiên qua Studio lúc 16:28:53 ngày 09/12/2026 theo giờ Việt Nam (HTTP 201) tạo release `8a48376e-c5c8-481f-bd6d-0dbea0632762`, gồm 107 mục với 107 tên Việt khác nhau. Release trước đó là `2aee9596-2b91-4cbc-9c35-61e192cbcd7b`. [Release đang mở](#kết-quả-xuất-bản-5-ghi-chú)
 
 Đầu vào là `docs/content/demo-batch-3-draft.json` tại `bcee224`. Khớp khoa học cho 14 loài có sẵn. Tôm thẻ chân trắng giữ tên khoa học `Litopenaeus vannamei` trên mục đang có, đối chiếu đồng nghĩa với `Penaeus vannamei` trong manifest. [WoRMS](https://www.marinespecies.org/aphia.php?p=taxdetails&id=247789)
 
@@ -132,11 +132,11 @@ Studio trả HTTP 201 lúc **17:04:50 ngày 09/12/2026 theo giờ Việt Nam**. 
 - Chi tiết danh mục trả đúng hai ghi chú mới. Tìm **Cá sọc dưa** trả mục **Cá ngừ vằn**. API học viên trả HTTP 404 khi mở `skipjack_tuna`, trong khi bản ghi vẫn tra được trong Studio.
 - Lượt kiểm sau xuất bản đối chiếu danh mục và khả năng mở chế độ qua API. Hai lượt chơi trên Chromium ở mục trên dùng release 107 mục.
 
-## Đợt bổ sung 5 ghi chú nhận diện — chờ duyệt xuất bản
+## Đợt bổ sung 5 ghi chú nhận diện
 
-Kiểm trên VPS ngày 09/12/2026 theo giờ Việt Nam. Đã tạo và duyệt năm revision qua Studio cho cùng một lần xuất bản nội bộ. Release `8a4311fe-50ab-4117-b554-6aa9e49f07fe` vẫn đang mở.
+Đã tạo và duyệt năm revision qua Studio trên VPS ngày 09/12/2026 theo giờ Việt Nam. Danh sách gốc là release nội bộ `8a4311fe-50ab-4117-b554-6aa9e49f07fe`.
 
-| Mục | Revision đang mở | Revision chờ xuất bản | Ghi chú nhận diện mới |
+| Mục | Revision trước | Revision đã xuất bản | Ghi chú nhận diện mới |
 | --- | --- | --- | --- |
 | `amberjack_hamachi` | `9ace5f50-0ebc-4e10-bdcb-e1e1bb58a9b0` | `be622767-bd87-4ffa-9cb7-3f26c02a338b` | Thân thon dài hình thoi, lưng xanh ô liu, bụng trắng bạc, một sọc vàng chạy dọc thân từ mắt tới đuôi, vây đuôi chẻ sâu màu vàng. Rất giống cá cam Kampachi; Kampachi thân cao hơn và có dải sẫm chéo qua mắt. |
 | `greater_amberjack` | `c2d17ccb-084f-4390-af5e-fbdf060abd3f` | `afdc05df-8922-49e2-bcb8-d0e5d5d42e19` | Thân cao hơn cá cam Nhật Bản, lưng xám xanh tới nâu ô liu, có dải sẫm chéo từ mõm qua mắt lên gáy (rõ ở cá nhỏ), sọc vàng hổ phách mờ dọc thân, vây đuôi chẻ. |
@@ -146,6 +146,14 @@ Kiểm trên VPS ngày 09/12/2026 theo giờ Việt Nam. Đã tạo và duyệt 
 
 Đã đối chiếu năm revision, chỉ thay `data.identification` trong nội dung. Tên, alias, phiên âm và các trường nội dung còn lại khớp bản trước. Studio cấp ID media mới khi tải lại 10 file gốc từ VPS. Đã kiểm SHA-256, vai trò, metadata và trạng thái khớp bản trước. Năm ảnh nhận diện của các revision mới trả HTTP 200 và tải được dưới dạng JPEG. Năm ảnh hồ sơ giữ trạng thái nháp.
 
-Danh sách chờ xuất bản thay đúng năm revision trong bảng, giữ 101 revision còn lại. Tổng số vẫn là **106 mục**, **23 loài có ảnh nhận diện đã duyệt** và **7 tình huống HS**.
+Danh sách chủ dự án duyệt thay đúng năm revision trong bảng và giữ 101 revision còn lại. Tổng số là **106 mục**, **23 loài có ảnh nhận diện đã duyệt** và **7 tình huống HS**.
 
-SHA-256 của payload JSON UTF-8 gọn theo dạng `{"revisionIds":[…],"internal":true}` với ID sắp xếp tăng dần là `81724b3c67690ad92330f40daaf7090e7b3540b8ff624e43662232ee5bb035e5`. Chưa xuất bản đợt này.
+Đã xác nhận SHA-256 của payload JSON UTF-8 gọn theo dạng `{"revisionIds":[…],"internal":true}` với ID sắp xếp tăng dần khớp giá trị chủ dự án duyệt, `81724b3c67690ad92330f40daaf7090e7b3540b8ff624e43662232ee5bb035e5`.
+
+### Kết quả xuất bản 5 ghi chú
+
+Studio trả HTTP 201 lúc **17:22:04 ngày 09/12/2026 theo giờ Việt Nam**. `current:internal` trỏ tới release **`d561b05a-acdd-4130-87a3-0bb5d0038b63`**, với đúng 106 revision đã duyệt. Chưa có release công khai đang mở.
+
+- API danh mục học viên trả HTTP 200 với release mới và 106 mục. API tổng quan trả `lookalikeAvailable=true`, `imageQuizAvailable=true` và 7 tình huống HS.
+- API chi tiết trả HTTP 200 cho cả 5 revision trong bảng. Từng giá trị `identification` khớp nguyên văn ghi chú đã duyệt.
+- Đã chạy một phiên Dễ nhầm qua API bằng mã mời demo. Tạo phiên trả HTTP 201 với 5 câu trên release mới, mỗi câu có 3 phương án. Cả 5 ảnh JPEG trả HTTP 200 và 5 lượt nộp trả HTTP 201 kèm nguồn ảnh và giải thích. Tổng kết trả HTTP 200 với đủ 5 câu đã nộp.
