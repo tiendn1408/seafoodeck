@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hasLookalikes, lookalikeSiblings } from './lookalike';
+import { hasLookalikes, lookalikeChoices, lookalikeSiblings } from './lookalike';
+import { Catalog } from './catalog';
+import type { AuthSession } from './generated/prisma/client';
+import type { Db } from './db';
 import type { LookalikeRow } from './lookalike';
 
 let seq = 0;
@@ -181,4 +184,117 @@ test('a target without a vi name still gets siblings that have one', () => {
   const b = row('Tôm B', { family: 'X' });
   const c = row('Tôm C', { family: 'X' });
   assert.deepEqual(ids(lookalikeSiblings(a, [a, b, c])), [b.id, c.id]);
+});
+
+// --- lookalikeChoices -------------------------------------------------------------------
+interface TestAsset {
+  id: string;
+  role: string;
+  status: string;
+  aiGenerated: boolean;
+  revokedAt: Date | null;
+  metadata: unknown;
+  hash: string;
+}
+type PRow = LookalikeRow & { media: { asset: TestAsset }[] };
+let aseq = 0;
+function photo(over: Partial<TestAsset> = {}): { asset: TestAsset } {
+  aseq += 1;
+  return {
+    asset: {
+      id: `a${aseq}`,
+      role: 'identification',
+      status: 'approved',
+      aiGenerated: false,
+      revokedAt: null,
+      metadata: null,
+      hash: `h${aseq}`,
+      ...over,
+    },
+  };
+}
+function prow(vi: string, fam: string, media: { asset: TestAsset }[] | 'photo' = 'photo'): PRow {
+  return { ...row(vi, { family: fam }), media: media === 'photo' ? [photo()] : media };
+}
+const family3 = (fam: string) => [prow(`${fam}1`, fam), prow(`${fam}2`, fam), prow(`${fam}3`, fam)];
+
+test('lookalikeChoices: three photographed family-mates give three choices', () => {
+  const rows = family3('F');
+  assert.equal(lookalikeChoices(rows, rows, false).length, 3);
+});
+
+test('lookalikeChoices: photos but no family-mates give none', () => {
+  const rows = [prow('A', 'X'), prow('B', 'Y'), prow('C', 'Z')];
+  assert.equal(lookalikeChoices(rows, rows, false).length, 0);
+});
+
+test('lookalikeChoices: an unphotographed mate still counts as a distractor', () => {
+  const [a, b, c] = family3('F');
+  const d = prow('F4', 'F', []);
+  const all = [a, b, c, d];
+  assert.equal(lookalikeChoices(all, all, false).length, 3);
+  const [e, f] = [prow('G1', 'G'), prow('G2', 'G')];
+  const g = [e, f, prow('G3', 'G', []), prow('G4', 'G', [])];
+  assert.equal(lookalikeChoices(g, g, false).length, 2);
+});
+
+test('lookalikeChoices: AI, revoked and same-original images do not count', () => {
+  const mk = (over: Partial<TestAsset>[]) => {
+    const rows = over.map((o, i) => prow(`M${i}`, 'M', [photo(o)]));
+    return lookalikeChoices(rows, rows, false).length;
+  };
+  assert.equal(mk([{ aiGenerated: true }, {}, {}]), 2);
+  assert.equal(mk([{ revokedAt: new Date() }, {}, {}]), 2);
+  assert.equal(
+    mk([{ metadata: { originalImageId: 'o' } }, { metadata: { originalImageId: 'o' } }, {}]),
+    2,
+  );
+});
+
+test('lookalikeChoices: public counts only approved images', () => {
+  const rows = [prow('P0', 'P', [photo({ status: 'pending' })]), prow('P1', 'P'), prow('P2', 'P')];
+  assert.equal(lookalikeChoices(rows, rows, false).length, 2);
+  assert.equal(lookalikeChoices(rows, rows, true).length, 3);
+});
+
+test('lookalikeChoices: duplicate Vietnamese names and confusableWith keep sibling rules', () => {
+  // curated pair across families, topped up by family mates
+  const d = prow('D', 'Y');
+  const b = prow('B', 'X');
+  const a: PRow = { ...prow('A', 'X'), data: { family: 'X', confusableWith: [d.externalId] } };
+  const rows = [a, b, d];
+  // A: curated D + family mate B => 2 siblings (target). B: only A; D: only A (symmetric).
+  const got = lookalikeChoices(rows, rows, false);
+  assert.deepEqual(
+    got.map((c) => c.r.id),
+    [a.id],
+  );
+  // a duplicate Vietnamese name collapses to one sibling, so nobody qualifies
+  const dup = [prow('Same', 'Z'), prow('Same', 'Z'), prow('Other', 'Z')];
+  assert.equal(lookalikeChoices(dup, dup, false).length, 0);
+});
+
+// --- Catalog.overview -------------------------------------------------------------------
+function overviewDb(rows: PRow[]) {
+  const withItem = rows.map((r) => ({ ...r, item: { externalId: r.externalId } }));
+  return {
+    setting: { findUnique: async () => ({ value: 'rel' }) },
+    contentRelease: { findUniqueOrThrow: async () => ({ id: 'rel', internal: false }) },
+    revision: { findMany: async () => withItem },
+    tradeScenario: { count: async () => 0 },
+  } as unknown as Db;
+}
+const learner = { internal: false, role: 'learner' } as unknown as AuthSession;
+
+test('overview: photographed rows in different families give imageQuizAvailable only', async () => {
+  const rows = [prow('A', 'X'), prow('B', 'Y'), prow('C', 'Z')];
+  const res = await new Catalog(overviewDb(rows)).overview(learner);
+  assert.equal(res.imageQuizAvailable, true);
+  assert.equal(res.lookalikeAvailable, false);
+});
+
+test('overview: three photographed family-mates make both quizzes available', async () => {
+  const res = await new Catalog(overviewDb(family3('F'))).overview(learner);
+  assert.equal(res.imageQuizAvailable, true);
+  assert.equal(res.lookalikeAvailable, true);
 });

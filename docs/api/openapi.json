@@ -2861,6 +2861,9 @@
           "imageQuizAvailable": {
             "type": "boolean"
           },
+          "lookalikeAvailable": {
+            "type": "boolean"
+          },
           "items": {
             "type": "array",
             "items": {
@@ -2875,6 +2878,7 @@
           "groups",
           "hsCases",
           "imageQuizAvailable",
+          "lookalikeAvailable",
           "items"
         ]
       },

@@ -28,7 +28,7 @@ import {
 } from './progress.service';
 import { validateSteps, type HsStep } from './hs';
 import { imageQuizChoices } from './quiz-media';
-import { hasLookalikes, lookalikeSiblings } from './lookalike';
+import { lookalikeChoices, lookalikeSiblings } from './lookalike';
 import { budgetFor, clockOf, verdict, type Clock } from './session-clock';
 import { afterAnswer, clipUserAgent } from './session-log';
 type Option = { id: string; label: string };
@@ -641,17 +641,12 @@ export class Learning {
         // Lookalike: only species with two named family-mates are targets, and those
         // family-mates are the only distractors (never padded with random names).
         const lookalike = mode === 'lookalike';
-        // Only photo rows can be targets: skip the sibling scan for the rest.
-        const withPhoto = lookalike ? new Set(mediaIds) : undefined;
         const ordered = focusTarget
           ? [selected, ...shuffled(rows.filter((r) => r.id !== selected.id))]
           : shuffled(rows);
-        const choices = imageQuizChoices(
-          lookalike
-            ? ordered.filter((r) => withPhoto?.has(r.id) === true && hasLookalikes(r, rows))
-            : ordered,
-          release.internal,
-        );
+        const choices = lookalike
+          ? lookalikeChoices(ordered, rows, release.internal)
+          : imageQuizChoices(ordered, release.internal);
         if (choices.length < 3)
           throw new BadRequestException(
             lookalike

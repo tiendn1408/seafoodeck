@@ -1,4 +1,4 @@
-interface ImageAsset {
+export interface ImageAsset {
   role: string;
   aiGenerated?: boolean;
   revokedAt?: Date | null;

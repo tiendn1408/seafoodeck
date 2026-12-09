@@ -64,6 +64,7 @@ export class CatalogOverviewResponse {
   @ApiProperty({ type: OverviewGroupsResponse }) groups!: OverviewGroupsResponse;
   @ApiProperty() hsCases!: number;
   @ApiProperty() imageQuizAvailable!: boolean;
+  @ApiProperty() lookalikeAvailable!: boolean;
   @ApiProperty({ type: [OverviewItemResponse] }) items!: OverviewItemResponse[];
 }
 export class SignedUrlResponse {

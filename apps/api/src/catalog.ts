@@ -12,6 +12,7 @@ import { hash } from './security';
 import { validateHs, type HsData } from './hs';
 import { EXTERNAL_ID_PATTERN } from './import-state';
 import { imageQuizChoices } from './quiz-media';
+import { lookalikeChoices } from './lookalike';
 import {
   groupTotals,
   summarizeOverview,
@@ -366,9 +367,14 @@ export class Catalog {
         AND: kinds.map((kind) => ({ names: { some: { kind, label: { not: '' } } } })),
       },
       orderBy: { item: { externalId: 'asc' } },
-      include: { names: true, media: { include: { asset: true } } },
+      include: {
+        names: true,
+        media: { include: { asset: true } },
+        item: { select: { externalId: true } },
+      },
     });
     const rows: OverviewRow[] = revisions.map(toOverviewRow);
+    const siblingRows = revisions.map((r) => ({ ...r, externalId: r.item.externalId }));
     const hsCases = await this.db.tradeScenario.count({
       where: {
         revisionId: { in: rows.map((r) => r.revisionId) },
@@ -378,6 +384,7 @@ export class Catalog {
     return {
       ...summarizeOverview(rows, hsCases, release, seesIdentification(actor.role)),
       imageQuizAvailable: imageQuizChoices(revisions, release.internal).length === 3,
+      lookalikeAvailable: lookalikeChoices(siblingRows, siblingRows, release.internal).length === 3,
     };
   }
   dto(

@@ -1,3 +1,5 @@
+import { imageQuizChoices, usableImage, type ImageAsset } from './quiz-media';
+
 export interface LookalikeRow {
   id: string;
   itemId: string;
@@ -70,4 +72,21 @@ export function lookalikeSiblings<T extends LookalikeRow>(target: T, pool: reado
 
 export function hasLookalikes<T extends LookalikeRow>(target: T, pool: readonly T[]): boolean {
   return lookalikeSiblings(target, pool).length >= 2;
+}
+
+/**
+ * Lookalike targets: rows with a usable identification photo and at least two named
+ * family-mates in `pool` (mates need no photo). Shared by session start and the overview.
+ */
+export function lookalikeChoices<
+  T extends LookalikeRow & {
+    media: { asset: ImageAsset & { metadata: unknown; hash: string } }[];
+  },
+>(candidates: T[], pool: readonly T[], internal: boolean) {
+  return imageQuizChoices(
+    candidates.filter(
+      (r) => r.media.some((m) => usableImage(m.asset, internal)) && hasLookalikes(r, pool),
+    ),
+    internal,
+  );
 }
