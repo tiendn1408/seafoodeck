@@ -1186,28 +1186,6 @@
     white-space: nowrap;
   }
 
-  /* Image questions (Đoán hình, Dễ nhầm): the options run below the fold, so the header and the
-     frame (mode, count, timer, rope) stay put while the learner scrolls to them. The deep header is
-     normally transparent and scrolls away; here it sticks with the frame's solid deep tone so
-     nothing shows through above the frame. */
-  .shell[data-layout='phone']:has(.study[data-type='image']) .shell-header {
-    position: sticky;
-    top: 0;
-    height: calc(var(--shell-header-h) + env(safe-area-inset-top, 0px));
-    background: var(--deep-900);
-  }
-  .study[data-type='image'] .study-frame {
-    position: sticky;
-    top: calc(var(--shell-header-h) + env(safe-area-inset-top, 0px));
-    z-index: 30; /* under the shell header and tab bar (40) */
-    margin-inline: calc(-1 * var(--gutter));
-    padding: var(--space-2) var(--gutter);
-    background: var(--deep-900);
-  }
-  /* Focused options are not left under the header and frame (frame height, roughly). */
-  html:has(.shell[data-layout='phone'] .study[data-type='image']) {
-    scroll-padding-top: calc(var(--shell-header-h) + env(safe-area-inset-top, 0px) + 8.5rem);
-  }
   /* Attribution stays (credit, rights, source link), two lines at most; the processing note
      gives way. */
   .study[data-type='image'] .pilot-media-credit small {
@@ -1221,9 +1199,33 @@
     overflow: hidden;
   }
 }
+/* Image questions (Đoán hình, Dễ nhầm) on phones tall enough to spare the room (not landscape):
+   the options run below the fold, so the header and the frame (mode, count, timer, rope) stay put
+   while the learner scrolls to them. The deep header is normally transparent and scrolls away;
+   here it sticks with the frame's solid deep tone so nothing shows through above the frame. */
+@media (max-width: 899px) and (min-height: 520px) {
+  .shell[data-layout='phone']:has(.study[data-type='image']) .shell-header {
+    position: sticky;
+    top: 0;
+    min-height: calc(var(--shell-header-phone-h) + env(safe-area-inset-top, 0px));
+    background: var(--deep-900);
+  }
+  .study[data-type='image'] .study-frame {
+    position: sticky;
+    top: calc(var(--shell-header-phone-h) + env(safe-area-inset-top, 0px));
+    z-index: 30; /* under the shell header and tab bar (40) */
+    margin-inline: calc(-1 * var(--gutter));
+    padding: var(--space-2) var(--gutter);
+    background: var(--deep-900);
+  }
+  /* Focused options are not left under the header and frame (frame height, roughly). */
+  html:has(.shell[data-layout='phone'] .study[data-type='image']) {
+    scroll-padding-top: calc(var(--shell-header-phone-h) + env(safe-area-inset-top, 0px) + 8.5rem);
+  }
+}
 /* Short phones, image questions: a smaller rope shares its row with the tools; the mode line
    (count and timer) stays visible underneath. */
-@media (max-width: 899px) and (max-height: 720px) {
+@media (max-width: 899px) and (min-height: 520px) and (max-height: 720px) {
   .study[data-type='image'] .study-frame {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
@@ -1246,7 +1248,7 @@
     grid-row: 2;
   }
   html:has(.shell[data-layout='phone'] .study[data-type='image']) {
-    scroll-padding-top: calc(var(--shell-header-h) + env(safe-area-inset-top, 0px) + 7rem);
+    scroll-padding-top: calc(var(--shell-header-phone-h) + env(safe-area-inset-top, 0px) + 7rem);
   }
 }
 @media (max-width: 599px) {

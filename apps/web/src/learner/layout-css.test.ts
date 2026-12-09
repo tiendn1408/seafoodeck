@@ -47,6 +47,21 @@ describe('shell skip link', () => {
   });
 });
 
+describe('phone header height variable', () => {
+  it('leaves --shell-header-h (Home light rays) at its root value on phones', () => {
+    for (const f of ['shell.css', 'home.css', 'study/study.css'])
+      expect(read(f), f).not.toMatch(/--shell-header-h\s*:/);
+    expect(read('tokens.css')).toMatch(/--shell-header-h:\s*64px;/);
+    expect(read('tokens.css')).toMatch(/--shell-header-phone-h:\s*56px;/);
+    expect(rule(read('home.css'), '.home-rays')).toMatch(
+      /top:\s*calc\(-1 \* var\(--shell-header-h\)\)/,
+    );
+    expect(rule(read('shell.css'), ".shell[data-layout='phone'] .shell-header")).toMatch(
+      /min-height:\s*calc\(var\(--shell-header-phone-h\) \+ env\(safe-area-inset-top, 0px\)\)/,
+    );
+  });
+});
+
 describe('phone tab bar scroll padding', () => {
   it('keeps keyboard-focused elements clear of the fixed tab bar', () => {
     const r = rule(read('shell.css'), 'html:has(.shell[data-tabbar])');
@@ -57,27 +72,35 @@ describe('phone tab bar scroll padding', () => {
 describe('phone image questions (Đoán hình, Dễ nhầm)', () => {
   const css = read('study/study.css');
   const phone = media(css, '(max-width: 899px)');
-  const short = media(css, '(max-width: 899px) and (max-height: 720px)');
+  // Sticky chrome only where there is height to spare (not landscape phones), like the flashcard.
+  const tall = media(css, '(max-width: 899px) and (min-height: 520px)');
+  const short = media(css, '(max-width: 899px) and (min-height: 520px) and (max-height: 720px)');
 
   it('keeps the frame (mode, count, timer, rope) stuck under the header', () => {
-    const r = rule(phone, ".study[data-type='image'] .study-frame");
+    const r = rule(tall, ".study[data-type='image'] .study-frame");
     expect(r).toMatch(/position:\s*sticky/);
-    expect(r).toMatch(/top:[^;]*var\(--shell-header-h\)/);
+    expect(r).toMatch(/top:[^;]*var\(--shell-header-phone-h\)/);
     expect(r).toMatch(/background:\s*var\(--deep-900\)/);
     expect(r).toMatch(/z-index:\s*30/); // below the shell header and tab bar (40)
   });
   it('makes the deep, normally transparent header sticky and solid on that screen', () => {
     const r = rule(
-      phone,
+      tall,
       ".shell[data-layout='phone']:has(.study[data-type='image']) .shell-header",
     );
     expect(r).toMatch(/position:\s*sticky/);
     expect(r).toMatch(/background:\s*var\(--deep-900\)/);
-    expect(r).toMatch(/height:[^;]*var\(--shell-header-h\)/);
+    // min-height, not height: a header wrapped by a large font is not clipped.
+    expect(r).toMatch(/(^|[\s;])min-height:[^;]*var\(--shell-header-phone-h\)/);
+    expect(r).not.toMatch(/(^|[\s;])height:/);
   });
   it('pads scrolling to focus below the sticky header and frame', () => {
-    const r = rule(phone, "html:has(.shell[data-layout='phone'] .study[data-type='image'])");
-    expect(r).toMatch(/scroll-padding-top:[^;]*var\(--shell-header-h\)/);
+    const r = rule(tall, "html:has(.shell[data-layout='phone'] .study[data-type='image'])");
+    expect(r).toMatch(/scroll-padding-top:[^;]*var\(--shell-header-phone-h\)/);
+  });
+  it('keeps landscape phones (under 520px tall) free of sticky chrome', () => {
+    expect(phone).not.toMatch(/sticky/);
+    expect(media(css, '(max-width: 899px) and (max-height: 720px)')).toBe('');
   });
   it('hides the processing note and clamps the credit to two lines', () => {
     expect(rule(phone, ".study[data-type='image'] .pilot-media-credit small")).toMatch(

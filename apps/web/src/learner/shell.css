@@ -290,12 +290,8 @@
 }
 
 /* Phone: compact header, fixed bottom tab bar inside the safe area. */
-.shell[data-layout='phone'] {
-  /* The compact header's height (without the safe area), for anything placed against it. */
-  --shell-header-h: 56px;
-}
 .shell[data-layout='phone'] .shell-header {
-  min-height: calc(var(--shell-header-h) + env(safe-area-inset-top, 0px));
+  min-height: calc(var(--shell-header-phone-h) + env(safe-area-inset-top, 0px));
   padding: calc(var(--space-1) + env(safe-area-inset-top, 0px))
     max(var(--space-3), env(safe-area-inset-right, 0px)) var(--space-1)
     max(var(--space-4), env(safe-area-inset-left, 0px));

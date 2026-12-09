@@ -124,6 +124,7 @@
 
   /* Shell metrics */
   --shell-header-h: 64px;
+  --shell-header-phone-h: 56px; /* compact phone header, without the safe area */
   --shell-tab-h: 64px;
 }
 
