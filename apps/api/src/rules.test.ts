@@ -477,6 +477,20 @@ test('groupTotals: four named groups as counted, none is the remainder of the un
   assert.equal(groupTotals(3, { fish: 2, crustacean: 2, mollusc: 0, other: 0 }).none, 0);
 });
 
+test('imageQuizChoices honours limit: 5 of 6, 4 when originals overlap, default 3', () => {
+  const row = (label: string, photo: string) => ({
+    names: [{ kind: 'vi', label }],
+    media: [{ asset: { role: 'identification', status: 'approved', hash: photo, metadata: {} } }],
+  });
+  const six = ['a', 'b', 'c', 'd', 'e', 'f'].map((p, i) => row(`N${i}`, p));
+  const five = imageQuizChoices(six, false, 5);
+  assert.equal(five.length, 5);
+  assert.equal(new Set(five.map((c) => c.asset.hash)).size, 5);
+  assert.equal(imageQuizChoices(six, false).length, 3);
+  const shared = [row('N0', 'a'), row('N1', 'a'), row('N2', 'b'), row('N3', 'c'), row('N4', 'd')];
+  assert.equal(imageQuizChoices(shared, false, 5).length, 4);
+});
+
 test('image quiz counts distinct names and originals, and never uses profile or AI media', () => {
   const row = (label: string, photo: string, extra = {}) => ({
     names: [{ kind: 'vi', label }],

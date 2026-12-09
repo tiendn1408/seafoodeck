@@ -135,12 +135,13 @@ export function lookalikeChoices<
   T extends LookalikeRow & {
     media: { asset: ImageAsset & { metadata: unknown; hash: string } }[];
   },
->(candidates: T[], pool: readonly T[], internal: boolean, given?: LookalikeIndex<T>) {
+>(candidates: T[], pool: readonly T[], internal: boolean, given?: LookalikeIndex<T>, limit = 3) {
   const index = given && given.pool === pool ? given : buildLookalikeIndex(pool);
   return imageQuizChoices(
     candidates.filter(
       (r) => r.media.some((m) => usableImage(m.asset, internal)) && hasLookalikes(r, pool, index),
     ),
     internal,
+    limit,
   );
 }

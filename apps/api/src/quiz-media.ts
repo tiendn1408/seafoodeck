@@ -25,7 +25,7 @@ export function imageQuizChoices<
     names: { kind: string; label: string }[];
     media: { asset: ImageAsset & { metadata: unknown; hash: string } }[];
   },
->(rows: T[], internal: boolean) {
+>(rows: T[], internal: boolean, limit = 3) {
   type A = T['media'][number]['asset'];
   const candidates = new Map<string, { r: T; asset: A }[]>();
   for (const r of rows) {
@@ -56,7 +56,7 @@ export function imageQuizChoices<
   }
   for (const name of candidates.keys()) {
     assign(name, new Set());
-    if (matched.size === 3) break;
+    if (matched.size >= limit) break;
   }
   return [...matched.values()].map(({ choice }) => choice);
 }

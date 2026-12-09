@@ -228,6 +228,12 @@ test('lookalikeChoices: three photographed family-mates give three choices', () 
   assert.equal(lookalikeChoices(rows, rows, false).length, 3);
 });
 
+test('lookalikeChoices: limit 5 on six photographed family-mates gives five', () => {
+  const rows = [...family3('F'), ...family3('G').map((r) => ({ ...r, data: { family: 'F' } }))];
+  assert.equal(lookalikeChoices(rows, rows, false).length, 3);
+  assert.equal(lookalikeChoices(rows, rows, false, undefined, 5).length, 5);
+});
+
 test('lookalikeChoices: photos but no family-mates give none', () => {
   const rows = [prow('A', 'X'), prow('B', 'Y'), prow('C', 'Z')];
   assert.equal(lookalikeChoices(rows, rows, false).length, 0);

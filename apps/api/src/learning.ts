@@ -196,6 +196,10 @@ export function canonical(value: unknown): string {
     );
   return JSON.stringify(value);
 }
+/** Rounds hold up to ROUND_MAX questions/pairs when data allows, never fewer than ROUND_MIN. */
+export const ROUND_MAX = 5;
+export const ROUND_MIN = 3;
+
 const TIMEOUT_EXPLANATION = 'Hết giờ, tính là chưa chính xác.';
 export function grade(q: PrivateQuestion, answer: Record<string, unknown>) {
   if (answer.skip === true)
@@ -574,8 +578,8 @@ export class Learning {
         const chosen = distinctNames(
           [selected, ...shuffled(rows.filter((r) => r.id !== selected.id))],
           (r) => [label(r, 'vi'), label(r, kind)],
-        ).slice(0, 3);
-        if (chosen.length < 3) throw new BadRequestException('Chưa đủ 3 cặp tên không mơ hồ.');
+        ).slice(0, mode === 'match' ? ROUND_MAX : 3);
+        if (chosen.length < ROUND_MIN) throw new BadRequestException('Chưa đủ 3 cặp tên không mơ hồ.');
         const pairs: Record<string, string> = {};
         const targets: Record<string, string> = {};
         const left: Option[] = [],
@@ -613,13 +617,14 @@ export class Learning {
             return [{ r, asset }];
           }),
           ({ r }) => [label(r, kind)],
-        ).slice(0, 3);
-        if (eligible.length < 3)
+        ).slice(0, ROUND_MAX);
+        if (eligible.length < ROUND_MIN)
           throw new BadRequestException(
             'Chưa đủ 3 bản thu khác nhau, đúng hướng ngôn ngữ. Có thể học Ghép tên.',
           );
         for (const { r, asset } of eligible) {
-          const opts = shuffled(eligible).map((s) => ({
+          const others = shuffled(eligible.filter((s) => s.r.id !== r.id)).slice(0, 2);
+          const opts = shuffled([{ r, asset }, ...others]).map((s) => ({
             id: randomUUID(),
             label: label(s.r, kind),
             revisionId: s.r.id,
@@ -646,9 +651,9 @@ export class Learning {
           : shuffled(rows);
         const lookalikeIndex = lookalike ? buildLookalikeIndex(rows) : undefined;
         const choices = lookalike
-          ? lookalikeChoices(ordered, rows, release.internal, lookalikeIndex)
-          : imageQuizChoices(ordered, release.internal);
-        if (choices.length < 3)
+          ? lookalikeChoices(ordered, rows, release.internal, lookalikeIndex, ROUND_MAX)
+          : imageQuizChoices(ordered, release.internal, ROUND_MAX);
+        if (choices.length < ROUND_MIN)
           throw new BadRequestException(
             lookalike
               ? 'Chưa đủ 3 loài có ảnh nhận diện và họ hàng để luyện Dễ nhầm. Có thể học Đoán hình.'

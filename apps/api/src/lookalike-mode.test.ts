@@ -31,6 +31,7 @@ interface Spec {
   family?: string;
   scientific?: string;
   image?: boolean;
+  audio?: boolean;
   confusableWith?: string[];
 }
 function row(s: Spec) {
@@ -40,6 +41,23 @@ function row(s: Spec) {
     { kind: 'ja', label: `ja ${s.id}` },
     { kind: 'scientific', label: s.scientific ?? `Genus${s.id} species` },
   ];
+  const audioMedia = s.audio
+    ? [
+        {
+          assetId: `audio-${s.id}`,
+          asset: {
+            id: `audio-${s.id}`,
+            role: 'pronunciation',
+            nameKind: 'en',
+            aiGenerated: false,
+            revokedAt: null,
+            status: 'approved',
+            hash: `ahash-${s.id}`,
+            metadata: { credit: 'c', rights: 'r', source: 's' },
+          },
+        },
+      ]
+    : [];
   const media = s.image
     ? [
         {
@@ -56,6 +74,7 @@ function row(s: Spec) {
         },
       ]
     : [];
+  media.push(...audioMedia);
   return {
     id: `rev-${s.id}`,
     itemId: `item-${s.id}`,
@@ -350,4 +369,73 @@ test('StartDto accepts mode lookalike', async () => {
     () => pipe.transform({ mode: 'lookalikes' }, { type: 'body', metatype: StartDto }),
     (e: unknown) => e instanceof HttpException && e.getStatus() === 400,
   );
+});
+
+// --- rounds of up to 5 -------------------------------------------------------------------
+const startTimed = (h: ReturnType<typeof harness>, mode: string) =>
+  h.learning.start(student, mode, 'en', undefined, undefined, undefined, false, undefined, 8, true);
+const six = (over: Partial<Spec> = {}): Spec[] =>
+  ['1', '2', '3', '4', '5', '6'].map((n) => ({
+    id: `S${n}`,
+    vi: `Loài S${n}`,
+    family: 'Fam',
+    image: true,
+    audio: true,
+    ...over,
+  }));
+
+for (const mode of ['image', 'lookalike']) {
+  test(`${mode}: six eligible species give 5 questions of 3 options, 75 s when timed`, async () => {
+    const h = harness(six());
+    await startTimed(h, mode);
+    const { qs, data } = h.last();
+    assert.equal(qs.length, 5);
+    assert.equal(new Set(qs.map((q) => q.targetId)).size, 5);
+    for (const q of qs) assert.equal(q.options!.length, 3);
+    assert.equal(data.timeBudgetMs, 5 * PER_QUESTION_MS);
+    assert.equal(data.timeBudgetMs, 75_000);
+  });
+
+  test(`${mode}: four photographed species give 4 questions; two still fail`, async () => {
+    const four = harness(six().map((s, i) => ({ ...s, image: i < 4 })));
+    await four.learning.start(student, mode);
+    assert.equal(four.last().qs.length, 4);
+    const two = harness(six().map((s, i) => ({ ...s, image: i < 2 })));
+    await assert.rejects(
+      () => two.learning.start(student, mode),
+      (e: unknown) =>
+        e instanceof BadRequestException &&
+        e.message ===
+          (mode === 'image'
+            ? 'Chưa đủ 3 ảnh gốc hợp lệ của 3 mục. Có thể học Ghép tên.'
+            : 'Chưa đủ 3 loài có ảnh nhận diện và họ hàng để luyện Dễ nhầm. Có thể học Đoán hình.'),
+    );
+  });
+}
+
+test('match: 5 pairs when 5 names exist, 3 when only 3', async () => {
+  const h = harness(six());
+  await h.learning.start(student, 'match');
+  const m = h.last().qs[0] as unknown as { left: unknown[]; right: unknown[] };
+  assert.equal(m.left.length, 5);
+  assert.equal(m.right.length, 5);
+  const h3 = harness(six().slice(0, 3));
+  await h3.learning.start(student, 'match');
+  assert.equal((h3.last().qs[0] as unknown as { left: unknown[] }).left.length, 3);
+});
+
+test('listening: up to 5 questions with 3 options each, 3 minimum', async () => {
+  const h = harness(six());
+  await h.learning.start(student, 'listening');
+  const qs = h.last().qs;
+  assert.equal(qs.length, 5);
+  for (const q of qs) {
+    assert.equal(q.options!.length, 3);
+    assert.ok(q.options!.some((o) => o.id === q.correct));
+  }
+  const h3 = harness(six().map((s, i) => ({ ...s, audio: i < 3 })));
+  await h3.learning.start(student, 'listening');
+  assert.equal(h3.last().qs.length, 3);
+  const h2 = harness(six().map((s, i) => ({ ...s, audio: i < 2 })));
+  await assert.rejects(() => h2.learning.start(student, 'listening'), BadRequestException);
 });
