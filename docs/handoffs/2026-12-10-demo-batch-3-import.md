@@ -81,3 +81,44 @@ Lúc 16:29:24 ngày 09/12/2026 theo giờ Việt Nam, dùng mã mời demo để
 | 3 | Cá nục (Cá nục hoa) / Cá chim đen / Cá chim vây vàng | Cá chim đen | Carangidae | Màu xám đen pha nâu và vảy nhỏ dễ bong. |
 | 4 | Cá hồi Chum (Cá hồi Keta) / Cá hồi đỏ (Sockeye / Benizake) / Cá hồi Đại Tây Dương | Cá hồi Đại Tây Dương | Salmonidae | Ghi chú HS của cá hồi hun khói. Còn thiếu đặc điểm hình thái. |
 | 5 | Mực khổng lồ (Mực Humboldt) / Mực bay Argentina (Mực Illex) / Mực xà (Mực ma) | Mực bay Argentina (Mực Illex) | Ommastrephidae | Ghi chú vùng đánh bắt Tây Nam Đại Tây Dương. Còn thiếu đặc điểm hình thái. |
+
+## Đợt bổ sung — chờ duyệt xuất bản
+
+Kiểm trên VPS ngày 09/12/2026 theo giờ Việt Nam. Release đang mở vẫn là `8a48376e-c5c8-481f-bd6d-0dbea0632762` với 107 mục. Đã tạo và duyệt ba revision qua Studio cho cùng một lần xuất bản nội bộ. Chưa xuất bản release mới.
+
+| Mục | Revision đang mở | Revision đã duyệt | Thay đổi |
+| --- | --- | --- | --- |
+| `atlantic_salmon` | `a5db7545-02e7-47b4-96f5-a75184c94ce8` | `4154a107-cab7-4a42-959b-5c7eabe90cab` | Thân dài, lưng xám xanh, nhiều chấm đen hình chữ X hoặc tròn phía trên đường bên, ít chấm dưới đường bên, vây đuôi gần như thẳng. Cá hồi nuôi bán ngoài thị trường thường là loài này. |
+| `argentine_shortfin_squid` | `4892d16f-ccb2-442f-b78d-75c0ef836620` | `4c6f748d-4228-4a46-bb3b-e7257af47754` | Thân hình ống thon dài, vây ngắn hình thoi ở cuối thân (khoảng một phần ba thân), tay ngắn. Rất giống mực bay Nhật Bản; phân biệt chắc chắn cần nguồn gốc lô hàng (Tây Nam Đại Tây Dương). |
+| `katsuwonus-pelamis` | `70159111-1790-4b50-bd88-dc07effacb9d` | `6b0720cf-7cd9-48e2-a8d0-ce183ae911ab` | Giữ tên chính **Cá ngừ vằn** và alias **Cá ngừ sọc dưa**, thêm alias **Cá sọc dưa**. |
+
+Đã đối chiếu các trường dữ liệu và tên sau khi tạo revision. Studio tạo lại liên kết bằng cách tải lại 5 file từ object gốc đã có trên VPS. Các bản ghi media có ID mới, với SHA-256, metadata, vai trò và trạng thái khớp bản trước. Trong đó có 3 ảnh nhận diện đã duyệt và 2 ảnh hồ sơ ở trạng thái nháp.
+
+Danh sách chờ xuất bản gồm **106 mục**, với 106 tên Việt và 106 tên khoa học khác nhau. Thay ba revision theo bảng và bỏ `skipjack_tuna` (revision `207e2766-0523-4fb4-ba21-f089d94d7f6c`) khỏi danh sách mới. Bản ghi prototype và tình huống HS gắn kèm vẫn có trong Studio. Khi xuất bản theo danh sách này, số tình huống HS trong bộ nội bộ giảm từ **8 xuống 7**, và số loài có ảnh nhận diện đã duyệt vẫn là **23**.
+
+Để đối chiếu trước khi xuất bản, lấy danh sách revision của release đang mở, thay ba ID ở bảng, bỏ revision prototype và sắp xếp ID tăng dần. SHA-256 của payload JSON UTF-8 gọn theo dạng `{"revisionIds":[…],"internal":true}` là `7984d7bcfbe6cb7186936646c6922ac29976e6a46c3a4f62f54e1c1746acc347`.
+
+### Rà ghi chú của 23 loài có ảnh nhận diện đã duyệt
+
+Có 7 ghi chú trong release đang mở thiếu dấu hiệu hình thái có thể đối chiếu trên ảnh nhận diện. Hai mục đầu đã có revision thay thế trong bảng trên. Năm mục còn lại được giữ nguyên trong đợt này.
+
+| Mục | Nội dung đang mở | Xử lý đợt này |
+| --- | --- | --- |
+| Cá hồi Đại Tây Dương (`atlantic_salmon`) | Phân loại HS của cá hồi hun khói. | Đã chuẩn bị ghi chú hình thái. |
+| Mực bay Argentina (`argentine_shortfin_squid`) | Vùng đánh bắt. | Đã chuẩn bị ghi chú hình thái. |
+| Cá cam Nhật Bản / Hamachi / Buri (`amberjack_hamachi`) | Lượng mỡ theo mùa, màu thớ thịt và cảm quan. | Giữ nguyên. |
+| Cá cam Kampachi (`greater_amberjack`) | Độ săn giòn, vị và độ béo của thịt. | Giữ nguyên. |
+| Cá hồi Chum (Cá hồi Keta) (`chum_salmon`) | Màu thịt, lượng mỡ và mùa sinh sản. | Giữ nguyên. |
+| Cá hồi đỏ (Sockeye / Benizake) (`sockeye_salmon`) | Màu thịt sau khi nấu và vị. | Giữ nguyên. |
+| Mực khổng lồ (Mực Humboldt) (`jumbo_squid`) | Khối lượng và vùng đánh bắt. | Giữ nguyên. |
+
+### Kiểm giao diện học viên trên Chromium 390 × 844
+
+Kiểm lúc 16:54 ngày 09/12/2026 trên release 107 mục đang mở, đăng nhập bằng mã mời demo. Trang chủ có đúng 5 thẻ ở mục Luyện nghiệp vụ. Mỗi thẻ có một biểu tượng trên vòng tròn màu riêng và không chứa ảnh loài. [Trang chủ](evidence/2026-12-10-batch3-phone/01-luyen-nghiep-vu.png)
+
+| Chế độ | Tạo phiên và đồng hồ | Ảnh và phản hồi | Tổng kết |
+| --- | --- | --- | --- |
+| Dễ nhầm | HTTP 201, 5 câu, 75 giây (01:15). | 5/5 ảnh tải đúng tỉ lệ, nằm dưới thanh đầu. 5/5 lượt nộp HTTP 201, có tác giả, giấy phép, liên kết nguồn và giải thích. [Câu hỏi](evidence/2026-12-10-batch3-phone/02-lookalike-cau-hoi.png) · [Phản hồi](evidence/2026-12-10-batch3-phone/03-lookalike-phan-hoi.png) | Đã mở. [Ảnh tổng kết](evidence/2026-12-10-batch3-phone/04-lookalike-tong-ket.png) |
+| Đoán hình | HTTP 201, 5 câu, 75 giây (01:15). | 5/5 ảnh tải đúng tỉ lệ, nằm dưới thanh đầu. 5/5 lượt nộp HTTP 201, có tác giả, giấy phép, liên kết nguồn và giải thích. [Câu hỏi](evidence/2026-12-10-batch3-phone/05-image-cau-hoi.png) · [Phản hồi](evidence/2026-12-10-batch3-phone/06-image-phan-hoi.png) | Đã mở. [Ảnh tổng kết](evidence/2026-12-10-batch3-phone/07-image-tong-ket.png) |
+
+Đã đối chiếu dòng tác giả · giấy phép và liên kết nguồn trong giao diện dưới ảnh với phản hồi API sau từng lần nộp. Ảnh chụp phần phản hồi ghi lại lời giải và mục “Nguồn và ghi công” ở vị trí đã cuộn. Cả hai lượt mở được tổng kết và không phát sinh lỗi JavaScript trên trang.
