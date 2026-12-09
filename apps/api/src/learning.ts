@@ -199,6 +199,8 @@ export function canonical(value: unknown): string {
 /** Rounds hold up to ROUND_MAX questions/pairs when data allows, never fewer than ROUND_MIN. */
 export const ROUND_MAX = 5;
 export const ROUND_MIN = 3;
+/** The combined `full` lesson keeps 3 match pairs. */
+const FULL_MATCH_PAIRS = 3;
 
 const TIMEOUT_EXPLANATION = 'Hết giờ, tính là chưa chính xác.';
 export function grade(q: PrivateQuestion, answer: Record<string, unknown>) {
@@ -578,7 +580,7 @@ export class Learning {
         const chosen = distinctNames(
           [selected, ...shuffled(rows.filter((r) => r.id !== selected.id))],
           (r) => [label(r, 'vi'), label(r, kind)],
-        ).slice(0, mode === 'match' ? ROUND_MAX : 3);
+        ).slice(0, mode === 'match' ? ROUND_MAX : FULL_MATCH_PAIRS);
         if (chosen.length < ROUND_MIN) throw new BadRequestException('Chưa đủ 3 cặp tên không mơ hồ.');
         const pairs: Record<string, string> = {};
         const targets: Record<string, string> = {};
