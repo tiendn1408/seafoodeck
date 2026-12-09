@@ -1,0 +1,69 @@
+{
+  "_readme": "NHÁP, chưa duyệt chuyên môn. Gồm 2 loài Scombridae để mở Dễ nhầm cùng Cá ngừ vây vàng. Mỗi phần tử trong items gửi riêng bằng POST /api/v1/items với body {\"item\": <phần tử>} (hoặc dán vào Studio). Ảnh: xem mediaTemplate, ảnh đã chọn từ Wikimedia Commons, chờ chủ dự án xác nhận chọn ảnh. Ghi chú nhận diện phải được người am hiểu ngành đọc lại trước khi duyệt.",
+  "items": [
+    {
+      "externalId": "thunnus-obesus",
+      "sku": "DRAFT-thunnus-obesus",
+      "group": "Cá",
+      "vi": "Cá ngừ mắt to",
+      "en": "Bigeye tuna",
+      "ja": "メバチ",
+      "scientific": "Thunnus obesus",
+      "source": "NOAA Fisheries: https://www.fisheries.noaa.gov/species/pacific-bigeye-tuna (tên Anh và khoa học); tên Nhật メバチ chưa đối chiếu nguồn Nhật, cần người duyệt kiểm",
+      "aliases": [
+        "Cá ngừ đại dương"
+      ],
+      "forms": [],
+      "identification": "Nháp: cá ngừ thân tròn, mập, đầu và mắt lớn rõ so với cá ngừ vây vàng. Lưng xanh thẫm, bụng trắng bạc; vây lưng thứ hai và vây hậu môn ngắn hơn, không kéo dài như lưỡi liềm của cá ngừ vây vàng. Phân biệt chắc chắn cần kiểm tra thêm, không chỉ dựa vào màu.",
+      "note": "Nháp, chưa duyệt chuyên môn. Tên cá ngừ có thể chỉ nhiều loài.",
+      "pronunciation": {},
+      "taxonomicGroup": "fish",
+      "family": "Scombridae",
+      "familyVi": "Họ Cá thu ngừ"
+    },
+    {
+      "externalId": "katsuwonus-pelamis",
+      "sku": "DRAFT-katsuwonus-pelamis",
+      "group": "Cá",
+      "vi": "Cá ngừ vằn",
+      "en": "Skipjack tuna",
+      "ja": "カツオ",
+      "scientific": "Katsuwonus pelamis",
+      "source": "NOAA Fisheries: https://www.fisheries.noaa.gov/species/atlantic-skipjack-tuna (tên Anh và khoa học); tên Nhật カツオ chưa đối chiếu nguồn Nhật, cần người duyệt kiểm",
+      "aliases": [
+        "Cá ngừ sọc dưa"
+      ],
+      "forms": [],
+      "identification": "Nháp: cá ngừ nhỏ, thân hình thoi. Đặc điểm dễ thấy là các sọc dọc sẫm ở nửa dưới thân và bụng, không có sọc ngang như nhiều loài cá thu ngừ khác. Lưng xanh tím, bụng bạc. Nhỏ hơn cá ngừ vây vàng và mắt to khi trưởng thành.",
+      "note": "Nháp, chưa duyệt chuyên môn.",
+      "pronunciation": {},
+      "taxonomicGroup": "fish",
+      "family": "Scombridae",
+      "familyVi": "Họ Cá thu ngừ"
+    }
+  ],
+  "mediaTemplate": {
+    "thunnus-obesus": {
+      "file": "https://upload.wikimedia.org/wikipedia/commons/a/ac/Thunnus_obesus_%28bigeye_tuna%29.jpg",
+      "role": "identification",
+      "aiGenerated": "false",
+      "source": "https://commons.wikimedia.org/wiki/File:Thunnus_obesus_(bigeye_tuna).jpg",
+      "credit": "Allen Shimada, NOAA NMFS OST",
+      "rights": "Public domain (Wikimedia Commons, nguồn NOAA Photo Library)",
+      "originalImageId": "commons:Thunnus_obesus_(bigeye_tuna).jpg",
+      "sha1": "e8d3a2928e532a3afad2343c0ebaaa8b51f2f9ba",
+      "size": "2592x1224, 2064373 byte"
+    },
+    "katsuwonus-pelamis": {
+      "file": "https://upload.wikimedia.org/wikipedia/commons/e/e8/Katsuwonus_pelamis_%28USNM-443178%29.jpg",
+      "role": "identification",
+      "aiGenerated": "false",
+      "source": "https://commons.wikimedia.org/wiki/File:Katsuwonus_pelamis_(USNM-443178).jpg",
+      "credit": "Jeffrey Williams, Smithsonian NMNH, qua U.S. Food and Drug Administration",
+      "rights": "Public domain (Wikimedia Commons)",
+      "originalImageId": "commons:Katsuwonus_pelamis_(USNM-443178).jpg",
+      "sha1": "244a6f96a5c99e110bb5ac37f3fb3f83752eb651",
+      "size": "6016x2490, 1626546 byte"
+    }
+  }
+}

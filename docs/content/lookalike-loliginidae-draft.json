@@ -1,0 +1,100 @@
+{
+  "_readme": "NHÁP, chưa duyệt chuyên môn. 3 loài Loliginidae để mở Dễ nhầm cho họ Mực ống. Mực ống Trung Hoa (đã có trong release, chưa có ảnh nhận diện) vẫn làm phương án nhiễu cùng họ. Cần 3 loài mới vì Dễ nhầm đòi tối thiểu 3 loài có ảnh làm câu hỏi. Gửi từng phần tử items bằng POST /api/v1/items với body {\"item\": ...}. Tên Việt và tên Nhật là đề xuất, chưa đối chiếu.",
+  "items": [
+    {
+      "externalId": "loligo-vulgaris",
+      "sku": "DEMO-loligo-vulgaris",
+      "group": "Mực & bạch tuộc",
+      "vi": "Mực ống châu Âu",
+      "en": "European squid",
+      "ja": "ヨーロッパヤリイカ",
+      "scientific": "Loligo vulgaris",
+      "source": "FAO Cephalopods of the World vol. 2 (https://www.fao.org/4/i1920e/i1920e.pdf) cho tên Anh và khoa học; tên Việt và tên Nhật chưa đối chiếu nguồn, cần người duyệt kiểm",
+      "aliases": [
+        "Mực ống thường"
+      ],
+      "forms": [],
+      "identification": "Nháp: mực ống thân thon dài, hai vây ở nửa sau thân ghép thành hình thoi, hai xúc tu dài hơn tám tay. Các loài mực ống Loliginidae rất giống nhau, không thể chắc chắn chỉ nhìn một ảnh; cần đối chiếu nguồn gốc và hồ sơ lô hàng.",
+      "note": "Nháp, chưa duyệt chuyên môn. Tên Nhật chưa đối chiếu nguồn Nhật.",
+      "pronunciation": {},
+      "taxonomicGroup": "mollusc",
+      "family": "Loliginidae",
+      "familyVi": "Họ Mực ống"
+    },
+    {
+      "externalId": "uroteuthis-duvaucelii",
+      "sku": "DEMO-uroteuthis-duvaucelii",
+      "group": "Mực & bạch tuộc",
+      "vi": "Mực ống Ấn Độ",
+      "en": "Indian squid",
+      "ja": "インドヤリイカ",
+      "scientific": "Uroteuthis duvaucelii",
+      "source": "FAO Cephalopods of the World vol. 2 (https://www.fao.org/4/i1920e/i1920e.pdf) cho tên Anh và khoa học; tên Việt và tên Nhật chưa đối chiếu nguồn, cần người duyệt kiểm",
+      "aliases": [
+        "Mực ống Duvaucel"
+      ],
+      "forms": [],
+      "identification": "Nháp: mực ống thân thon, có nhiều chấm sắc tố đỏ tím trên thân, vây ở nửa sau thân. Dễ nhầm với mực ống Trung Hoa cùng chi và các mực ống khác trong họ; cần đối chiếu nguồn gốc và hồ sơ lô hàng.",
+      "note": "Nháp, chưa duyệt chuyên môn. Tên Nhật chưa đối chiếu nguồn Nhật.",
+      "pronunciation": {},
+      "taxonomicGroup": "mollusc",
+      "family": "Loliginidae",
+      "familyVi": "Họ Mực ống"
+    },
+    {
+      "externalId": "doryteuthis-opalescens",
+      "sku": "DEMO-doryteuthis-opalescens",
+      "group": "Mực & bạch tuộc",
+      "vi": "Mực ống California",
+      "en": "Opalescent inshore squid",
+      "ja": "カリフォルニアヤリイカ",
+      "scientific": "Doryteuthis opalescens",
+      "source": "FAO Cephalopods of the World vol. 2 (https://www.fao.org/4/i1920e/i1920e.pdf) cho tên Anh và khoa học; tên Việt và tên Nhật chưa đối chiếu nguồn, cần người duyệt kiểm",
+      "aliases": [
+        "Mực thị trường California"
+      ],
+      "forms": [],
+      "identification": "Nháp: mực ống cỡ nhỏ, thân thon có nhiều chấm sắc tố nhỏ và ánh óng, vây ở nửa sau thân. Dễ nhầm với các mực ống khác trong họ; cần đối chiếu nguồn gốc và hồ sơ lô hàng.",
+      "note": "Nháp, chưa duyệt chuyên môn. Tên Nhật chưa đối chiếu nguồn Nhật.",
+      "pronunciation": {},
+      "taxonomicGroup": "mollusc",
+      "family": "Loliginidae",
+      "familyVi": "Họ Mực ống"
+    }
+  ],
+  "mediaTemplate": {
+    "loligo-vulgaris": {
+      "file": "https://upload.wikimedia.org/wikipedia/commons/d/dd/Loligo_vulgaris.jpg",
+      "role": "identification",
+      "aiGenerated": "false",
+      "source": "https://commons.wikimedia.org/wiki/File:Loligo_vulgaris.jpg",
+      "credit": "Hans Hillewaert",
+      "rights": "CC BY-SA 4.0 (Wikimedia Commons)",
+      "originalImageId": "commons:Loligo_vulgaris.jpg",
+      "sha1": "411aa5800f9ea34e5d6ba5f033a7fc5f0364c89a",
+      "size": "2400x1800, 741191 byte"
+    },
+    "uroteuthis-duvaucelii": {
+      "file": "https://upload.wikimedia.org/wikipedia/commons/5/5b/Uroteuthis_duvaucelii_122342233.jpg",
+      "role": "identification",
+      "aiGenerated": "false",
+      "source": "https://commons.wikimedia.org/wiki/File:Uroteuthis_duvaucelii_122342233.jpg",
+      "credit": "Karim Haddad",
+      "rights": "CC BY 4.0 (Wikimedia Commons)",
+      "originalImageId": "commons:Uroteuthis_duvaucelii_122342233.jpg",
+      "sha1": "9f9209880bd9963d78aedc2eb73c5cc597afd5fc",
+      "size": "2048x1536, 2234891 byte"
+    },
+    "doryteuthis-opalescens": {
+      "file": "https://upload.wikimedia.org/wikipedia/commons/2/2c/Opalescent_inshore_squid.jpg",
+      "role": "identification",
+      "aiGenerated": "false",
+      "source": "https://commons.wikimedia.org/wiki/File:Opalescent_inshore_squid.jpg",
+      "credit": "Joshua Sera",
+      "rights": "CC BY-SA 3.0 (Wikimedia Commons)",
+      "originalImageId": "commons:Opalescent_inshore_squid.jpg",
+      "sha1": "d56e4dbf31eb2ec4481a7386a6914464e0140c01",
+      "size": "1024x680, 700603 byte"
+    }
+  }
+}
