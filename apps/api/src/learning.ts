@@ -28,7 +28,7 @@ import {
 } from './progress.service';
 import { validateSteps, type HsStep } from './hs';
 import { imageQuizChoices } from './quiz-media';
-import { lookalikeChoices, lookalikeSiblings } from './lookalike';
+import { buildLookalikeIndex, lookalikeChoices, lookalikeSiblings } from './lookalike';
 import { budgetFor, clockOf, verdict, type Clock } from './session-clock';
 import { afterAnswer, clipUserAgent } from './session-log';
 type Option = { id: string; label: string };
@@ -644,8 +644,9 @@ export class Learning {
         const ordered = focusTarget
           ? [selected, ...shuffled(rows.filter((r) => r.id !== selected.id))]
           : shuffled(rows);
+        const lookalikeIndex = lookalike ? buildLookalikeIndex(rows) : undefined;
         const choices = lookalike
-          ? lookalikeChoices(ordered, rows, release.internal)
+          ? lookalikeChoices(ordered, rows, release.internal, lookalikeIndex)
           : imageQuizChoices(ordered, release.internal);
         if (choices.length < 3)
           throw new BadRequestException(
@@ -655,7 +656,7 @@ export class Learning {
           );
         for (const { r, asset } of choices) {
           const distractors = lookalike
-            ? shuffled(lookalikeSiblings(r, rows))
+            ? shuffled(lookalikeSiblings(r, rows, lookalikeIndex))
             : shuffled(rows.filter((s) => s.id !== r.id));
           const namedOptions = distinctNames([r, ...distractors], (s) => [label(s, 'vi')]).slice(
             0,

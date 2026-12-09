@@ -88,8 +88,9 @@ export function buildLookalikeIndex<T extends LookalikeRow>(pool: readonly T[]):
 export function lookalikeSiblings<T extends LookalikeRow>(
   target: T,
   pool: readonly T[],
-  index: LookalikeIndex<T> = buildLookalikeIndex(pool),
+  given?: LookalikeIndex<T>,
 ): T[] {
+  const index = given && given.pool === pool ? given : buildLookalikeIndex(pool);
   const seen = new Set([viName(target)]);
   const out: T[] = [];
   const add = (indices: Iterable<number>) => {
@@ -134,8 +135,8 @@ export function lookalikeChoices<
   T extends LookalikeRow & {
     media: { asset: ImageAsset & { metadata: unknown; hash: string } }[];
   },
->(candidates: T[], pool: readonly T[], internal: boolean) {
-  const index = buildLookalikeIndex(pool);
+>(candidates: T[], pool: readonly T[], internal: boolean, given?: LookalikeIndex<T>) {
+  const index = given && given.pool === pool ? given : buildLookalikeIndex(pool);
   return imageQuizChoices(
     candidates.filter(
       (r) => r.media.some((m) => usableImage(m.asset, internal)) && hasLookalikes(r, pool, index),

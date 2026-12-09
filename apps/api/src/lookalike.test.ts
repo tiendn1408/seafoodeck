@@ -1,6 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hasLookalikes, lookalikeChoices, lookalikeSiblings } from './lookalike';
+import {
+  buildLookalikeIndex,
+  hasLookalikes,
+  lookalikeChoices,
+  lookalikeSiblings,
+} from './lookalike';
 import { Catalog } from './catalog';
 import type { AuthSession } from './generated/prisma/client';
 import type { Db } from './db';
@@ -344,4 +349,86 @@ test('indexed siblings match a straightforward reference on a 1,000-row pool', (
   }
   const photoPool = pool.map((r) => ({ ...r, media: [photo()] }));
   assert.equal(lookalikeChoices(photoPool, photoPool, false).length, 3);
+});
+
+test('indexed siblings match a reference on randomized pools with NFKC, spacing and genus', () => {
+  const normR = (s: string) => s.normalize('NFKC').trim().toLocaleLowerCase();
+  const famR = (r: LookalikeRow) => {
+    const v = (r.data as { family?: unknown }).family;
+    return typeof v === 'string' ? normR(v) : '';
+  };
+  const curR = (r: LookalikeRow) => {
+    const v = (r.data as { confusableWith?: unknown }).confusableWith;
+    return new Set(
+      Array.isArray(v)
+        ? v
+            .filter((x): x is string => typeof x === 'string' && x.trim() !== '')
+            .map((x) => x.trim())
+        : [],
+    );
+  };
+  const genR = (r: LookalikeRow) =>
+    normR(r.names.find((n) => n.kind === 'scientific')?.label ?? '').split(/\s+/)[0] ?? '';
+  const viR = (r: LookalikeRow) => normR(r.names.find((n) => n.kind === 'vi')?.label ?? '');
+  const reference = (target: LookalikeRow, pool: LookalikeRow[]) => {
+    const others = pool.filter((r) => r.id !== target.id && r.itemId !== target.itemId);
+    const seen = new Set([viR(target)]);
+    const out: LookalikeRow[] = [];
+    const add = (rows: LookalikeRow[]) => {
+      for (const r of rows) {
+        if (seen.has(viR(r))) continue;
+        seen.add(viR(r));
+        out.push(r);
+      }
+    };
+    const mine = curR(target);
+    add(others.filter((r) => mine.has(r.externalId) || curR(r).has(target.externalId)));
+    if (out.length < 2) {
+      if (famR(target) !== '') add(others.filter((r) => famR(r) === famR(target)));
+      else if (genR(target) !== '')
+        add(others.filter((r) => famR(r) === '' && genR(r) === genR(target)));
+    }
+    return out;
+  };
+  let state = 12345;
+  const rnd = (n: number) => {
+    state = (state * 1103515245 + 12345) % 2147483648;
+    return state % n;
+  };
+  const famVariants = [
+    '',
+    'Fam A',
+    ' fam a ',
+    'ＦＡＭ Ａ',
+    'Fam B',
+    'fam b',
+    5 as unknown as string,
+  ];
+  const genera = ['Penaeus', ' penaeus semi', 'Loligo', 'ＬＯＬＩＧＯ x', ''];
+  for (let round = 0; round < 20; round++) {
+    const pool: LookalikeRow[] = [];
+    for (let i = 0; i < 60; i++) {
+      const data: Record<string, unknown> = { family: famVariants[rnd(famVariants.length)] };
+      if (rnd(4) === 0)
+        data.confusableWith = [`e${rnd(60)}`, ` e${rnd(60)} `, 7 as unknown as string, ''];
+      const g = genera[rnd(genera.length)];
+      const vi = ['Tôm ', ' tôm ', 'TÔM '][rnd(3)] + rnd(40);
+      pool.push(row(vi, data, g === '' ? undefined : `${g} sp`, `e${i}`));
+    }
+    for (const target of pool) {
+      assert.deepEqual(ids(lookalikeSiblings(target, pool)), ids(reference(target, pool)));
+    }
+  }
+});
+
+test('an index built from a different pool is ignored', () => {
+  const a = row('Tôm A', { family: 'X' });
+  const b = row('Tôm B', { family: 'X' });
+  const c = row('Tôm C', { family: 'X' });
+  const pool = [a, b, c];
+  const other = [a, row('Cá Z', { family: 'X' })];
+  assert.deepEqual(
+    ids(lookalikeSiblings(a, pool, buildLookalikeIndex(other))),
+    ids(lookalikeSiblings(a, pool)),
+  );
 });
