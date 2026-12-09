@@ -382,6 +382,11 @@ describe('learner CSS polish (tokens, clamp, status pill)', () => {
     expect(lib).toMatch(/box-shadow:\s*var\(--shadow-buoy\)/);
     expect(lib).not.toMatch(/rgb\(11 34 48 \/ 0\.18\)/);
   });
+  it('mode thumbnails fill their round port (cover, not a thin contained strip)', () => {
+    const rule = read('home.css').match(/\.home-mode-port img \{[^}]*\}/)![0];
+    expect(rule).toMatch(/object-fit:\s*cover/);
+    expect(rule).not.toMatch(/object-fit:\s*contain/);
+  });
   it('clamps porthole names to two lines instead of one cut line', () => {
     const rule = read('library.css').match(/\.ice-porthole-name \{[^}]*\}/)![0];
     expect(rule).toMatch(/-webkit-line-clamp:\s*2/);

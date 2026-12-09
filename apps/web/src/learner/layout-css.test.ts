@@ -1,0 +1,108 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const read = (f: string) =>
+  readFileSync(resolve(__dirname, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+
+/** Bodies of every `@media <query> { ... }` block with exactly this query (brace-matched). */
+function media(css: string, query: string): string {
+  const head = `@media ${query} {`;
+  let out = '';
+  for (let at = css.indexOf(head); at !== -1; at = css.indexOf(head, at + 1)) {
+    let depth = 1;
+    let i = at + head.length;
+    for (; i < css.length && depth > 0; i++) {
+      if (css[i] === '{') depth++;
+      else if (css[i] === '}') depth--;
+    }
+    out += css.slice(at + head.length, i - 1) + '\n';
+  }
+  return out;
+}
+
+/** Declarations of the first rule whose selector list is exactly `selector`. */
+function rule(css: string, selector: string): string {
+  const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return css.match(new RegExp(`(?:^|[}\\s])${esc}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
+}
+
+describe('shell skip link', () => {
+  const css = read('shell.css');
+  it('is hidden robustly, not only pushed off screen by a transform', () => {
+    const base = rule(css, '.shell-skip');
+    expect(base).toMatch(/clip-path:\s*inset\(50%\)/);
+    expect(base).toMatch(/opacity:\s*0/);
+    expect(base).toMatch(/pointer-events:\s*none/);
+    // visibility: hidden would also take it out of the tab order.
+    expect(base).not.toMatch(/visibility:\s*hidden/);
+  });
+  it('shows only for keyboard focus', () => {
+    expect(css).not.toMatch(/\.shell-skip:focus\s*\{/);
+    const shown = rule(css, '.shell-skip:focus-visible');
+    expect(shown).toMatch(/clip-path:\s*none/);
+    expect(shown).toMatch(/opacity:\s*1/);
+    expect(shown).toMatch(/pointer-events:\s*auto/);
+    expect(shown).toMatch(/transform:\s*translateY\(0\)/);
+  });
+});
+
+describe('phone tab bar scroll padding', () => {
+  it('keeps keyboard-focused elements clear of the fixed tab bar', () => {
+    const r = rule(read('shell.css'), 'html:has(.shell[data-tabbar])');
+    expect(r).toMatch(/scroll-padding-bottom:[^;]*var\(--shell-tab-h\)/);
+  });
+});
+
+describe('phone image questions (Đoán hình, Dễ nhầm)', () => {
+  const css = read('study/study.css');
+  const phone = media(css, '(max-width: 899px)');
+  const short = media(css, '(max-width: 899px) and (max-height: 720px)');
+
+  it('keeps the frame (mode, count, timer, rope) stuck under the header', () => {
+    const r = rule(phone, ".study[data-type='image'] .study-frame");
+    expect(r).toMatch(/position:\s*sticky/);
+    expect(r).toMatch(/top:[^;]*var\(--shell-header-h\)/);
+    expect(r).toMatch(/background:\s*var\(--deep-900\)/);
+    expect(r).toMatch(/z-index:\s*30/); // below the shell header and tab bar (40)
+  });
+  it('makes the deep, normally transparent header sticky and solid on that screen', () => {
+    const r = rule(
+      phone,
+      ".shell[data-layout='phone']:has(.study[data-type='image']) .shell-header",
+    );
+    expect(r).toMatch(/position:\s*sticky/);
+    expect(r).toMatch(/background:\s*var\(--deep-900\)/);
+    expect(r).toMatch(/height:[^;]*var\(--shell-header-h\)/);
+  });
+  it('pads scrolling to focus below the sticky header and frame', () => {
+    const r = rule(phone, "html:has(.shell[data-layout='phone'] .study[data-type='image'])");
+    expect(r).toMatch(/scroll-padding-top:[^;]*var\(--shell-header-h\)/);
+  });
+  it('hides the processing note and clamps the credit to two lines', () => {
+    expect(rule(phone, ".study[data-type='image'] .pilot-media-credit small")).toMatch(
+      /display:\s*none/,
+    );
+    const p = rule(phone, ".study[data-type='image'] .pilot-media-credit p");
+    expect(p).toMatch(/-webkit-line-clamp:\s*2/);
+    expect(p).toMatch(/overflow:\s*hidden/);
+    // The source link stays.
+    expect(phone).not.toMatch(
+      /\.study\[data-type='image'\] \.pilot-media-credit a \{[^}]*display:\s*none/,
+    );
+  });
+  it('on short phones shrinks the rope and puts it beside the tools', () => {
+    expect(rule(short, ".study[data-type='image'] .study-rope")).toMatch(/--float-size:\s*32px/);
+    expect(rule(short, ".study[data-type='image'] .study-frame")).toMatch(
+      /grid-template-columns:\s*minmax\(0, 1fr\) auto/,
+    );
+    expect(rule(short, ".study[data-type='image'] .study-bar")).toMatch(/display:\s*contents/);
+    expect(rule(short, ".study[data-type='image'] .study-tools")).toMatch(/grid-row:\s*1/);
+    expect(rule(short, ".study[data-type='image'] .study-rope")).toMatch(/grid-row:\s*1/);
+    // Unlike the flashcard, the mode line keeps the count and timer visible.
+    expect(rule(short, ".study[data-type='image'] .study-mode")).not.toMatch(/clip-path/);
+  });
+  it('leaves desktop rules without image-question stickiness', () => {
+    expect(media(css, '(min-width: 900px)')).not.toMatch(/data-type='image'\][^{]*\{[^}]*sticky/);
+  });
+});
