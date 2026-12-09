@@ -1,6 +1,6 @@
-# Demo batch 3 — chuẩn bị release nội bộ
+# Demo batch 3 — xuất bản release nội bộ
 
-Kiểm trên VPS ngày 09/12/2026 theo giờ Việt Nam. Release đang mở là `2aee9596-2b91-4cbc-9c35-61e192cbcd7b` với 107 mục. Đã xác nhận danh sách revision đang mở giữ nguyên sau khi xử lý. Chưa xuất bản release mới hoặc tạo phiên học.
+Xuất bản qua Studio lúc 16:28:53 ngày 09/12/2026 theo giờ Việt Nam (HTTP 201). `current:internal` trên VPS trỏ tới `8a48376e-c5c8-481f-bd6d-0dbea0632762`, gồm 107 mục với 107 tên Việt khác nhau. Release trước là `2aee9596-2b91-4cbc-9c35-61e192cbcd7b`. Chưa có release công khai đang mở.
 
 Đầu vào là `docs/content/demo-batch-3-draft.json` tại `bcee224`. Khớp khoa học cho 14 loài có sẵn. Tôm thẻ chân trắng giữ tên khoa học `Litopenaeus vannamei` trên mục đang có, đối chiếu đồng nghĩa với `Penaeus vannamei` trong manifest. [WoRMS](https://www.marinespecies.org/aphia.php?p=taxdetails&id=247789)
 
@@ -18,13 +18,13 @@ Kiểm trên VPS ngày 09/12/2026 theo giờ Việt Nam. Release đang mở là 
 | Cá hồi hồng (*Oncorhynchus gorbuscha*) | Đã có `pink_salmon`, giữ tên **Cá hồi hồng (Cá hồi gù)**. Clone đúng mục và duyệt revision/ảnh. | `2a855bc9-d87c-4e19-bd9a-c7ae2e9b9d86` · [Ảnh VPS](https://seafoodeckstudio.tiendn.io.vn/api/v1/media/e04a73bc-213e-40ea-aed1-13df0916c5f8/url) · tải JPEG HTTP 200 |
 | Cá hồi đỏ (*Oncorhynchus nerka*) | Đã có `sockeye_salmon`, giữ tên **Cá hồi đỏ (Sockeye / Benizake)**. Clone đúng mục và duyệt revision/ảnh. | `60767dbc-541b-40e6-95b8-06451abb1b2f` · [Ảnh VPS](https://seafoodeckstudio.tiendn.io.vn/api/v1/media/0265b815-408f-4896-aec5-d76b41fb6328/url) · tải JPEG HTTP 200 |
 | Cá hồi Đại Tây Dương (*Salmo salar*) | Đã có `atlantic_salmon`, giữ tên **Cá hồi Đại Tây Dương**. Clone đúng mục và duyệt revision/ảnh. | `a5db7545-02e7-47b4-96f5-a75184c94ce8` · [Ảnh VPS](https://seafoodeckstudio.tiendn.io.vn/api/v1/media/cb440add-3f06-4507-b210-d2a151bdf275/url) · tải JPEG HTTP 200 |
-| Cá chim vây vàng (*Trachinotus blochii*) | Loài mới. Tên Việt trùng Trachinotus carolinus (mục `pompano`) nên chờ chốt tên hiển thị. Chưa tạo mục hay tải ảnh. | Đã kiểm ảnh gốc theo manifest, chưa đưa vào Studio. |
+| Cá chim vây vàng (*Trachinotus blochii*) | Thêm mục mới với tên hiển thị **Cá chim vây vàng (Trachinotus blochii)**. Đã duyệt revision và ảnh. | `ea5adb99-4166-45c2-b296-14d3ca66fefb` · [Ảnh VPS](https://seafoodeckstudio.tiendn.io.vn/api/v1/media/21f153d9-5be2-44ee-82e3-0e51d3becdf6/url) · tải JPEG HTTP 200 |
 | Cá chim đen (*Parastromateus niger*) | Đã có `black_pomfret`, giữ tên **Cá chim đen**. Clone đúng mục và duyệt revision/ảnh. | `17aa2c95-b8a7-4369-b674-81d0400195e0` · [Ảnh VPS](https://seafoodeckstudio.tiendn.io.vn/api/v1/media/5d261ecc-85d7-42f3-8bbf-be3f2e67b3b4/url) · tải JPEG HTTP 200 |
 | Cá cam Nhật Bản (*Seriola quinqueradiata*) | Đã có `amberjack_hamachi`, giữ tên **Cá cam Nhật Bản / Hamachi / Buri**. Clone đúng mục và duyệt revision/ảnh. | `9ace5f50-0ebc-4e10-bdcb-e1e1bb58a9b0` · [Ảnh VPS](https://seafoodeckstudio.tiendn.io.vn/api/v1/media/0e82ad38-5494-4856-9c78-26dee0550a17/url) · tải JPEG HTTP 200 |
 | Cá cam Kampachi (*Seriola dumerili*) | Đã có `greater_amberjack`, giữ tên **Cá cam Kampachi**. Clone đúng mục và duyệt revision/ảnh. | `c2d17ccb-084f-4390-af5e-fbdf060abd3f` · [Ảnh VPS](https://seafoodeckstudio.tiendn.io.vn/api/v1/media/5bc11038-7277-4403-9ce1-aee0cf542b87/url) · tải JPEG HTTP 200 |
 | Cá sòng Nhật Bản (*Trachurus japonicus*) | Đã có `horse_mackerel`, giữ tên **Cá nục hoa / Aji**. Clone đúng mục và duyệt revision/ảnh. | `219734b7-7f5a-49da-ac31-dd56c98bcf68` · [Ảnh VPS](https://seafoodeckstudio.tiendn.io.vn/api/v1/media/5b76ea53-b082-455f-9487-8c2e0616473e/url) · tải JPEG HTTP 200 |
 
-Các revision clone giữ nguyên bốn tên, họ, nguồn và ghi chú của mục hiện hành. Ghi chú nhận diện của 14 mục này vốn không có tiền tố “Nháp”. Duyệt trong phạm vi demo nội bộ, giữ dấu vết nguồn của dữ liệu tham khảo. Đăng nhập Studio để lấy URL ảnh VPS.
+Các revision clone giữ nguyên bốn tên, họ, nguồn và ghi chú của mục hiện hành. Ghi chú nhận diện của 14 mục này vốn không có tiền tố “Nháp”. Đã bỏ tiền tố “Nháp:” khỏi ghi chú của *T. blochii*. Cả 15 ảnh nhận diện đã duyệt và tải được từ VPS. Đăng nhập Studio để lấy URL ảnh VPS.
 
 ## Đối chiếu file ảnh
 
@@ -42,7 +42,7 @@ Tải đúng 15 URL Commons. Tất cả ảnh gốc khớp SHA-1, dung lượng 
 | Cá hồi hồng | 9747 × 7251, 2.669.780 byte · `e992e6a13e936a243d2f017e35e7a05d58db90ce` · [Commons](https://commons.wikimedia.org/wiki/File:Oncorhynchus_gorbuscha_(RFEIMG-0183).jpg) | 3200 × 2380, 521.924 byte. SHA-256 `ca862a9011ef0c0f1224034e12d819b4db36e108a003c85bdcee52d079206688`. |
 | Cá hồi đỏ | 3000 × 1997, 5.988.231 byte · `36cc6124485c13f550ff808644f1997b6f4b1b54` · [Commons](https://commons.wikimedia.org/wiki/File:Oncorhynchus_nerka_2.jpg) | Dùng byte nguyên gốc. |
 | Cá hồi Đại Tây Dương | 2000 × 1500, 2.614.582 byte · `4957cb93742e8d99465589f8c75cd6813a883549` · [Commons](https://commons.wikimedia.org/wiki/File:Salmo_salar-Atlantic_Salmon-Atlanterhavsparken_Norway_(cropped).JPG) | Dùng byte nguyên gốc. |
-| Cá chim vây vàng | 5184 × 3888, 11.602.103 byte · `6fc86457339a52f1e1f90c812c0bfb07a1370efe` · [Commons](https://commons.wikimedia.org/wiki/File:Snubnose_pompano_(Trachinotus_blochii)_(40814194993).jpg) | Chưa tải lên. Bản thu nhỏ đã chuẩn bị 3200 × 2400, 1.487.858 byte. SHA-256 `cca809f5a80e645177a982dd9fd91b9911d7a0f691f9603c3a560c7976eee674`. |
+| Cá chim vây vàng | 5184 × 3888, 11.602.103 byte · `6fc86457339a52f1e1f90c812c0bfb07a1370efe` · [Commons](https://commons.wikimedia.org/wiki/File:Snubnose_pompano_(Trachinotus_blochii)_(40814194993).jpg) | 3200 × 2400, 1.487.858 byte. SHA-256 `cca809f5a80e645177a982dd9fd91b9911d7a0f691f9603c3a560c7976eee674`. |
 | Cá chim đen | 9800 × 7424, 3.655.403 byte · `2a7acfb35aa89d31587509da3e2630dbf94b6884` · [Commons](https://commons.wikimedia.org/wiki/File:Parastromateus_niger_(RFEIMG-0393).jpg) | 3200 × 2424, 777.721 byte. SHA-256 `2f9cb3569afa963706105d4dd44bab965987b12d2f333c6a8bb4d7a155bd97ed`. |
 | Cá cam Nhật Bản | 1536 × 2048, 708.816 byte · `aba7c3ff0406025461ab95b9ee546940b418fcd7` · [Commons](https://commons.wikimedia.org/wiki/File:Seriola_quinqueradiata.jpg) | Dùng byte nguyên gốc. |
 | Cá cam Kampachi | 1543 × 765, 102.223 byte · `fc964418fd960f89199b94abb8ebf0ae849697b4` · [Commons](https://commons.wikimedia.org/wiki/File:Seriola_dumerili_Gibraltar.jpg) | Dùng byte nguyên gốc. |
@@ -50,11 +50,11 @@ Tải đúng 15 URL Commons. Tất cả ảnh gốc khớp SHA-1, dung lượng 
 
 ## Số loài có ảnh nhận diện đã duyệt theo họ
 
-Đếm theo loài khoa học, với ảnh thật, chưa thu hồi. Cột “Sau thay revision” mô phỏng danh sách dự kiến, chưa sửa release đang mở.
+Đếm theo tên khoa học trong từng release, với ảnh thật, đã duyệt và chưa thu hồi. Số liệu sau xuất bản đã đối chiếu với danh sách revision đang mở trên VPS.
 
-| Họ | Release đang mở | Sau thay revision đã chuẩn bị |
+| Họ | Release trước | Release đang mở |
 | --- | ---: | ---: |
-| Carangidae | 0 | 4 |
+| Carangidae | 0 | 5 |
 | Gadidae | 1 | 1 |
 | Loliginidae | 3 | 3 |
 | Mytilidae | 1 | 1 |
@@ -62,12 +62,22 @@ Tải đúng 15 URL Commons. Tất cả ảnh gốc khớp SHA-1, dung lượng 
 | Penaeidae | 0 | 2 |
 | Salmonidae | 0 | 4 |
 | Scombridae | 3 | 3 |
-| **Tổng** | **8** | **22** |
+| **Tổng** | **8** | **23** |
 
-Kiểm dự kiến bằng logic chọn câu của API trên danh sách đã chuẩn bị, chưa tạo phiên. Có 18 mục đủ điều kiện làm đáp án đúng và logic chọn được 5 câu.
+## Đối chiếu danh sách xuất bản
 
-## Cần chốt trước khi xuất bản
+- Thay 14 revision bằng revision đã duyệt của đúng mục, thêm *Trachinotus blochii* và giữ mục `pompano` (*Trachinotus carolinus*) với tên Việt hiện có. [WoRMS](https://www.marinespecies.org/aphia.php?p=taxlist&tName=Trachinotus)
+- Giữ mục Cá ngừ mắt to đã duyệt (`thunnus-obesus`) có ảnh nhận diện. Rút mục prototype trùng `bigeye_tuna` khỏi danh sách xuất bản. Hai bản ghi vẫn còn trong Studio.
+- Sau xuất bản, kiểm thấy 106 tên khoa học khác nhau trong 107 mục. Hai mục có sẵn cùng mang tên khoa học *Katsuwonus pelamis* nhưng khác tên Việt. **Cá ngừ vằn** (`katsuwonus-pelamis`) đã duyệt và có ảnh nhận diện. **Cá ngừ vằn (Cá sọc dưa)** (`skipjack_tuna`) là mục prototype có ảnh hồ sơ nháp. Giữ cả hai mục trong đợt này để chủ dự án chốt riêng.
 
-- *Trachinotus blochii* và *Trachinotus carolinus* là hai loài riêng. Chờ chốt tên hiển thị để thêm *T. blochii* mà không trùng tên Việt “Cá chim vây vàng”. [WoRMS](https://www.marinespecies.org/aphia.php?p=taxlist&tName=Trachinotus)
-- Release hiện tại có sẵn hai mục “Cá ngừ mắt to” cùng là *Thunnus obesus*. Mục prototype `bigeye_tuna` đang nháp, còn `thunnus-obesus` đã duyệt và có ảnh nhận diện. Đề xuất giữ mục đã duyệt trong release kế tiếp và rút mục trùng khỏi danh sách xuất bản. Chờ chủ dự án chốt vì việc này thay đổi số mục giữ lại, không xóa bản ghi.
-- Khi chủ dự án đồng ý, xuất bản qua Studio với `internal: true`, rồi kiểm một phiên Dễ nhầm bằng mã mời demo và ghi số câu trả về.
+## Kiểm một phiên Dễ nhầm trên VPS
+
+Lúc 16:29:24 ngày 09/12/2026 theo giờ Việt Nam, dùng mã mời demo để tạo đúng một phiên `lookalike`. API trả HTTP 201 với **5 câu** trên release mới. Kiểm qua API và tải trực tiếp từng ảnh. Cả 5 câu có ba phương án cùng họ, ảnh JPEG trả HTTP 200 và lượt nộp trả HTTP 201 kèm nguồn ảnh và phần giải thích. Lượt này chưa kiểm hiển thị bằng trình duyệt.
+
+| Câu | Ba phương án | Đáp án đúng | Họ | Giải thích sau khi nộp |
+| --- | --- | --- | --- | --- |
+| 1 | Mực ống California / Mực ống Trung Hoa / Mực ống | Mực ống California | Loliginidae | Thân thon, chấm sắc tố nhỏ, ánh óng và vây ở nửa sau. |
+| 2 | Cá thu (Cá thu ngàng) / Cá ngừ vây xanh Thái Bình Dương / Cá ngừ vây vàng | Cá ngừ vây vàng | Scombridae | Thân thuôn, vây lưng thứ hai, vây hậu môn và vây phụ. |
+| 3 | Cá nục (Cá nục hoa) / Cá chim đen / Cá chim vây vàng | Cá chim đen | Carangidae | Màu xám đen pha nâu và vảy nhỏ dễ bong. |
+| 4 | Cá hồi Chum (Cá hồi Keta) / Cá hồi đỏ (Sockeye / Benizake) / Cá hồi Đại Tây Dương | Cá hồi Đại Tây Dương | Salmonidae | Ghi chú HS của cá hồi hun khói. Còn thiếu đặc điểm hình thái. |
+| 5 | Mực khổng lồ (Mực Humboldt) / Mực bay Argentina (Mực Illex) / Mực xà (Mực ma) | Mực bay Argentina (Mực Illex) | Ommastrephidae | Ghi chú vùng đánh bắt Tây Nam Đại Tây Dương. Còn thiếu đặc điểm hình thái. |
