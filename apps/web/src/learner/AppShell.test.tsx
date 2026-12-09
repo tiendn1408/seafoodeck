@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { AppShell, tabFor } from './AppShell';
 import type { Kind } from './role';
+import { act } from 'react';
 import { mount, unmountAll } from './testDom';
 
 function shell(tone: 'deep' | 'ice', kind: Kind = 'student', route = 'home') {
@@ -179,15 +180,24 @@ describe('AppShell feedback button', () => {
 });
 
 describe('AppShell live header height', () => {
-  const stubMedia = (isDesktop: boolean) =>
+  const VAR = '--shell-header-live-h';
+  let isDesktop = false;
+  const listeners = new Set<() => void>();
+  const stubMedia = (desk: boolean) => {
+    isDesktop = desk;
+    listeners.clear();
     vi.stubGlobal('matchMedia', (q: string) => ({
-      matches: isDesktop && q === '(min-width: 900px)',
+      get matches() {
+        return isDesktop && q === '(min-width: 900px)';
+      },
       media: q,
-      addEventListener() {},
-      removeEventListener() {},
+      addEventListener: (_: string, l: () => void) => listeners.add(l),
+      removeEventListener: (_: string, l: () => void) => listeners.delete(l),
     }));
+  };
   const stubRO = () => {
     const cbs: Array<(e: unknown[]) => void> = [];
+    const disconnect = vi.fn();
     vi.stubGlobal(
       'ResizeObserver',
       class {
@@ -195,37 +205,71 @@ describe('AppShell live header height', () => {
           cbs.push(cb);
         }
         observe() {}
-        disconnect() {}
+        disconnect = disconnect;
       },
     );
-    return cbs;
+    return { cbs, disconnect };
   };
   const el = () => (
     <AppShell route="study" tone="deep" kind="student" internal={false} onLogout={() => {}}>
       <p>x</p>
     </AppShell>
   );
+  const shellVar = (host: HTMLElement) =>
+    host.querySelector<HTMLElement>('.shell')!.style.getPropertyValue(VAR);
+  const rootVar = () => document.documentElement.style.getPropertyValue(VAR);
+  afterEach(() => {
+    document.documentElement.style.removeProperty(VAR);
+    vi.unstubAllGlobals();
+  });
 
-  it('writes the measured header height on the phone shell', () => {
+  it('writes the measured header height on the phone shell and on html', () => {
     stubMedia(false);
-    const cbs = stubRO();
+    const { cbs } = stubRO();
     const host = mount(el());
-    cbs.forEach((cb) => cb([{ borderBoxSize: [{ blockSize: 88.4 }] }]));
-    const shellEl = host.querySelector<HTMLElement>('.shell')!;
-    expect(shellEl.style.getPropertyValue('--shell-header-live-h')).toBe('88px');
+    act(() => cbs.forEach((cb) => cb([{ borderBoxSize: [{ blockSize: 88.4 }] }])));
+    expect(shellVar(host)).toBe('88px');
+    expect(rootVar()).toBe('88px');
   });
   it('does not set it on desktop', () => {
     stubMedia(true);
-    const cbs = stubRO();
+    const { cbs } = stubRO();
     const host = mount(el());
     expect(cbs).toHaveLength(0);
-    expect(
-      host.querySelector<HTMLElement>('.shell')!.style.getPropertyValue('--shell-header-live-h'),
-    ).toBe('');
+    expect(shellVar(host)).toBe('');
+    expect(rootVar()).toBe('');
   });
-  it('is harmless without ResizeObserver', () => {
+  it('disconnects and clears both on unmount', () => {
+    stubMedia(false);
+    const { cbs, disconnect } = stubRO();
+    const host = mount(el());
+    act(() => cbs.forEach((cb) => cb([{ borderBoxSize: [{ blockSize: 70 }] }])));
+    expect(rootVar()).toBe('70px');
+    const shellEl = host.querySelector<HTMLElement>('.shell')!;
+    unmountAll();
+    expect(disconnect).toHaveBeenCalled();
+    expect(shellEl.style.getPropertyValue(VAR)).toBe('');
+    expect(rootVar()).toBe('');
+  });
+  it('disconnects and clears both when switching phone to desktop', () => {
+    stubMedia(false);
+    const { cbs, disconnect } = stubRO();
+    const host = mount(el());
+    act(() => cbs.forEach((cb) => cb([{ borderBoxSize: [{ blockSize: 70 }] }])));
+    expect(shellVar(host)).toBe('70px');
+    isDesktop = true;
+    act(() => listeners.forEach((l) => l()));
+    expect(host.querySelector('.shell')!.getAttribute('data-layout')).toBe('desktop');
+    expect(disconnect).toHaveBeenCalled();
+    expect(shellVar(host)).toBe('');
+    expect(rootVar()).toBe('');
+  });
+  it('is harmless without ResizeObserver and sets nothing', () => {
     stubMedia(false);
     vi.stubGlobal('ResizeObserver', undefined);
-    expect(() => mount(el())).not.toThrow();
+    let host!: HTMLElement;
+    expect(() => (host = mount(el()))).not.toThrow();
+    expect(shellVar(host)).toBe('');
+    expect(rootVar()).toBe('');
   });
 });
