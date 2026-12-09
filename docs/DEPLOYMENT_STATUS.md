@@ -2,30 +2,41 @@
 
 ## Bản đang chạy
 
-- Hoàn tất triển khai lúc **16:16:26 ngày 04/12/2026**, giờ Việt Nam (UTC+7). VPS chạy mã build từ `main` tại commit `e48ca3eecd4b852f7f2d120982b015bc49ebdc07`.
-- Khi kiểm tra trước khi cập nhật biên bản, `git rev-parse origin/main` ở máy làm việc trả `d64312989dc782553316ceb3b6b16c4fa293be53`. Sau commit đã deploy, thay đổi trên `main` chỉ thuộc README và tài liệu. Checkout VPS và API health khớp với các image dưới đây.
+- Hoàn tất hai đợt triển khai ngày **09/12/2026**, giờ Việt Nam (UTC+7). API được xác nhận lúc **13:46:59** và web học viên lúc **13:47:07**.
+- API và web học viên build từ `main` tại commit `17865abffc5b5db9b5f673889809ea1c237ed721`. `git rev-parse origin/main` ở máy build trước cập nhật tài liệu và checkout trên VPS đều khớp commit này. Studio và edge tiếp tục dùng image trước đó.
 
 | Dịch vụ      | Image thực tế trên VPS                         | Kiến trúc     |
 | ------------ | ---------------------------------------------- | ------------- |
-| API          | `seafoodeck-api:main-20261204-e48ca3e`         | `linux/amd64` |
-| Web học viên | `seafoodeck-web-learner:main-20261204-e48ca3e` | `linux/amd64` |
+| API          | `seafoodeck-api:main-20261209-17865ab`         | `linux/amd64` |
+| Web học viên | `seafoodeck-web-learner:main-20261209-17865ab` | `linux/amd64` |
 | Web Studio   | `seafoodeck-web-studio:main-20261204-e48ca3e`  | `linux/amd64` |
 | Edge (Caddy) | `seafoodeck-edge:main-20261204-8e3d45d`        | `linux/amd64` |
 
 [Trang học viên](https://seafoodeck.tiendn.io.vn) và [Studio](https://seafoodeckstudio.tiendn.io.vn) chạy trong project Compose `seafoodeck-pilot` tại `/opt/seafoodeck-pilot`.
 
+Release nội bộ đang mở là `2aee9596-2b91-4cbc-9c35-61e192cbcd7b`, gồm **107 mục**. Chủ dự án xác nhận giữ bộ này trong đợt deploy. Đã đối chiếu trước và sau triển khai, ID và số mục khớp.
+
 ## Tài khoản demo An
 
-- Trên [trang học viên](https://seafoodeck.tiendn.io.vn), nhập `an@gmail.com` vào ô **Email hoặc tên đăng nhập**. Đây là tên đăng nhập hiện tại của tài khoản An, trước đây dùng `an1`. Tài khoản giữ cùng ID, mật khẩu và tiến độ học.
+- Trên [trang học viên](https://seafoodeck.tiendn.io.vn), nhập `an@gmail.com` vào ô **Email hoặc tên đăng nhập**. Đây là tên đăng nhập hiện tại của tài khoản An, trước đây dùng `an1`. Lần đổi tên đăng nhập giữ cùng ID và tiến độ học.
 - Đã kiểm đăng nhập bằng tên mới trên API VPS và xác nhận vẫn mở được bộ học demo.
 - Địa chỉ này đang dùng làm tên đăng nhập, chưa xác minh hộp thư. Đăng ký, gửi mã và đặt lại mật khẩu qua email đang tắt. Khi cần đặt lại mật khẩu cho An, quản trị viên dùng **Studio → Người dùng**.
 
 ## Tính năng trong bản này
 
-- **Dễ nhầm** dùng các loài họ hàng làm đáp án. Lịch ôn có các mốc 1, 3, 7, 14, 30 và 60 ngày. API và hai web mới đã chạy trên VPS.
-- Đợt triển khai này không có migration mới.
+- **API.** `GET /api/v1/catalog/overview` trả `lookalikeAvailable` bằng cùng logic chọn câu Dễ nhầm. Đã dùng chỉ mục để tra loài dễ nhầm.
+- **Web học viên.** Điều kiện bật Dễ nhầm dùng trường riêng. Trên điện thoại, ảnh thẻ lấp đầy khung tròn, liên kết Đến nội dung hiện khi được focus bằng bàn phím, thanh tiến trình và đồng hồ dính theo chiều cao thực của thanh đầu, dòng ghi công ảnh gọn hơn.
+- Không có thay đổi migration và không chạy dịch vụ `migrate`.
 
-## Kết quả kiểm tra
+## Kết quả kiểm tra ngày 09/12/2026
+
+- Trước deploy, `npm test` qua **1.720 test**. Lint, build và kiểm tách bundle học viên/Studio đều qua.
+- Sáu dịch vụ `api`, `web-learner`, `web-studio`, `edge`, `db` và `storage` đều healthy. Cả hai domain trả HTTP `200`. API health trả tag `main-20261209-17865ab`.
+- Sau đợt API, `GET /api/v1/catalog/overview` trả HTTP `200` và `lookalikeAvailable: true` từ phiên demo của bộ **107 mục**. Với dữ liệu đã lưu của bộ 11 loài `3e342fc5-3686-4716-9535-a7537faa6921`, chạy lại logic dùng chung của bản mới cho đủ 3 câu. Bộ 11 loài không được mở lại trên VPS để kiểm endpoint.
+- Trên Chromium mô phỏng điện thoại **390 × 664 CSS px**, ảnh thumbnail đã tải chiếm đúng 64 × 64 px của khung tròn và dùng `object-fit: cover`. Liên kết **Đến nội dung** hiện khi Tab đến, ẩn khi dùng thao tác chạm trong phiên.
+- Đã đi hết một lượt **Dễ nhầm** và một lượt **Đoán hình** bằng mã mời demo. Mỗi lượt tạo phiên trả HTTP `201`, có 3 ảnh tải được, 45 giây, ba lượt nộp HTTP `201` và mở được tổng kết. Khi cuộn tới đáp án, thanh đầu thực tế cao 56 px, thanh đồng hồ bắt đầu ngay tại 56 px và vẫn nằm trong viewport ở cả hai chế độ. Dòng ghi công đo được đúng hai dòng và link nguồn ảnh hiện sau nộp.
+
+## Kết quả kiểm tra ngày 04/12/2026
 
 - Sáu dịch vụ `api`, `web-learner`, `web-studio`, `edge`, `db` và `storage` đều healthy.
 - Cả hai domain trả HTTP 200. Đường `/api/v1/admin/users` từ host học viên trả HTTP 404.
@@ -148,7 +159,27 @@ docker image rm \
   seafoodeck-web-learner:phase3-20261127-r2
 ```
 
-## Sao lưu và quay về bản trước
+## Sao lưu và quay về bản trước ngày 09/12/2026
+
+Bản sao lưu ở `/opt/seafoodeck-pilot/.local/deploy-backups/before-17865ab-20261209T064155Z`. Có `db.dump` (187.622 byte), danh mục `pg_restore --list` đọc được (130 dòng), danh sách image đang chạy và file `image-refs.env` chỉ chứa tham chiếu image. Kiểm SHA-256 thành công. Sao lưu PostgreSQL khi API đang chạy.
+
+Nếu phải quay về bản 04/12, thực hiện từ `/opt/seafoodeck-pilot`:
+
+1. Khôi phục riêng `LEARNER_IMAGE_REF` từ file tham chiếu đã sao lưu vào `.local/pilot.env`, rồi tạo lại web học viên và đợi healthy.
+
+   ```sh
+   docker compose --env-file .local/pilot.env --project-directory . -f deploy/compose.pilot.ghcr.yaml up -d --no-deps --no-build web-learner
+   ```
+
+2. Khôi phục riêng `API_IMAGE_REF` từ cùng bản sao, rồi tạo lại API và đợi healthy.
+
+   ```sh
+   docker compose --env-file .local/pilot.env --project-directory . -f deploy/compose.pilot.ghcr.yaml up -d --no-deps --no-build api
+   ```
+
+3. Kiểm lại sáu dịch vụ healthy, cả hai domain trả HTTP `200` và release nội bộ vẫn có 107 mục. Bản quay về đã hỗ trợ thang ôn đến 60 ngày. Không chạy migration hay hạ bậc ôn cho lần quay về này.
+
+## Sao lưu và quay về bản trước ngày 04/12/2026
 
 Bản sao trước triển khai ở `/opt/seafoodeck-pilot/.local/deploy-backups/before-lookalike-20261204T091607Z`. Thư mục chứa dump PostgreSQL, danh mục khôi phục đã kiểm đọc, tham chiếu image cũ và kết quả đối chiếu release.
 
