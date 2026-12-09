@@ -298,3 +298,50 @@ test('overview: three photographed family-mates make both quizzes available', as
   assert.equal(res.imageQuizAvailable, true);
   assert.equal(res.lookalikeAvailable, true);
 });
+
+test('indexed siblings match a straightforward reference on a 1,000-row pool', () => {
+  const fam = (r: LookalikeRow) =>
+    String((r.data as { family?: string }).family ?? '').toLowerCase();
+  const cur = (r: LookalikeRow) =>
+    ((r.data as { confusableWith?: string[] }).confusableWith ?? []) as string[];
+  const reference = (target: LookalikeRow, pool: LookalikeRow[]) => {
+    const others = pool.filter((r) => r.id !== target.id && r.itemId !== target.itemId);
+    const seen = new Set([target.names[0].label.toLowerCase()]);
+    const out: LookalikeRow[] = [];
+    const add = (rows: LookalikeRow[]) => {
+      for (const r of rows) {
+        const n = r.names[0].label.toLowerCase();
+        if (seen.has(n)) continue;
+        seen.add(n);
+        out.push(r);
+      }
+    };
+    add(
+      others.filter(
+        (r) => cur(target).includes(r.externalId) || cur(r).includes(target.externalId),
+      ),
+    );
+    if (out.length < 2 && fam(target) !== '') add(others.filter((r) => fam(r) === fam(target)));
+    return out;
+  };
+  const pool: LookalikeRow[] = [];
+  for (let f = 0; f < 200; f++) {
+    for (let k = 0; k < 5; k++) {
+      const data: Record<string, unknown> = { family: `Fam${f}` };
+      // every 7th row cites a row in another family; every 11th also cites one more
+      if ((f * 5 + k) % 7 === 0) data.confusableWith = [`x-${(f * 5 + k + 13) % 1000}`];
+      if ((f * 5 + k) % 11 === 0) data.confusableWith = [`x-${(f * 5 + k + 400) % 1000}`];
+      const r = row(`Loài ${f}-${k}`, data, undefined, `x-${f * 5 + k}`);
+      pool.push(r);
+    }
+  }
+  for (let i = 0; i < pool.length; i += 7) {
+    assert.deepEqual(
+      ids(lookalikeSiblings(pool[i], pool)),
+      ids(reference(pool[i], pool)),
+      `row ${i}`,
+    );
+  }
+  const photoPool = pool.map((r) => ({ ...r, media: [photo()] }));
+  assert.equal(lookalikeChoices(photoPool, photoPool, false).length, 3);
+});

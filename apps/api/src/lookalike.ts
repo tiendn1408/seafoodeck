@@ -39,39 +39,91 @@ function viName(row: LookalikeRow): string {
   return norm(row.names.find((n) => n.kind === 'vi')?.label ?? '');
 }
 
+export interface LookalikeIndex<T extends LookalikeRow> {
+  pool: readonly T[];
+  viNames: string[];
+  byFamily: Map<string, number[]>;
+  /** Blank-family rows only, by genus. */
+  byBlankGenus: Map<string, number[]>;
+  byExternalId: Map<string, number[]>;
+  /** externalId -> pool indices whose curated list names it. */
+  citedBy: Map<string, number[]>;
+}
+
+function push(map: Map<string, number[]>, key: string, i: number) {
+  const list = map.get(key);
+  if (list) list.push(i);
+  else map.set(key, [i]);
+}
+
+/** One pass over `pool`; reuse it for many targets. */
+export function buildLookalikeIndex<T extends LookalikeRow>(pool: readonly T[]): LookalikeIndex<T> {
+  const idx: LookalikeIndex<T> = {
+    pool,
+    viNames: [],
+    byFamily: new Map(),
+    byBlankGenus: new Map(),
+    byExternalId: new Map(),
+    citedBy: new Map(),
+  };
+  pool.forEach((r, i) => {
+    idx.viNames.push(viName(r));
+    push(idx.byExternalId, r.externalId, i);
+    const fam = family(r);
+    if (fam !== '') push(idx.byFamily, fam, i);
+    else {
+      const g = genus(r);
+      if (g !== '') push(idx.byBlankGenus, g, i);
+    }
+    for (const x of curated(r)) push(idx.citedBy, x, i);
+  });
+  return idx;
+}
+
 /**
  * Siblings of `target` in `pool`: the curated list first (symmetric); when it resolves to
  * fewer than 2 siblings, topped up with same-family mates (same genus for a blank family).
  * Never random species; Vietnamese names are distinct.
  */
-export function lookalikeSiblings<T extends LookalikeRow>(target: T, pool: readonly T[]): T[] {
-  const others = pool.filter((r) => r.id !== target.id && r.itemId !== target.itemId);
+export function lookalikeSiblings<T extends LookalikeRow>(
+  target: T,
+  pool: readonly T[],
+  index: LookalikeIndex<T> = buildLookalikeIndex(pool),
+): T[] {
   const seen = new Set([viName(target)]);
   const out: T[] = [];
-  const add = (rows: T[]) => {
-    for (const r of rows) {
-      const n = viName(r);
+  const add = (indices: Iterable<number>) => {
+    for (const i of indices) {
+      const r = pool[i];
+      if (r.id === target.id || r.itemId === target.itemId) continue;
+      const n = index.viNames[i];
       if (seen.has(n)) continue;
       seen.add(n);
       out.push(r);
     }
   };
-  const mine = curated(target);
-  add(others.filter((r) => mine.has(r.externalId) || curated(r).has(target.externalId)));
+  const hit = new Set<number>();
+  for (const x of curated(target)) for (const i of index.byExternalId.get(x) ?? []) hit.add(i);
+  for (const i of index.citedBy.get(target.externalId) ?? []) hit.add(i);
+  add([...hit].sort((p, q) => p - q));
   if (out.length < 2) {
     const fam = family(target);
     if (fam !== '') {
-      add(others.filter((r) => family(r) === fam));
+      add(index.byFamily.get(fam) ?? []);
     } else {
       const g = genus(target);
-      if (g !== '') add(others.filter((r) => family(r) === '' && genus(r) === g));
+      if (g !== '') add(index.byBlankGenus.get(g) ?? []);
     }
   }
   return out;
 }
 
-export function hasLookalikes<T extends LookalikeRow>(target: T, pool: readonly T[]): boolean {
-  return lookalikeSiblings(target, pool).length >= 2;
+export function hasLookalikes<T extends LookalikeRow>(
+  target: T,
+  pool: readonly T[],
+  index?: LookalikeIndex<T>,
+): boolean {
+  return lookalikeSiblings(target, pool, index).length >= 2;
 }
 
 /**
@@ -83,9 +135,10 @@ export function lookalikeChoices<
     media: { asset: ImageAsset & { metadata: unknown; hash: string } }[];
   },
 >(candidates: T[], pool: readonly T[], internal: boolean) {
+  const index = buildLookalikeIndex(pool);
   return imageQuizChoices(
     candidates.filter(
-      (r) => r.media.some((m) => usableImage(m.asset, internal)) && hasLookalikes(r, pool),
+      (r) => r.media.some((m) => usableImage(m.asset, internal)) && hasLookalikes(r, pool, index),
     ),
     internal,
   );
