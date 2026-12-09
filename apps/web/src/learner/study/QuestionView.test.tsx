@@ -932,3 +932,21 @@ describe('QuestionView HS guide steps', () => {
     expect(hasButton(host, 'Nộp bước')).toBe(false);
   });
 });
+
+describe('QuestionView matching with 5 pairs', () => {
+  afterEach(() => unmountAll());
+  it('renders every pair on both sides', () => {
+    const ids = [1, 2, 3, 4, 5];
+    const q: ApiQuestion = {
+      id: 'q-match5',
+      type: 'match',
+      prompt: 'Ghép tên\nTên',
+      left: ids.map((n) => ({ id: 'l' + n, label: 'Vi ' + n })),
+      right: ids.map((n) => ({ id: 'r' + n, label: 'En ' + n })),
+      unavailable: false,
+    };
+    const host = mount(view(q));
+    expect(host.querySelectorAll('[aria-label="Tên tiếng Việt"] > button')).toHaveLength(5);
+    expect(host.querySelectorAll('[aria-label="Tên cần ghép"] > button')).toHaveLength(5);
+  });
+});

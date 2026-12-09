@@ -17,7 +17,6 @@ import {
   type MeHome,
   type MeProgress,
 } from '../pilot/api';
-import { SignedImage } from '../pilot/Media';
 import { ErrorNote } from './ErrorNote';
 import { FloatRope, type RopeFloat } from './FloatRope';
 import { GroupEntry } from './GroupEntry';
@@ -52,22 +51,22 @@ const modes = [
   {
     mode: 'match',
     label: 'Ghép tên thương mại',
-    note: 'Ghép 3 cặp bằng chạm hoặc bàn phím.',
-    count: '3 cặp',
+    note: 'Ghép 3–5 cặp bằng chạm hoặc bàn phím.',
+    count: '3–5 cặp',
     Icon: Tags,
   },
   {
     mode: 'image',
     label: 'Đoán hình nguyên liệu',
-    note: '3 ảnh khác gốc. Có thể bỏ qua ảnh lỗi.',
-    count: '3 câu',
+    note: '3–5 ảnh khác gốc. Có thể bỏ qua ảnh lỗi.',
+    count: '3–5 câu',
     Icon: ScanLine,
   },
   {
     mode: 'lookalike',
     label: 'Dễ nhầm',
-    note: '3 ảnh, đáp án đều là loài họ hàng.',
-    count: '3 câu',
+    note: '3–5 ảnh, đáp án đều là loài họ hàng.',
+    count: '3–5 câu',
     Icon: Split,
   },
   {
@@ -210,16 +209,6 @@ export function Home({
       ? (haul.find((i) => i.revisionId === plan.revisionId)?.vi ??
         overview?.items.find((i) => i.revisionId === plan.revisionId)?.vi)
       : undefined;
-  // Each practice key is led by a species photo: the chosen species for the name modes,
-  // another photographed species for "Đoán hình" and "Dễ nhầm"; HS keeps its icon (it is about packaging).
-  const chosenItem = overview?.items.find((i) => i.revisionId === chosen);
-  const otherPhoto = overview?.items.find((i) => i.imageId && i.revisionId !== chosen)?.imageId;
-  const modePhoto = (mode: string): string | null | undefined =>
-    mode === 'hs'
-      ? null
-      : mode === 'image' || mode === 'lookalike'
-        ? otherPhoto
-        : chosenItem?.imageId;
   const minutes = plan?.kind === 'review' ? Math.max(2, Math.ceil(plan.targets.length / 2)) : 2;
 
   const grouped = !!overview && taxa.some((t) => overview.groups[t] > 0);
@@ -472,7 +461,6 @@ export function Home({
                         : mode === 'hs' && overview.hsCases < 3
                           ? 'Cần thêm hồ sơ HS để mở lượt.'
                           : null;
-                  const photo = unavailable ? null : modePhoto(mode);
                   return (
                     <button
                       type="button"
@@ -481,12 +469,8 @@ export function Home({
                       disabled={pending || !!unavailable}
                       onClick={() => void onStart(mode, chosen, kind)}
                     >
-                      <span className="home-mode-port" data-photo={photo ? '' : undefined}>
-                        {photo ? (
-                          <SignedImage id={photo} thumbnail />
-                        ) : (
-                          <Icon size={24} aria-hidden="true" />
-                        )}
+                      <span className="home-mode-port" data-mode={mode}>
+                        <Icon size={30} aria-hidden="true" />
                       </span>
                       <span className="home-mode-name">{label}</span>
                       <span className="home-mode-note">{unavailable ?? note}</span>

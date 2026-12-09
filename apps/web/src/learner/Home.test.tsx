@@ -382,10 +382,23 @@ describe('learner CSS polish (tokens, clamp, status pill)', () => {
     expect(lib).toMatch(/box-shadow:\s*var\(--shadow-buoy\)/);
     expect(lib).not.toMatch(/rgb\(11 34 48 \/ 0\.18\)/);
   });
-  it('mode thumbnails fill their round port (cover, not a thin contained strip)', () => {
-    const rule = read('home.css').match(/\.home-mode-port img \{[^}]*\}/)![0];
-    expect(rule).toMatch(/object-fit:\s*cover/);
-    expect(rule).not.toMatch(/object-fit:\s*contain/);
+  it('colours each practice port per mode from the tokens', () => {
+    const css = read('home.css');
+    const want: Record<string, [string, string]> = {
+      flashcard: ['--deep-accent', '--deep-950'],
+      match: ['--group-mollusc', '--group-mollusc-ink'],
+      image: ['--group-crustacean', '--group-crustacean-ink'],
+      lookalike: ['--group-fish', '--group-fish-ink'],
+      hs: ['--action', '--action-ink'],
+    };
+    for (const [mode, [bg, ink]] of Object.entries(want)) {
+      const rule = css.match(
+        new RegExp(`\\.home-mode-port\\[data-mode='${mode}'\\] \\{[^}]*\\}`),
+      )![0];
+      expect(rule, mode).toMatch(new RegExp(`background:\\s*var\\(${bg}\\)`));
+      expect(rule, mode).toMatch(new RegExp(`color:\\s*var\\(${ink}\\)`));
+    }
+    expect(css).not.toMatch(/\.home-mode-port img|pilot-media-placeholder/);
   });
   it('clamps porthole names to two lines instead of one cut line', () => {
     const rule = read('library.css').match(/\.ice-porthole-name \{[^}]*\}/)![0];
@@ -431,7 +444,7 @@ it('Home lists the "Dễ nhầm" mode next to "Đoán hình" and starts it', asy
   const image = labels.findIndex((t) => t.includes('Đoán hình'));
   expect(labels[image + 1]).toContain('Dễ nhầm');
   expect(labels[image + 1]).toContain('đều là loài họ hàng');
-  expect(labels[image + 1]).toContain('3 câu');
+  expect(labels[image + 1]).toContain('3–5 câu');
   const tile = [...host.querySelectorAll<HTMLButtonElement>('.home-mode')][image + 1];
   tile.click();
   expect(start).toHaveBeenLastCalledWith('lookalike', expect.anything(), expect.anything());
@@ -470,4 +483,33 @@ it('older API without lookalikeAvailable keeps Dễ nhầm enabled', async () =>
   routes['GET /catalog/overview'] = () => json({ ...overview, imageQuizAvailable: true });
   const host = await student(meHome(), { onStart: vi.fn(async () => {}) });
   expect(modeButton(host, 'Dễ nhầm').disabled).toBe(false);
+});
+
+it('practice cards show a game icon, never a species photo, and the 3–5 copy', async () => {
+  routes['GET /catalog/overview'] = () =>
+    json({
+      ...overview,
+      items: overview.items.map((i) => ({ ...i, imageId: 'img-' + i.revisionId })),
+    });
+  const host = await student(meHome());
+  const ports = [...host.querySelectorAll('.home-mode-port')];
+  expect(ports.map((p) => p.getAttribute('data-mode'))).toEqual([
+    'flashcard',
+    'match',
+    'image',
+    'lookalike',
+    'hs',
+  ]);
+  for (const p of ports) {
+    expect(p.querySelector('img')).toBeNull();
+    expect(p.querySelector('svg')).not.toBeNull();
+  }
+  const text = host.querySelector('.home-modes')!.textContent!;
+  for (const s of [
+    'Ghép 3–5 cặp bằng chạm hoặc bàn phím.',
+    '3–5 cặp',
+    '3–5 ảnh khác gốc. Có thể bỏ qua ảnh lỗi.',
+    '3–5 ảnh, đáp án đều là loài họ hàng.',
+  ])
+    expect(text).toContain(s);
 });
