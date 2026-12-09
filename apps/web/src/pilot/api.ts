@@ -33,6 +33,7 @@ export interface CatalogOverview {
   groups: { fish: number; crustacean: number; mollusc: number; other: number; none: number };
   hsCases: number;
   imageQuizAvailable?: boolean;
+  lookalikeAvailable?: boolean;
   items: {
     revisionId: string;
     /** Item row id (uuid): same as the learning targetId. */

@@ -467,9 +467,11 @@ export function Home({
                     (mode === 'image' || mode === 'lookalike') &&
                     overview.imageQuizAvailable === false
                       ? 'Cần thêm ảnh nhận diện để mở lượt.'
-                      : mode === 'hs' && overview.hsCases < 3
-                        ? 'Cần thêm hồ sơ HS để mở lượt.'
-                        : null;
+                      : mode === 'lookalike' && overview.lookalikeAvailable === false
+                        ? 'Cần 3 loài có ảnh nhận diện, mỗi loài có 2 loài cùng họ.'
+                        : mode === 'hs' && overview.hsCases < 3
+                          ? 'Cần thêm hồ sơ HS để mở lượt.'
+                          : null;
                   const photo = unavailable ? null : modePhoto(mode);
                   return (
                     <button

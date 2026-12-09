@@ -431,3 +431,38 @@ it('Home lists the "Dễ nhầm" mode next to "Đoán hình" and starts it', asy
   tile.click();
   expect(start).toHaveBeenLastCalledWith('lookalike', expect.anything(), expect.anything());
 });
+
+const modeButton = (host: HTMLElement, label: string) =>
+  [...host.querySelectorAll<HTMLButtonElement>('.home-mode')].find((el) =>
+    el.textContent?.includes(label),
+  )!;
+
+it('enables Đoán hình but disables Dễ nhầm when no family-mates', async () => {
+  routes['GET /catalog/overview'] = () =>
+    json({ ...overview, imageQuizAvailable: true, lookalikeAvailable: false });
+  const host = await student(meHome(), { onStart: vi.fn(async () => {}) });
+  expect(modeButton(host, 'Đoán hình').disabled).toBe(false);
+  const lookalike = modeButton(host, 'Dễ nhầm');
+  expect(lookalike.disabled).toBe(true);
+  expect(lookalike.textContent).toContain(
+    'Cần 3 loài có ảnh nhận diện, mỗi loài có 2 loài cùng họ.',
+  );
+  expect(lookalike.textContent).toContain('Chưa mở');
+});
+
+it('enables Dễ nhầm when the API says so', async () => {
+  routes['GET /catalog/overview'] = () =>
+    json({ ...overview, imageQuizAvailable: true, lookalikeAvailable: true });
+  const start = vi.fn(async () => {});
+  const host = await student(meHome(), { onStart: start });
+  const lookalike = modeButton(host, 'Dễ nhầm');
+  expect(lookalike.disabled).toBe(false);
+  lookalike.click();
+  expect(start).toHaveBeenLastCalledWith('lookalike', expect.anything(), expect.anything());
+});
+
+it('older API without lookalikeAvailable keeps Dễ nhầm enabled', async () => {
+  routes['GET /catalog/overview'] = () => json({ ...overview, imageQuizAvailable: true });
+  const host = await student(meHome(), { onStart: vi.fn(async () => {}) });
+  expect(modeButton(host, 'Dễ nhầm').disabled).toBe(false);
+});
