@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Volume2 } from 'lucide-react';
 import { stopAudio } from './Media';
+import { useDeviceVoices } from './useDeviceVoices';
 import {
-  availableVoices,
   cancelSpeech,
   pickVoice,
   speak,
@@ -13,7 +13,7 @@ import {
 } from './speechVoice';
 
 export function MachineVoice({ kind, label }: { kind: VoiceKind; label: string }) {
-  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(() => availableVoices());
+  const voices = useDeviceVoices();
   const [slow, setSlow] = useState(false);
   const key = `${kind}|${label}`;
   const [shown, setShown] = useState({ key, text: '' });
@@ -21,14 +21,6 @@ export function MachineVoice({ kind, label }: { kind: VoiceKind; label: string }
   const setStatus = (text: string) => setShown({ key, text });
   const run = useRef(0);
   const labelId = useId();
-  useEffect(() => {
-    if (!speechAvailable()) return;
-    const synth = window.speechSynthesis;
-    const onChange = () => setVoices(availableVoices());
-    synth.addEventListener?.('voiceschanged', onChange);
-    onChange();
-    return () => synth.removeEventListener?.('voiceschanged', onChange);
-  }, []);
   useEffect(() => {
     if (!speechAvailable()) return;
     const warm = () => warmUpVoice(kind);

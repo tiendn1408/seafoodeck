@@ -202,13 +202,27 @@ export function Home({
 
   const firstRevision = overview?.items[0]?.revisionId ?? '';
   const chosen = revision || firstRevision;
-  const listening =
-    audioItems.filter((i) =>
-      i.media.some(
-        (m) =>
-          m.role === 'pronunciation' && m.nameKind === kind && (overview?.internal || m.approved),
-      ),
-    ).length >= 3;
+  // Mirror the API: recordings with distinct media and distinct names in the chosen direction.
+  const recordingMedia = new Set<string>();
+  const recordingNames = new Set<string>();
+  for (const i of audioItems) {
+    const name = i.names
+      .find((n) => n.kind === kind)
+      ?.label.normalize('NFKC')
+      .trim()
+      .toLocaleLowerCase();
+    const media = i.media.find(
+      (m) =>
+        m.role === 'pronunciation' &&
+        m.nameKind === kind &&
+        (overview?.internal || m.approved) &&
+        !recordingMedia.has(m.id),
+    );
+    if (!name || !media || recordingNames.has(name)) continue;
+    recordingMedia.add(media.id);
+    recordingNames.add(name);
+  }
+  const listening = recordingNames.size >= 3;
   const deviceVoice = !!pickVoice(kind as VoiceKind, voices);
 
   function cast() {

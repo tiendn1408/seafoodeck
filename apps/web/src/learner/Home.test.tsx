@@ -535,7 +535,9 @@ describe('Nghe và chọn tên card', () => {
     expect(host.querySelector('.home-secondary[disabled], button.home-secondary')).toBeNull();
     expect(host.textContent).not.toContain('Thiết bị chưa có giọng đọc cho ngôn ngữ này.');
     await act(async () => {
-      const sel = host.querySelector('select[aria-label="Chọn hướng ghép tên"]') as HTMLSelectElement;
+      const sel = host.querySelector(
+        'select[aria-label="Chọn hướng ghép tên"]',
+      ) as HTMLSelectElement;
       const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!;
       set.call(sel, 'ja');
       sel.dispatchEvent(new Event('change', { bubbles: true }));
@@ -550,5 +552,20 @@ describe('Nghe và chọn tên card', () => {
     const host = await student(meHome());
     expect(modeButton(host, 'Nghe và chọn tên').disabled).toBe(true);
     expect(host.textContent).toContain('Cần ít nhất 3 loài có tên theo hướng đã chọn.');
+  });
+  it('enables the card when voices arrive after mount', async () => {
+    let voices: { name: string; lang: string }[] = [];
+    const listeners: (() => void)[] = [];
+    vi.stubGlobal('speechSynthesis', {
+      getVoices: () => voices,
+      addEventListener: (_: string, f: () => void) => listeners.push(f),
+      removeEventListener: vi.fn(),
+    });
+    vi.stubGlobal('SpeechSynthesisUtterance', class {});
+    const host = await student(meHome());
+    expect(modeButton(host, 'Nghe và chọn tên').disabled).toBe(true);
+    voices = [{ name: 'Samantha', lang: 'en-US' }];
+    await act(async () => listeners.forEach((f) => f()));
+    expect(modeButton(host, 'Nghe và chọn tên').disabled).toBe(false);
   });
 });
