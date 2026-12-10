@@ -33,6 +33,8 @@ import {
 } from '../../pilot/api';
 import { Pronunciation } from '../../pilot/Media';
 import { MachineVoice } from '../../pilot/MachineVoice';
+import { pickVoice, type VoiceKind } from '../../pilot/speechVoice';
+import { useDeviceVoices } from '../../pilot/useDeviceVoices';
 import { ErrorNote } from '../ErrorNote';
 import { SpeciesCover } from '../SpeciesCover';
 import { lightItem, useCatalogItem, type SpeciesRef } from './species';
@@ -546,7 +548,7 @@ export function QuestionView({
           disabled={busy || timeUp}
           onClick={() => void submit({ skip: true })}
         >
-          {q.type === 'listening' ? 'Bỏ qua bản thu' : 'Bỏ qua ảnh'}
+          {q.type === 'listening' ? (q.voice ? 'Bỏ qua câu' : 'Bỏ qua bản thu') : 'Bỏ qua ảnh'}
         </button>
       )}
     </div>
@@ -708,7 +710,10 @@ export function QuestionView({
         {q.catalog && <p className="pilot-question-meta">{q.catalog}</p>}
         <h1 className="study-card-prompt">{title}</h1>
         {detail && <p className="study-card-detail">{detail}</p>}
-        {q.type === 'listening' && (
+        {q.type === 'listening' && q.voice && (
+          <ListeningVoice key={q.id} kind={q.voice.kind} text={q.voice.text} />
+        )}
+        {q.type === 'listening' && !q.voice && (
           <Pronunciation
             initialUrl={q.audio?.url}
             onRefresh={async () => {
@@ -825,4 +830,13 @@ export function QuestionView({
       <div className="pilot-question-body">{body}</div>
     </section>
   );
+}
+
+/** Machine-voice listening: the spoken name is only ever sent to the speaker, never rendered. */
+function ListeningVoice({ kind, text }: { kind: VoiceKind; text: string }) {
+  const voices = useDeviceVoices();
+  if (!pickVoice(kind, voices)) {
+    return <p className="study-hint">Thiết bị chưa có giọng đọc cho ngôn ngữ này.</p>;
+  }
+  return <MachineVoice kind={kind} label={text} />;
 }

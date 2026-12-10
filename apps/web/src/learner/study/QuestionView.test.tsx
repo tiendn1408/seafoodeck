@@ -178,6 +178,33 @@ describe('QuestionView machine voice', () => {
     const host = mount(view(q));
     expect(host.textContent).not.toContain('Giọng máy, tham khảo');
   });
+  const voiceQ: ApiQuestion = {
+    id: 'q-voice',
+    type: 'listening',
+    prompt: 'Nghe và chọn',
+    options: [{ id: 'o1', label: 'Vẹm xanh' }],
+    voice: { kind: 'en', text: 'Blue mussel' },
+    unavailable: false,
+  };
+  it('voice listening shows the machine voice without the spoken name', () => {
+    installSpeech();
+    const host = mount(view(voiceQ));
+    expect(host.textContent).toContain('Giọng máy, tham khảo');
+    expect(button(host, 'Nghe')).toBeTruthy();
+    expect(host.textContent).not.toContain('Blue mussel');
+    expect(host.textContent).toContain('Bỏ qua câu');
+    expect(host.textContent).not.toContain('Bỏ qua bản thu');
+  });
+  it('voice listening without a device voice says so and still offers skipping', () => {
+    installSpeech();
+    const q = { ...voiceQ, voice: { kind: 'scientific' as const, text: 'Mytilus edulis' } };
+    // scientific uses en-US; drop the voices
+    (window.speechSynthesis as unknown as { getVoices: () => unknown[] }).getVoices = () => [];
+    const host = mount(view(q));
+    expect(host.textContent).toContain('Thiết bị chưa có giọng đọc cho ngôn ngữ này.');
+    expect(host.textContent).not.toContain('Mytilus');
+    expect(host.textContent).toContain('Bỏ qua câu');
+  });
   it('cancels speech when the card changes', async () => {
     const synth = installSpeech();
     stubReveal(null);

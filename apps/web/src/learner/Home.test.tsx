@@ -390,6 +390,7 @@ describe('learner CSS polish (tokens, clamp, status pill)', () => {
       image: ['--group-crustacean', '--group-crustacean-ink'],
       lookalike: ['--group-fish', '--group-fish-ink'],
       hs: ['--action', '--action-ink'],
+      listening: ['--group-other', '--group-other-ink'],
     };
     for (const [mode, [bg, ink]] of Object.entries(want)) {
       const rule = css.match(
@@ -432,6 +433,7 @@ it('keeps name practice available and disables modes whose content is missing', 
     expect.stringContaining('Đoán hình'),
     expect.stringContaining('Dễ nhầm'),
     expect.stringContaining('Cần thêm hồ sơ HS'),
+    expect.stringContaining('Nghe và chọn tên'),
   ]);
   (host.querySelector('.home-mode:not(:disabled)') as HTMLButtonElement).click();
   expect(start).toHaveBeenCalledWith('flashcard', 'r1', 'en');
@@ -499,6 +501,7 @@ it('practice cards show a game icon, never a species photo, and the 3–5 copy',
     'image',
     'lookalike',
     'hs',
+    'listening',
   ]);
   for (const p of ports) {
     expect(p.querySelector('img')).toBeNull();
@@ -512,4 +515,40 @@ it('practice cards show a game icon, never a species photo, and the 3–5 copy',
     '3–5 ảnh, đáp án đều là loài họ hàng.',
   ])
     expect(text).toContain(s);
+});
+
+describe('Nghe và chọn tên card', () => {
+  function speech(langs: string[]) {
+    vi.stubGlobal('speechSynthesis', {
+      getVoices: () => langs.map((lang) => ({ name: 'V ' + lang, lang })),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+    vi.stubGlobal('SpeechSynthesisUtterance', class {});
+  }
+  afterEach(() => vi.unstubAllGlobals());
+  it('is enabled for en with a device voice, disabled for ja without one', async () => {
+    speech(['en-US']);
+    const onStart = vi.fn(async () => {});
+    const host = await student(meHome(), { onStart });
+    expect(modeButton(host, 'Nghe và chọn tên').disabled).toBe(false);
+    expect(host.querySelector('.home-secondary[disabled], button.home-secondary')).toBeNull();
+    expect(host.textContent).not.toContain('Thiết bị chưa có giọng đọc cho ngôn ngữ này.');
+    await act(async () => {
+      const sel = host.querySelector('select[aria-label="Chọn hướng ghép tên"]') as HTMLSelectElement;
+      const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!;
+      set.call(sel, 'ja');
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(modeButton(host, 'Nghe và chọn tên').disabled).toBe(true);
+    expect(host.textContent).toContain('Thiết bị chưa có giọng đọc cho ngôn ngữ này.');
+  });
+  it('needs three species', async () => {
+    speech(['en-US']);
+    routes['GET /catalog/overview'] = () =>
+      json({ ...overview, items: overview.items.slice(0, 2) });
+    const host = await student(meHome());
+    expect(modeButton(host, 'Nghe và chọn tên').disabled).toBe(true);
+    expect(host.textContent).toContain('Cần ít nhất 3 loài có tên theo hướng đã chọn.');
+  });
 });

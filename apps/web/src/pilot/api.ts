@@ -213,6 +213,8 @@ export interface ApiQuestion {
   catalog?: string;
   image?: { url: string; expiresIn: number };
   audio?: { url: string; expiresIn: number };
+  /** Listening without a recording: read `text` aloud with the device voice. */
+  voice?: { kind: 'en' | 'ja' | 'scientific'; text: string };
   unavailable: boolean;
   result?: Score;
 }

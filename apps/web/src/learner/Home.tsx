@@ -3,6 +3,7 @@ import {
   ArrowRight,
   BookOpen,
   Flame,
+  Headphones,
   Library,
   PackageCheck,
   ScanLine,
@@ -17,6 +18,8 @@ import {
   type MeHome,
   type MeProgress,
 } from '../pilot/api';
+import { pickVoice, type VoiceKind } from '../pilot/speechVoice';
+import { useDeviceVoices } from '../pilot/useDeviceVoices';
 import { ErrorNote } from './ErrorNote';
 import { FloatRope, type RopeFloat } from './FloatRope';
 import { GroupEntry } from './GroupEntry';
@@ -76,6 +79,13 @@ const modes = [
     count: '3 hồ sơ',
     Icon: PackageCheck,
   },
+  {
+    mode: 'listening',
+    label: 'Nghe và chọn tên',
+    note: 'Giọng máy đọc tên, chọn đúng tên.',
+    count: '3–5 câu',
+    Icon: Headphones,
+  },
 ] as const;
 const taxa: Taxon[] = ['fish', 'crustacean', 'mollusc', 'other'];
 const skillColor: Record<string, string> = {
@@ -128,6 +138,7 @@ export function Home({
     [audioItems, setAudioItems] = useState<CatalogItem[]>([]),
     [revision, setRevision] = useState(''),
     [kind, setKind] = useState('en');
+  const voices = useDeviceVoices();
   const hidden = usePageHidden();
   const wide = useMedia('(min-width: 900px)');
   const roomy = useMedia('(min-width: 600px)');
@@ -198,6 +209,7 @@ export function Home({
           m.role === 'pronunciation' && m.nameKind === kind && (overview?.internal || m.approved),
       ),
     ).length >= 3;
+  const deviceVoice = !!pickVoice(kind as VoiceKind, voices);
 
   function cast() {
     // The server picks the due targets itself; the client never sends reviewTargets.
@@ -460,7 +472,11 @@ export function Home({
                         ? 'Cần 3 loài có ảnh nhận diện, mỗi loài có 2 loài cùng họ.'
                         : mode === 'hs' && overview.hsCases < 3
                           ? 'Cần thêm hồ sơ HS để mở lượt.'
-                          : null;
+                          : mode === 'listening' && overview.items.length < 3
+                            ? 'Cần ít nhất 3 loài có tên theo hướng đã chọn.'
+                            : mode === 'listening' && !listening && !deviceVoice
+                              ? 'Thiết bị chưa có giọng đọc cho ngôn ngữ này.'
+                              : null;
                   return (
                     <button
                       type="button"
@@ -482,16 +498,6 @@ export function Home({
                   );
                 })}
               </div>
-              {listening && (
-                <button
-                  type="button"
-                  className="home-secondary"
-                  disabled={pending}
-                  onClick={() => void onStart('listening', chosen, kind)}
-                >
-                  Nghe và chọn tên
-                </button>
-              )}
             </>
           )}
         </section>
