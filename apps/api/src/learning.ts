@@ -73,6 +73,7 @@ export interface PrivateQuestion {
   explanation: string;
   source?: string;
   assetId?: string;
+  voice?: { kind: 'en' | 'ja' | 'scientific'; text: string };
   followUps?: Option[];
   correctFollowUp?: string;
   followUpRequiredFor?: string;
@@ -581,7 +582,8 @@ export class Learning {
           [selected, ...shuffled(rows.filter((r) => r.id !== selected.id))],
           (r) => [label(r, 'vi'), label(r, kind)],
         ).slice(0, mode === 'match' ? ROUND_MAX : FULL_MATCH_PAIRS);
-        if (chosen.length < ROUND_MIN) throw new BadRequestException('Chưa đủ 3 cặp tên không mơ hồ.');
+        if (chosen.length < ROUND_MIN)
+          throw new BadRequestException('Chưa đủ 3 cặp tên không mơ hồ.');
         const pairs: Record<string, string> = {};
         const targets: Record<string, string> = {};
         const left: Option[] = [],
@@ -620,11 +622,36 @@ export class Learning {
           }),
           ({ r }) => [label(r, kind)],
         ).slice(0, ROUND_MAX);
-        if (eligible.length < ROUND_MIN)
-          throw new BadRequestException(
-            'Chưa đủ 3 bản thu khác nhau, đúng hướng ngôn ngữ. Có thể học Ghép tên.',
-          );
-        for (const { r, asset } of eligible) {
+        if (eligible.length < ROUND_MIN) {
+          // Not enough approved recordings: fall back to the on-device machine voice.
+          const named = distinctNames(
+            focusTarget
+              ? [selected, ...shuffled(rows.filter((r) => r.id !== selected.id))]
+              : shuffled(rows),
+            (r) => [label(r, kind)],
+          ).slice(0, ROUND_MAX);
+          if (named.length < ROUND_MIN)
+            throw new BadRequestException('Chưa đủ 3 tên khác nhau để luyện nghe.');
+          for (const r of named) {
+            const others = shuffled(named.filter((s) => s.id !== r.id)).slice(0, 2);
+            const opts = shuffled([r, ...others]).map((s) => ({
+              id: randomUUID(),
+              label: label(s, kind),
+              revisionId: s.id,
+            }));
+            questions.push({
+              type: 'listening',
+              targetId: r.itemId + '/listening/' + kind,
+              skill: 'listening',
+              prompt: 'Nghe giọng máy, chọn đúng tên',
+              voice: { kind: kind as 'en' | 'ja' | 'scientific', text: label(r, kind) },
+              options: opts.map((o) => ({ id: o.id, label: o.label })),
+              correct: opts.find((o) => o.revisionId === r.id)!.id,
+              explanation: 'Giọng máy trên thiết bị, chỉ để tham khảo cách đọc.',
+            });
+          }
+        }
+        for (const { r, asset } of eligible.length < ROUND_MIN ? [] : eligible) {
           const others = shuffled(eligible.filter((s) => s.r.id !== r.id)).slice(0, 2);
           const opts = shuffled([{ r, asset }, ...others]).map((s) => ({
             id: randomUUID(),
@@ -814,6 +841,7 @@ export class Learning {
             catalog: q.catalog,
             image: q.type === 'listening' ? undefined : image,
             audio: q.type === 'listening' ? image : undefined,
+            ...(q.voice ? { voice: q.voice } : {}),
             unavailable,
             result: row.attempt?.result,
             ...(q.steps?.length ? { steps: viewSteps(q.steps, !!row.attempt) } : {}),

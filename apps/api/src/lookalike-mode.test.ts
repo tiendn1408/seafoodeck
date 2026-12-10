@@ -436,6 +436,66 @@ test('listening: up to 5 questions with 3 options each, 3 minimum', async () => 
   const h3 = harness(six().map((s, i) => ({ ...s, audio: i < 3 })));
   await h3.learning.start(student, 'listening');
   assert.equal(h3.last().qs.length, 3);
+  // Fewer than 3 recordings: the machine voice takes over instead of failing.
   const h2 = harness(six().map((s, i) => ({ ...s, audio: i < 2 })));
-  await assert.rejects(() => h2.learning.start(student, 'listening'), BadRequestException);
+  await h2.learning.start(student, 'listening');
+  assert.ok(h2.last().qs.every((q) => q.voice && !q.assetId));
+});
+
+test('listening without recordings: 5 voice questions, correct label is the spoken text', async () => {
+  const h = harness(six({ audio: false }));
+  await h.learning.start(student, 'listening');
+  const { qs, data } = h.last();
+  assert.equal(qs.length, 5);
+  assert.equal(data.timeBudgetMs ?? null, null);
+  for (const q of qs) {
+    assert.equal(q.type, 'listening');
+    assert.equal(q.skill, 'listening');
+    assert.equal(q.assetId, undefined);
+    assert.equal(q.prompt, 'Nghe giọng máy, chọn đúng tên');
+    assert.equal(q.explanation, 'Giọng máy trên thiết bị, chỉ để tham khảo cách đọc.');
+    assert.equal(q.targetId, `${q.targetId.split('/')[0]}/listening/en`);
+    assert.equal(q.options!.length, 3);
+    assert.equal(q.voice!.kind, 'en');
+    assert.equal(q.options!.find((o) => o.id === q.correct)!.label, q.voice!.text);
+  }
+});
+
+test('listening voice: the focus item comes first and kind follows the direction', async () => {
+  const h = harness(six({ audio: false }));
+  await h.learning.start(student, 'listening', 'ja', 'rev-S4', undefined, undefined, true);
+  const qs = h.last().qs;
+  assert.equal(qs[0].targetId, 'item-S4/listening/ja');
+  assert.deepEqual(qs[0].voice, { kind: 'ja', text: 'ja S4' });
+});
+
+test('listening voice: two names are not enough', async () => {
+  const h = harness(six({ audio: false }).slice(0, 2));
+  await assert.rejects(
+    () => h.learning.start(student, 'listening'),
+    (e: unknown) =>
+      e instanceof BadRequestException && e.message === 'Chưa đủ 3 tên khác nhau để luyện nghe.',
+  );
+});
+
+test('listening voice: a review target builds a voice question on a no-recording release', async () => {
+  const h = harness(six({ audio: false }));
+  await h.learning.start(staff, 'review', 'en', undefined, undefined, [
+    { targetId: 'item-S2/listening/en', skill: 'listening' },
+  ]);
+  const { qs } = h.last();
+  assert.equal(qs.length, 1);
+  assert.equal(qs[0].targetId, 'item-S2/listening/en');
+  assert.equal(qs[0].voice!.text, 'en S2');
+});
+
+test('listening voice: the public view carries voice and is not unavailable', async () => {
+  const h = harness(six({ audio: false }));
+  const started = await h.learning.start(student, 'listening');
+  const view = await h.learning.view(student, started.id);
+  for (const q of view.questions) {
+    assert.ok(q.voice);
+    assert.equal(q.audio, undefined);
+    assert.equal(q.unavailable, false);
+  }
 });
