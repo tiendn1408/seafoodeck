@@ -10,6 +10,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { Db } from './db';
 import { Catalog, Kind } from './catalog';
 import { Media } from './media';
+import type { VoiceKind } from './contract';
 import { hash } from './security';
 import { itemFingerprint, scenarioFingerprint } from './progress-fingerprint';
 import {
@@ -73,7 +74,7 @@ export interface PrivateQuestion {
   explanation: string;
   source?: string;
   assetId?: string;
-  voice?: { kind: 'en' | 'ja' | 'scientific'; text: string };
+  voice?: { kind: VoiceKind; text: string };
   followUps?: Option[];
   correctFollowUp?: string;
   followUpRequiredFor?: string;
@@ -644,31 +645,32 @@ export class Learning {
               targetId: r.itemId + '/listening/' + kind,
               skill: 'listening',
               prompt: 'Nghe giọng máy, chọn đúng tên',
-              voice: { kind: kind as 'en' | 'ja' | 'scientific', text: label(r, kind) },
+              voice: { kind: kind as VoiceKind, text: label(r, kind) },
               options: opts.map((o) => ({ id: o.id, label: o.label })),
               correct: opts.find((o) => o.revisionId === r.id)!.id,
               explanation: 'Giọng máy trên thiết bị, chỉ để tham khảo cách đọc.',
             });
           }
-        }
-        for (const { r, asset } of eligible.length < ROUND_MIN ? [] : eligible) {
-          const others = shuffled(eligible.filter((s) => s.r.id !== r.id)).slice(0, 2);
-          const opts = shuffled([{ r, asset }, ...others]).map((s) => ({
-            id: randomUUID(),
-            label: label(s.r, kind),
-            revisionId: s.r.id,
-          }));
-          questions.push({
-            type: 'listening',
-            targetId: r.itemId + '/listening/' + kind,
-            skill: 'listening',
-            prompt: 'Nghe bản thu, chọn đúng tên',
-            assetId: asset.id,
-            options: opts.map((o) => ({ id: o.id, label: o.label })),
-            correct: opts.find((o) => o.revisionId === r.id)!.id,
-            explanation: 'Đối chiếu bản thu với tên đã được cấp quyền trong bộ học.',
-            source: (asset.metadata as { source: string }).source,
-          });
+        } else {
+          for (const { r, asset } of eligible) {
+            const others = shuffled(eligible.filter((s) => s.r.id !== r.id)).slice(0, 2);
+            const opts = shuffled([{ r, asset }, ...others]).map((s) => ({
+              id: randomUUID(),
+              label: label(s.r, kind),
+              revisionId: s.r.id,
+            }));
+            questions.push({
+              type: 'listening',
+              targetId: r.itemId + '/listening/' + kind,
+              skill: 'listening',
+              prompt: 'Nghe bản thu, chọn đúng tên',
+              assetId: asset.id,
+              options: opts.map((o) => ({ id: o.id, label: o.label })),
+              correct: opts.find((o) => o.revisionId === r.id)!.id,
+              explanation: 'Đối chiếu bản thu với tên đã được cấp quyền trong bộ học.',
+              source: (asset.metadata as { source: string }).source,
+            });
+          }
         }
       }
       if (mode === 'image' || mode === 'lookalike') {

@@ -71,6 +71,11 @@ export class SignedUrlResponse {
   @ApiProperty() url!: string;
   @ApiProperty() expiresIn!: number;
 }
+export type VoiceKind = 'en' | 'ja' | 'scientific';
+export class VoiceResponse {
+  @ApiProperty({ enum: ['en', 'ja', 'scientific'] }) kind!: VoiceKind;
+  @ApiProperty() text!: string;
+}
 export class OptionResponse {
   @ApiProperty() id!: string;
   @ApiProperty() label!: string;
@@ -176,11 +181,11 @@ export class QuestionResponse {
   @ApiProperty({ type: SignedUrlResponse, required: false }) image?: SignedUrlResponse;
   @ApiProperty({ type: SignedUrlResponse, required: false }) audio?: SignedUrlResponse;
   @ApiProperty({
+    type: VoiceResponse,
     required: false,
     description: 'Listening without a recording: the app reads `text` aloud with the device voice.',
-    example: { kind: 'en', text: 'Pacific white shrimp' },
   })
-  voice?: { kind: 'en' | 'ja' | 'scientific'; text: string };
+  voice?: VoiceResponse;
   @ApiProperty() unavailable!: boolean;
   @ApiProperty({
     type: ScoreResponse,

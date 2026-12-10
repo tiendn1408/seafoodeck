@@ -2987,6 +2987,26 @@
           "label"
         ]
       },
+      "VoiceResponse": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "en",
+              "ja",
+              "scientific"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "text"
+        ]
+      },
       "ScoreStepResponse": {
         "type": "object",
         "properties": {
@@ -3206,12 +3226,12 @@
             "$ref": "#/components/schemas/SignedUrlResponse"
           },
           "voice": {
-            "type": "object",
             "description": "Listening without a recording: the app reads `text` aloud with the device voice.",
-            "example": {
-              "kind": "en",
-              "text": "Pacific white shrimp"
-            }
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VoiceResponse"
+              }
+            ]
           },
           "unavailable": {
             "type": "boolean"
