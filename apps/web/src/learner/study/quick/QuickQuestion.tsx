@@ -12,11 +12,12 @@ import {
 } from '../../../pilot/api';
 import { Pronunciation, stopAudio } from '../../../pilot/Media';
 import { ErrorNote } from '../../ErrorNote';
-import { useFeedbackOpen } from '../../feedbackContext';
+import { setFeedbackContext, useFeedbackOpen } from '../../feedbackContext';
 import { draftStorageKey, ListeningVoice } from '../QuestionView';
 import { timeoutKey } from '../sessionTimer';
 import { sendAnswer } from '../submitQueues';
 import { FeedbackSheet } from './FeedbackSheet';
+import { OtherNames } from './OtherNames';
 import { QuickPhoto } from './QuickPhoto';
 import { optionColumns, TAP_GUARD_MS } from './quickRound';
 
@@ -25,44 +26,28 @@ const SHEET_GAP = 10;
 
 type Sent = { answer: Record<string, unknown>; key: string };
 
-/** Names in the other languages, sent by the server with a graded answer only. */
-function OtherNames({ names }: { names: { vi?: string; en?: string; ja?: string } | undefined }) {
-  const parts = (['vi', 'en', 'ja'] as const).flatMap((lang) =>
-    names?.[lang] ? [{ lang, text: names[lang] }] : [],
-  );
-  if (!parts.length) return null;
-  return (
-    <small className="quick-names">
-      {parts.map(({ lang, text }, i) => (
-        <span key={lang}>
-          {i > 0 && ' · '}
-          <span lang={lang}>{text}</span>
-        </span>
-      ))}
-    </small>
-  );
-}
-
 /**
  * One question of a quick round: a tap on an option is the answer. Exactly one answer is on its
  * way at a time, whether from a tap or from the clock running out; a failed one stays on screen
- * and is sent again as it was. Must be keyed by question id.
+ * and is sent again as it was. Must be keyed per question asked.
  */
 export function QuickQuestion({
   game,
   q,
-  index,
+  label,
   fresh,
   expired,
   onReady,
   onResync,
   onScore,
+  onPick,
   onRefresh,
   onNext,
 }: {
   game: Game;
   q: ApiQuestion;
-  index: number;
+  /** Names the question for screen readers ("Câu 4 / 10"). */
+  label: string;
   /** Reached by moving on inside this screen: voice plays by itself, the first taps are ignored. */
   fresh: boolean;
   /** The question's clock is out. */
@@ -72,6 +57,8 @@ export function QuickQuestion({
   /** The server refused a timeout: it still had this much time left. */
   onResync: (remainingMs: number) => void;
   onScore: (s: Score) => void;
+  /** The retry phase: the parent grades the tapped option, nothing is sent, no "Bỏ qua". */
+  onPick?: (optionId: string) => void;
   onRefresh: () => Promise<ApiQuestion | undefined>;
   /** Present when the answered question waits for "Tiếp". */
   onNext?: () => void;
@@ -86,6 +73,13 @@ export function QuickQuestion({
   const section = useRef<HTMLElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const result = q.result;
+
+  // "Góp ý" attaches the question on screen: ids and the prompt's first line only.
+  const promptLine = q.prompt.split('\n', 1)[0].trim();
+  useEffect(() => {
+    setFeedbackContext({ sessionId: game.id, questionId: q.id, targetLabel: promptLine });
+    return () => setFeedbackContext(null);
+  }, [game.id, q.id, promptLine]);
 
   const guarded = useRef(false);
   useEffect(() => {
@@ -137,6 +131,13 @@ export function QuickQuestion({
   function answer(optionId: string | null) {
     if (locked || sending.current || guarded.current) return;
     setPicked(optionId);
+    if (onPick) {
+      if (!optionId) return;
+      sending.current = true;
+      stopAudio();
+      onPick(optionId);
+      return;
+    }
     void send({ answer: optionId ? { optionId } : { skip: true }, key: token });
   }
 
@@ -210,7 +211,7 @@ export function QuickQuestion({
       data-type={q.type}
       data-focus-target=""
       tabIndex={-1}
-      aria-label={`Câu ${index + 1} / ${game.questions.length}`}
+      aria-label={label}
     >
       <h1 className="quick-prompt">{q.prompt}</h1>
       {media}
@@ -257,9 +258,16 @@ export function QuickQuestion({
           noteRef={note}
         />
       ) : (
-        <button type="button" className="quick-skip" disabled={locked} onClick={() => answer(null)}>
-          Bỏ qua
-        </button>
+        !onPick && (
+          <button
+            type="button"
+            className="quick-skip"
+            disabled={locked}
+            onClick={() => answer(null)}
+          >
+            Bỏ qua
+          </button>
+        )
       )}
       <FeedbackSheet q={q} result={result} onNext={onNext} ref={sheet} />
     </section>

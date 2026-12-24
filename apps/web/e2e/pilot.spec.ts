@@ -119,15 +119,28 @@ test('all four modes: reload, double submit, keyboard match, skipped media, HS a
   await expect(page.getByText('Chính xác', { exact: true })).toBeVisible();
   await next(page, true);
   await expect(page.getByRole('heading', { name: 'Tổng kết lượt học' })).toBeVisible();
-  expect(await sessionRow(page, match.id)).toMatchObject({ mode: 'match', answered: 3 });
+  expect(await sessionRow(page, match.id)).toMatchObject({
+    mode: 'match',
+    answered: q.left!.length,
+  });
   await page.route('**/seafoodeck-private/**', (r) => r.abort());
-  await start(page, 'Đoán hình nguyên liệu');
-  for (let i = 0; i < 3; i++) {
-    await page.getByRole('button', { name: 'Bỏ qua ảnh' }).click();
+  // A quick round: with its photo blocked a question is never timed, and "Bỏ qua" moves on by
+  // itself. Nothing was missed, so there is no retry phase before the summary.
+  const quiz = await start(page, 'Đoán hình nguyên liệu');
+  const total = quiz.questions.length;
+  expect(total).toBeGreaterThanOrEqual(3);
+  expect(total).toBeLessThanOrEqual(10);
+  for (let i = 0; i < total; i++) {
+    await expect(page.getByText(`Câu ${i + 1} / ${total}`, { exact: true })).toBeVisible();
+    // Taps in the first 300 ms of a question are ignored.
+    await page.waitForTimeout(400);
+    await page.getByRole('button', { name: 'Bỏ qua', exact: true }).click();
     await expect(page.getByText('Đã bỏ qua', { exact: true })).toBeVisible();
-    await next(page, i === 2);
   }
   await expect(page.getByText('Chưa có câu chấm tự động được trả lời.')).toBeVisible();
+  await expect(page.getByText('0 điểm', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Xem lại từng câu' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Chơi lại', exact: true })).toBeEnabled();
   await expect(page.locator('.pilot-summary')).not.toContainText('0%');
   await page.unroute('**/seafoodeck-private/**');
   const hs = await start(page, 'HS theo dạng hàng');
@@ -154,10 +167,12 @@ test('all four modes: reload, double submit, keyboard match, skipped media, HS a
   const reviews = await me<MeReview>(page, 'review');
   const rows = (r: MeReview) => r.due.length + r.scheduled.length;
   expect(rows(reviewsBefore)).toBe(0);
-  expect(rows(reviews)).toBe(9);
+  // Three flashcards, every matched pair and three HS cases; skipped photos schedule nothing.
+  const scheduled = 6 + q.left!.length;
+  expect(rows(reviews)).toBe(scheduled);
   await page.goto('/#review');
   await expect(page.getByRole('heading', { name: 'Góc ôn tập của bạn.' })).toBeVisible();
-  await expect(page.locator('.review-skill')).toHaveCount(9);
+  await expect(page.locator('.review-skill')).toHaveCount(scheduled);
   expect(await page.locator('main').innerText()).not.toMatch(/name:en|match:en/);
 });
 test('Thả lưới mở được một phiên và về được trang chủ', async ({ page }) => {

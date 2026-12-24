@@ -6,8 +6,11 @@ import {
   holdAfterTimeout,
   isQuickGame,
   mergeFresh,
+  missedQuestions,
   nextOpen,
   optionColumns,
+  replayKind,
+  retryScore,
   TIMEOUT_MS,
   totalPoints,
 } from './quickRound';
@@ -87,5 +90,29 @@ describe('quickRound', () => {
     expect(merged.questions[1].result?.timedOut).toBe(true);
     const other = { ...mine, id: 'other' };
     expect(mergeFresh(other, fresh)).toBe(other);
+  });
+  it('retries what was wrong or timed out, not what was skipped or withdrawn', () => {
+    const gone = { ...q('e', {}), unavailable: true };
+    const qs = [q('a', right), q('b', late), q('c', {}), q('d', { skipped: true }), gone, q('f')];
+    expect(missedQuestions(qs).map((x) => x.id)).toEqual(['b', 'c']);
+  });
+  it('grades a retry from the stored answer, without points or the timeout mark', () => {
+    const stored = q('a', { ...late, correctOption: 'o2', explanation: 'x' });
+    const good = retryScore(stored, 'o2')!;
+    expect(good).toMatchObject({ correct: true, correctOption: 'o2', explanation: 'x' });
+    expect(good.points).toBeUndefined();
+    expect(good.timedOut).toBeUndefined();
+    expect(retryScore(stored, 'o1')!.correct).toBe(false);
+    expect(stored.result!.timedOut).toBe(true);
+  });
+  it('replays listening with the same kind of names, other modes with "en"', () => {
+    const heard = (targetId: string) => ({
+      ...game([q('a'), q('b', { targetId })]),
+      mode: 'listening',
+    });
+    expect(replayKind(heard('i1/listening/ja'))).toBe('ja');
+    expect(replayKind(heard('i1/listening/scientific'))).toBe('scientific');
+    expect(replayKind(heard('i1/listening/other'))).toBe('en');
+    expect(replayKind(game([q('a', right)]))).toBe('en');
   });
 });

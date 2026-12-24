@@ -357,3 +357,138 @@
   flex: none;
   margin-left: auto;
 }
+
+/* "Làm lại câu sai": its name and what is left take the place of the count and the score. */
+.quick-phase {
+  min-width: 0;
+}
+.quick-phase h2,
+.quick-phase p {
+  margin: 0;
+  line-height: 1.35;
+}
+.quick-phase h2 {
+  color: var(--s-ink);
+  font-size: var(--text-md);
+  font-weight: 800;
+  letter-spacing: 0;
+}
+.quick-phase p {
+  color: var(--s-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.quick-leave {
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  white-space: nowrap;
+}
+
+/* Summary of a quick round: the score in the hero, then every question on the ice sheet. */
+.haul-points {
+  margin: 0;
+  color: var(--rope);
+  font-size: var(--text-2xl);
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.haul-sheet[data-quick] {
+  display: grid;
+  gap: var(--space-6);
+}
+.haul-sheet[data-quick] .haul-heading {
+  margin-top: 0;
+}
+.haul-sheet[data-quick] .haul-combo {
+  margin-top: var(--space-3);
+}
+.haul-review {
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--ice-line);
+}
+.quick-review {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.quick-review li + li {
+  border-top: 1px solid var(--ice-line);
+}
+.quick-review summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 56px;
+  padding: var(--space-2) 0;
+  cursor: pointer;
+  list-style: none;
+}
+.quick-review summary::-webkit-details-marker {
+  display: none;
+}
+.quick-review summary svg {
+  flex: none;
+  color: var(--ice-muted);
+}
+.quick-review-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.quick-review-name small,
+.quick-review-name strong {
+  display: block;
+  line-height: 1.35;
+}
+.quick-review-name small,
+.quick-review .quick-names {
+  color: var(--ice-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.quick-review details[open] .quick-review-mark {
+  transform: rotate(180deg);
+}
+.quick-review-body {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 70ch;
+  padding: 0 0 var(--space-4) calc(20px + var(--space-3));
+  overflow-wrap: anywhere;
+}
+.quick-review-body p {
+  margin: 0;
+}
+.quick-review [lang='ja'] {
+  font-family: var(--font-ja);
+}
+.quick-review [lang='la'] {
+  font-style: italic;
+}
+.quick-review .pilot-media-credit {
+  margin: 0;
+  color: var(--ice-muted);
+  font-size: var(--text-sm);
+}
+.quick-review .pilot-media-credit a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ice-ink);
+}
+@media (min-width: 1000px) {
+  .haul-sheet[data-quick] {
+    align-items: start;
+  }
+  .haul-sheet[data-quick] > .haul-catch {
+    grid-area: 1 / 1;
+  }
+  .haul-sheet[data-quick] > .haul-session {
+    grid-column: 2;
+  }
+  .haul-sheet[data-quick] > .haul-review {
+    grid-column: 1 / -1;
+  }
+}

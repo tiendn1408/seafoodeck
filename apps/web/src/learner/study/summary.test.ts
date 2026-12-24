@@ -297,6 +297,30 @@ describe('summarizeHaul', () => {
     expect(s.total).toBe(3);
   });
 
+  it('quick round: a species missed only by a timeout has no review to promise', () => {
+    const quick = { quick: { limitMs: 10000, remainingMs: 0 } };
+    const missed = { correct: false, skipped: false };
+    const g = game([
+      question('q1', { targetId: 'a', targetLabel: 'Tôm sú', ...missed, timedOut: true }, quick),
+      question('q2', { targetId: 'b', targetLabel: 'Mực ống', ...missed }, quick),
+    ]);
+    const s = summarizeHaul(g, []);
+    expect(s.missed.map((m) => [m.note, m.timedOut])).toEqual([
+      ['Hết giờ · chưa lên lịch ôn', true],
+      ['Sổng lưới · ôn lại ngày mai', false],
+    ]);
+  });
+
+  it('a session on the pooled clock keeps its copy for timeouts', () => {
+    const g = game([
+      question('q1', { targetId: 'a', targetLabel: 'Tôm sú', correct: false, timedOut: true }),
+    ]);
+    expect(summarizeHaul(g, []).missed[0]).toMatchObject({
+      note: 'Sổng lưới · ôn lại ngày mai',
+      timedOut: false,
+    });
+  });
+
   it('ignores questions without a result', () => {
     const g = game([question('q1', { targetId: 'a', targetLabel: 'Tôm sú' }), question('q2')]);
     expect(summarizeHaul(g, []).title).toBe('1 / 1 loài vào lưới');

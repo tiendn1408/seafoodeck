@@ -156,6 +156,8 @@ export default function PilotApp() {
         : g,
     );
     rememberSession(g.id);
+    // "Chơi lại" stays on #study, so no hash change resets the scroll.
+    window.scrollTo(0, 0);
     location.hash = 'study';
   }
   async function start(
@@ -188,6 +190,8 @@ export default function PilotApp() {
       refreshProgress();
     } catch (e) {
       setError((e as Error).message);
+      // The note sits above the summary, far from the button that was pressed.
+      if (shown.current === 'study') window.scrollTo(0, 0);
     } finally {
       setPending(false);
     }

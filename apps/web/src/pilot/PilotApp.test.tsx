@@ -658,6 +658,75 @@ describe('PilotApp role-aware routes', () => {
     expect(sessionStorage.getItem(TRIAL_SESSION_KEY)).toBeNull();
   });
 
+  it('"Chơi lại" starts the same mode and kind; a failed start keeps the summary', async () => {
+    location.hash = '#study';
+    sessionStorage.setItem(TRIAL_SESSION_KEY, JSON.stringify('s8'));
+    const heard = (id: string, answered: boolean) => ({
+      ...studyGame(id),
+      mode: 'listening',
+      questions: [
+        {
+          id: 'q1',
+          type: 'listening',
+          prompt: 'Nghe và chọn tên',
+          options: [
+            { id: 'o1', label: 'ミドリイガイ' },
+            { id: 'o2', label: 'マダラ' },
+          ],
+          quick: { limitMs: 10000, remainingMs: 10000 },
+          unavailable: false,
+          ...(answered
+            ? {
+                result: {
+                  answered: true,
+                  skipped: false,
+                  correct: true,
+                  selfRated: false,
+                  questionId: 'q1',
+                  targetId: 'i1/listening/ja',
+                  targetLabel: 'ミドリイガイ',
+                  skill: 'listening',
+                  contentVersion: 'rel1',
+                  explanation: '',
+                  correctOption: 'o1',
+                  points: { base: 10, speed: 3 },
+                },
+              }
+            : {}),
+        },
+      ],
+    });
+    routes['GET /auth/me'] = () => json(view('student'));
+    routes['GET /learning/sessions/s8'] = () => json(heard('s8', true));
+    routes['POST /learning/sessions'] = () => json({ message: 'Máy chủ đang bận.' }, 503);
+    const scrollTo = vi.fn();
+    vi.stubGlobal('scrollTo', scrollTo);
+    const host = mount(<PilotApp />);
+    await tick();
+    await tick();
+    expect(host.textContent).toContain('13 điểm');
+    scrollTo.mockClear();
+    await click(button(host, 'Chơi lại'));
+    await tick();
+    expect(host.querySelector('.pilot-error')!.textContent).toContain('Máy chủ đang bận.');
+    expect(host.textContent).toContain('13 điểm');
+    expect(button(host, 'Chơi lại').disabled).toBe(false);
+    // The button is far below the note on a phone.
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+    routes['POST /learning/sessions'] = () => json(heard('s9', false));
+    scrollTo.mockClear();
+    await click(button(host, 'Chơi lại'));
+    await tick();
+    const sent = inits
+      .filter((_, i) => calls[i] === 'POST /learning/sessions')
+      .map((x) => JSON.parse(String(x!.body)));
+    expect(sent).toHaveLength(2);
+    for (const body of sent) expect(body).toMatchObject({ mode: 'listening', kind: 'ja' });
+    expect(host.querySelector('.pilot-error')).toBeNull();
+    expect(host.textContent).toContain('Câu 1 / 1');
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+  });
+
   it('image, lookalike and listening starts ask for a timed session when "Tính giờ" is on; other modes never do', async () => {
     vi.stubGlobal('speechSynthesis', {
       getVoices: () => [{ name: 'Samantha', lang: 'en-US' }],

@@ -1,5 +1,6 @@
 import { DAY } from '../../domain/review';
 import type { Game, ProgressEntry, SessionSummaryResponse } from '../../pilot/api';
+import { isQuickGame } from './quick/quickRound';
 
 /** Review rows the server returned with the game's answers, the latest per target and skill. */
 export function progressOf(game: Game): ProgressEntry[] {
@@ -19,6 +20,8 @@ export type HaulEntry = {
   /** Caught = every graded answer for this target was correct and none was skipped. */
   caught: boolean;
   skipped: boolean;
+  /** Quick rounds: missed only because the clock ran out, which schedules no review. */
+  timedOut: boolean;
   /** Days until the earliest scheduled review, when the server reported one. */
   days: number | null;
   note: string;
@@ -31,6 +34,7 @@ export type HaulSummary = {
 };
 
 export const MISSED_NOTE = 'Sổng lưới · ôn lại ngày mai';
+export const TIMED_OUT_NOTE = 'Hết giờ · chưa lên lịch ôn';
 export const SKIPPED_NOTE = 'Bỏ qua · không lên lịch ôn';
 export const SKIPPED_MATCH_LABEL = 'Ghép tên · bỏ qua';
 /** The target id the server gives a skipped matching question (it has no per-pair items). */
@@ -43,6 +47,7 @@ type Row = {
   skill: string;
   correct: boolean;
   skipped: boolean;
+  timedOut: boolean;
   at: string | undefined;
 };
 
@@ -59,6 +64,7 @@ const caughtNote = (days: number | null) => (days ? `ôn lại sau ${days} ngày
  * (none for trial learners), never the clock or browser storage.
  */
 export function summarizeHaul(game: Game, progress: ProgressEntry[]): HaulSummary {
+  const quick = isQuickGame(game);
   // A provisional self-rating has no real target id yet; when another card of the same species
   // already has one, count it under that target so the species is not listed twice. Only when
   // exactly one real target carries that name: with several it stays a row of its own.
@@ -85,6 +91,7 @@ export function summarizeHaul(game: Game, progress: ProgressEntry[]): HaulSummar
         skill: r.skill,
         correct: i.correct,
         skipped: r.skipped,
+        timedOut: false,
         at: r.at,
       }));
     const hs = r.skill === 'hs';
@@ -101,6 +108,7 @@ export function summarizeHaul(game: Game, progress: ProgressEntry[]): HaulSummar
         skill: r.skill,
         correct: r.correct,
         skipped: r.skipped,
+        timedOut: quick && !!r.timedOut,
         at: r.at,
       },
     ];
@@ -117,10 +125,13 @@ export function summarizeHaul(game: Game, progress: ProgressEntry[]): HaulSummar
         skills: [first.skill],
         caught: false,
         skipped: true,
+        timedOut: false,
         days: null,
         note: '',
       };
-    const wrong = group.some((g) => !g.skipped && !g.correct);
+    const misses = group.filter((g) => !g.skipped && !g.correct);
+    const wrong = misses.length > 0;
+    const timedOut = wrong && misses.every((g) => g.timedOut);
     const caught = group.every((g) => g.correct && !g.skipped);
     // Skipped answers schedule no review, so only call it skipped when nothing was wrong.
     const skipped = !wrong && group.some((g) => g.skipped);
@@ -141,8 +152,15 @@ export function summarizeHaul(game: Game, progress: ProgressEntry[]): HaulSummar
       skills,
       caught,
       skipped,
+      timedOut,
       days,
-      note: caught ? caughtNote(days) : wrong ? MISSED_NOTE : SKIPPED_NOTE,
+      note: caught
+        ? caughtNote(days)
+        : timedOut
+          ? TIMED_OUT_NOTE
+          : wrong
+            ? MISSED_NOTE
+            : SKIPPED_NOTE,
     };
   });
   // A skipped matching question is listed, but it is not a species: it never counts.

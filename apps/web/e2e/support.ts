@@ -195,7 +195,8 @@ export async function start(page: Page, name: string) {
   );
   await page.getByRole('button', { name: new RegExp(name) }).click();
   const game = (await (await response).json()) as Game;
-  await expect(page.locator('.pilot-question')).toBeVisible();
+  // Đoán hình, Dễ nhầm and Nghe have the quick question screen.
+  await expect(page.locator('.pilot-question, .quick-question')).toBeVisible();
   return game;
 }
 /** Rates every remaining flashcard "Đã nhớ" and opens the summary. */

@@ -78,6 +78,7 @@ export function Summary({
   pending,
   bestCombo = 0,
   timedOut = false,
+  quick,
 }: {
   game: Game;
   /** Review rows returned with this session's answers (empty for trial learners). */
@@ -95,6 +96,8 @@ export function Summary({
   bestCombo?: number;
   /** The image-mode clock ran out in this session: say why the open questions count as wrong. */
   timedOut?: boolean;
+  /** A quick round: its score, a replay instead of the review of misses, and the question list. */
+  quick?: { points: number; onReplay: () => void; review: ReactNode };
 }) {
   // When the saving status (the focus target until then) gives way to the title, move focus
   // to the title so keyboard and screen-reader users are not left on a removed element.
@@ -132,19 +135,87 @@ export function Summary({
     answered = scores.filter((s) => s.answered && !s.selfRated),
     wrong = scores.filter((s) => s.answered && !s.correct),
     skipped = scores.filter((s) => s.skipped);
-  const slipped = haul.missed.filter((m) => !m.skipped).length,
-    passed = haul.missed.length - slipped;
+  const passed = haul.missed.filter((m) => m.skipped).length,
+    late = haul.missed.filter((m) => m.timedOut).length,
+    slipped = haul.missed.length - passed - late;
   const lede = !haul.total
     ? 'Mẻ này chưa có câu nào được chấm.'
     : !haul.missed.length
       ? 'Cả mẻ đã vào lưới.'
       : [
           slipped && `${slipped} loài sổng lưới, ôn lại vào ngày mai.`,
+          late && `${late} loài hết giờ, chưa lên lịch ôn.`,
           passed && `${passed} mục bỏ qua, không lên lịch ôn.`,
         ]
           .filter(Boolean)
           .join(' ');
-  const retry = wrong.length > 0 || skipped.length > 0;
+  const retry = !quick && (wrong.length > 0 || skipped.length > 0);
+  const list = entries.length > 0 && (
+    <div className="haul-catch">
+      <ul className="haul-list" aria-label="Các loài trong mẻ">
+        {entries.map((e) =>
+          e.kind === 'matching' ? (
+            <SkippedMatchRow key={e.targetId} entry={e} />
+          ) : (
+            <CatchRow
+              key={e.targetId}
+              entry={e}
+              species={e.kind === 'species' ? lookup(e.label) : null}
+            />
+          ),
+        )}
+      </ul>
+    </div>
+  );
+  // A quick round puts its score and "Chơi lại" ahead of the species, also in reading order.
+  const session = (
+    <div className="haul-session">
+      <h2 className="haul-heading">Tổng kết lượt học</h2>
+      <dl className="haul-figures">
+        <div>
+          <dt>Câu đã trả lời</dt>
+          <dd>{answered.length}</dd>
+        </div>
+        <div>
+          <dt>Đúng lần đầu</dt>
+          <dd>
+            {answered.length
+              ? Math.round((answered.filter((s) => s.correct).length / answered.length) * 100) + '%'
+              : '—'}
+          </dd>
+        </div>
+        <div>
+          <dt>Câu bỏ qua</dt>
+          <dd>{skipped.length}</dd>
+        </div>
+      </dl>
+      {bestCombo >= 2 && <p className="haul-combo">Combo cao nhất: ×{bestCombo}</p>}
+      {!quick && (
+        <p className="haul-fineprint">
+          {scores.filter((s) => s.selfRated).length} thẻ tự đánh giá · không cộng vào tỷ lệ chấm tự
+          động.
+        </p>
+      )}
+      {!answered.length && <p className="haul-fineprint">Chưa có câu chấm tự động được trả lời.</p>}
+      <div className="haul-actions">
+        {quick && (
+          <button type="button" className="btn primary" disabled={pending} onClick={quick.onReplay}>
+            <RotateCcw size={18} aria-hidden="true" />
+            Chơi lại
+          </button>
+        )}
+        {retry && (
+          <button className="btn primary" disabled={pending || !!saveError} onClick={onRetry}>
+            <RotateCcw size={18} aria-hidden="true" />
+            Ôn lỗi và câu bỏ qua
+          </button>
+        )}
+        <a href="#home" className={'btn ' + (retry || quick ? 'secondary' : 'primary')}>
+          Về học tập
+        </a>
+      </div>
+    </div>
+  );
   return (
     <section className="pilot-summary haul" aria-labelledby="haul-title">
       <header className="haul-hero">
@@ -152,71 +223,17 @@ export function Summary({
         <h1 id="haul-title" ref={title} tabIndex={-1} data-focus-target="">
           {haul.title}
         </h1>
+        {quick && <p className="haul-points">{quick.points} điểm</p>}
         <p className="haul-lede">{lede}</p>
         {timedOut && (
           <p className="haul-timeout">Hết giờ: các câu chưa làm tính là chưa chính xác.</p>
         )}
       </header>
-      <div className="haul-sheet">
+      <div className="haul-sheet" data-quick={quick ? '' : undefined}>
         {saveError}
-        {entries.length > 0 && (
-          <div className="haul-catch">
-            <ul className="haul-list" aria-label="Các loài trong mẻ">
-              {entries.map((e) =>
-                e.kind === 'matching' ? (
-                  <SkippedMatchRow key={e.targetId} entry={e} />
-                ) : (
-                  <CatchRow
-                    key={e.targetId}
-                    entry={e}
-                    species={e.kind === 'species' ? lookup(e.label) : null}
-                  />
-                ),
-              )}
-            </ul>
-          </div>
-        )}
-        <div className="haul-session">
-          <h2 className="haul-heading">Tổng kết lượt học</h2>
-          <dl className="haul-figures">
-            <div>
-              <dt>Câu đã trả lời</dt>
-              <dd>{answered.length}</dd>
-            </div>
-            <div>
-              <dt>Đúng lần đầu</dt>
-              <dd>
-                {answered.length
-                  ? Math.round((answered.filter((s) => s.correct).length / answered.length) * 100) +
-                    '%'
-                  : '—'}
-              </dd>
-            </div>
-            <div>
-              <dt>Câu bỏ qua</dt>
-              <dd>{skipped.length}</dd>
-            </div>
-          </dl>
-          {bestCombo >= 2 && <p className="haul-combo">Combo cao nhất: ×{bestCombo}</p>}
-          <p className="haul-fineprint">
-            {scores.filter((s) => s.selfRated).length} thẻ tự đánh giá · không cộng vào tỷ lệ chấm
-            tự động.
-          </p>
-          {!answered.length && (
-            <p className="haul-fineprint">Chưa có câu chấm tự động được trả lời.</p>
-          )}
-          <div className="haul-actions">
-            {retry && (
-              <button className="btn primary" disabled={pending || !!saveError} onClick={onRetry}>
-                <RotateCcw size={18} aria-hidden="true" />
-                Ôn lỗi và câu bỏ qua
-              </button>
-            )}
-            <a href="#home" className={'btn ' + (retry ? 'secondary' : 'primary')}>
-              Về học tập
-            </a>
-          </div>
-        </div>
+        {quick ? session : list}
+        {quick ? list : session}
+        {quick && <div className="haul-review">{quick.review}</div>}
       </div>
     </section>
   );

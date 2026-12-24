@@ -58,7 +58,7 @@ Học viên có tài khoản và khách thử bằng mã mời gửi góp ý b�
 
 ## Giọng máy trên thiết bị
 
-Hồ sơ loài và mặt sau thẻ ghi nhớ có nút **Nghe** với nhãn "Giọng máy, tham khảo" cho tên tiếng Anh, tiếng Nhật và tên khoa học. Giọng này do chính trình duyệt đọc (Web Speech API), ứng dụng không gọi mạng; riêng một số giọng "Google …" trên Chrome máy tính do trình duyệt đọc qua mạng. Giọng không được lưu thành bản thu và không phải bản thu đã duyệt. Nút chỉ hiện khi thiết bị có giọng phù hợp; nếu không có, nút ẩn đi. Khi một tên đã có bản thu đã duyệt thì chỉ hiện trình phát bản thu đó. Câu hỏi Nghe chỉ dùng bản thu đã duyệt, không bao giờ dùng giọng máy. Việc tạo giọng trên Studio được hoãn lại, ghi trong `docs/handoffs/2026-11-26-tts-provider-setup.md`.
+Hồ sơ loài và mặt sau thẻ ghi nhớ có nút **Nghe** với nhãn "Giọng máy, tham khảo" cho tên tiếng Anh, tiếng Nhật và tên khoa học. Giọng này do chính trình duyệt đọc (Web Speech API), ứng dụng không gọi mạng; riêng một số giọng "Google …" trên Chrome máy tính do trình duyệt đọc qua mạng. Giọng không được lưu thành bản thu và không phải bản thu đã duyệt. Nút chỉ hiện khi thiết bị có giọng phù hợp; nếu không có, nút ẩn đi. Khi một tên đã có bản thu đã duyệt thì chỉ hiện trình phát bản thu đó. Câu hỏi Nghe ưu tiên bản thu đã duyệt; khi chưa đủ bản thu thì dùng giọng máy của thiết bị. Việc tạo giọng trên Studio được hoãn lại, ghi trong `docs/handoffs/2026-11-26-tts-provider-setup.md`.
 
 ## Hiệu ứng âm thanh
 
@@ -70,9 +70,17 @@ Khi bật: màn học có bốn âm ngắn (dưới 0,5 giây) do trình duyệt
 
 Màn học có **combo** chỉ để hiển thị, không ảnh hưởng điểm số hay lịch ôn. Thanh học hiện một chip combo khi có từ 2 câu đúng liên tiếp; màn tổng kết có dòng "Combo cao nhất". Ở kết quả Ghép tên, các cặp đúng liên tiếp hiện huy hiệu ×2, ×3 (theo thứ tự hiển thị, chỉ sau khi đã nộp, không có gì thêm cho cặp sai). Câu bỏ qua và thẻ tự đánh giá không làm tăng cũng không làm đứt chuỗi; câu chấm tự động sai thì chuỗi kết thúc và chip biến mất, không có thông báo nào. Ghép tên chỉ có một bộ 3–5 cặp mỗi phiên nên combo của phiên chủ yếu hiện ở các chế độ có nhiều câu hỏi. Hiệu ứng xuất hiện tắt khi thiết bị bật "giảm chuyển động".
 
-## Tính giờ Đoán hình
+## Lượt chơi nhanh: Đoán hình, Dễ nhầm, Nghe
 
-Chỉ áp cho chế độ Đoán hình (Flashcard, Ghép tên, HS, Nghe, Ôn tập và Toàn bộ không đổi). Mỗi phiên có tổng thời gian **15 giây mỗi câu tính cho cả phiên** (3 câu là 45 giây, vòng 5 câu là 75 giây), hiện bằng một thanh đếm ngược `mm:ss` trên thanh học; còn 10 giây thì thanh đổi sang màu ấm (không nhấp nháy, không âm thanh). Vẫn là **một** đồng hồ cho cả phiên, nhưng nó chỉ chạy khi câu đang hiện chưa có kết quả và ảnh của câu đó đã tải xong (hoặc đã báo lỗi, hoặc câu không có ảnh): trong lúc đọc phản hồi sau khi nộp, và trong lúc chờ ảnh của câu đang hiện (kể cả sau khi tạm dừng hoặc tải lại trang), đồng hồ đứng yên, vì nó đo thời gian nhận ra chứ không đo thời gian đọc giải thích hay chờ mạng. **Hết giờ**: câu đang làm dở nộp lựa chọn đang chọn lúc hết giờ (không chọn thì tính sai) và không đổi, nộp hay bỏ qua bằng tay được nữa; các câu còn lại tính sai với lời giải thích "Hết giờ", rồi chuyển sang màn tổng kết có dòng "Hết giờ: các câu chưa làm tính là chưa chính xác." Câu hết giờ tính như câu sai ở mọi nơi (độ chính xác, lịch ôn, làm lại câu sai, combo). Nếu gửi câu hết giờ bị lỗi mạng, màn học hiện thông báo lỗi có nút thử lại (nút "Tiếp tục" cũng thử lại và đưa thông báo vào tầm nhìn) và chỉ sang tổng kết khi mọi câu đã có kết quả. Công tắc **"Tính giờ"** trên thanh học lưu theo máy, mặc định bật; tắt thì không có thanh và không hết giờ, bật lại thì chạy tiếp từ thời gian đã lưu. "Tạm dừng" (rời màn học) hoặc tải lại trang giữ nguyên thời gian còn lại (lưu trên máy theo mã phiên). Server không tự ép giờ: API chỉ nhận cách trả lời `{ timeout: true }` cho câu hình và chấm sai.
+Ba chế độ này chơi theo lượt tối đa 10 câu (ít nhất 3), mỗi câu 4 lựa chọn (3 khi thiếu dữ liệu). **Chạm một lựa chọn là nộp.** Đúng thì tự sang câu sau 1,2 giây; sai thì hiện đáp án, ghi chú nhận diện và chờ "Tiếp". Flashcard, Ghép tên, HS, Ôn tập và Toàn bộ không đổi.
+
+- **Đồng hồ:** mỗi câu có **10 giây riêng**, do server giữ. Giờ chỉ chạy khi ảnh đã hiện hoặc giọng đọc/bản thu bắt đầu phát; ảnh hay giọng không phát được thì câu đó không tính giờ. Server cho thêm 2 giây bù mạng. Tải lại trang hoặc rời màn giữa câu không dừng đồng hồ của câu đó; câu chưa mở thì chưa mất giờ. Hết giờ thì câu tính sai, hiện đáp án và tự sang câu sau 2,5 giây; hết giờ hai câu liên tiếp thì chờ "Tiếp".
+- **Công tắc "Tính giờ"** trên thanh học lưu theo máy, mặc định bật, áp dụng cho lượt mở sau đó. Tắt thì lượt không có đồng hồ và không có điểm tốc độ.
+- **Điểm:** đúng được 10 điểm, cộng 1 điểm cho mỗi giây trọn còn lại (tối đa 9). Sai, hết giờ, bỏ qua được 0, không trừ điểm. Server tính và lưu điểm cùng câu trả lời, nên tải lại không mất. Điểm không ảnh hưởng lịch ôn, mức thành thạo, chuỗi ngày hay huy hiệu.
+- **Làm lại câu sai:** sau câu cuối, các câu sai và hết giờ được hỏi lại (câu bỏ qua thì không), lựa chọn xáo lại, sai nữa thì quay lại cuối hàng. Phần này không đồng hồ, không điểm, không gửi server và không đổi lịch ôn; nút "Xem tổng kết" thoát bất cứ lúc nào. Tải lại trang trong phần này thì vào thẳng tổng kết.
+- **Tổng kết:** tổng điểm, tỷ lệ đúng lần đầu, combo cao nhất, và "Xem lại từng câu" có đáp án, ghi chú, nguồn ảnh. Câu sai được lên lịch ôn; câu chỉ bị hết giờ ghi "Hết giờ · chưa lên lịch ôn". "Chơi lại" mở lượt mới cùng chế độ và cùng loại tên.
+
+**Phiên mở trước khi cập nhật** (sống tối đa 120 phút) giữ màn cũ và quỹ giờ chung cho cả phiên: 15 giây mỗi câu gộp lại, hiện dạng `mm:ss`; hết quỹ thì các câu chưa làm tính là chưa chính xác.
 
 ## Câu HS nhiều bước
 

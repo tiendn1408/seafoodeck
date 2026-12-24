@@ -4,9 +4,7 @@ import type { ApiQuestion, Score } from '../../../pilot/api';
 import { useFeedbackOpen } from '../../feedbackContext';
 import { buzz } from '../../sound/haptics';
 import { playSfx } from '../../sound/sfx';
-
-/** The server opens a timeout's explanation with this; the sheet's own heading says it. */
-const TIMEOUT_LEAD = /^Hết giờ, tính là chưa chính xác\.\s*/;
+import { resultNote } from './quickRound';
 
 /**
  * The result of a quick question, fixed above the tab bar. The live region stays mounted (empty)
@@ -57,7 +55,7 @@ export function FeedbackSheet({
 
   const answer = q.options?.find((o) => o.id === result?.correctOption)?.label;
   const points = result?.points ? result.points.base + result.points.speed : 0;
-  const note = result?.explanation.replace(TIMEOUT_LEAD, '');
+  const note = result && resultNote(result);
   const Icon =
     tone && { skip: SkipForward, timeout: TimerOff, correct: CircleCheck, wrong: CircleX }[tone];
   return (

@@ -13,7 +13,7 @@ import { sessionCombo } from './combo';
 import { Summary } from './HaulSummary';
 import { findSpecies, useSpeciesIndex } from './species';
 import { sessionQueue, withResult, type GameUpdate } from './submitQueues';
-import { isQuickGame } from './quick/quickRound';
+import { isQuickGame, type ReplayKind } from './quick/quickRound';
 import { QuickStudy } from './quick/QuickStudy';
 import { progressOf } from './summary';
 import { usePrefetch } from './usePrefetch';
@@ -49,7 +49,7 @@ export type StudyProps = {
   onRetry: () => void;
   pending: boolean;
   /** Starts a new round of the same mode with names in this language (quick rounds). */
-  onReplay: (kind: 'en' | 'ja' | 'scientific') => void;
+  onReplay: (kind: ReplayKind) => void;
 };
 
 /** Quick rounds have their own screen; every other session keeps the one below. */

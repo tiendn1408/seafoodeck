@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Pause, Timer, TimerOff } from 'lucide-react';
 import { api, type Game } from '../../../pilot/api';
 import { stopAudio } from '../../../pilot/Media';
-import { setFeedbackContext, useFeedbackOpen } from '../../feedbackContext';
 import { FloatRope, type RopeFloat } from '../../FloatRope';
 import { installSoundUnlock } from '../../sound/sfx';
 import { SoundControl } from '../../sound/SoundControl';
@@ -20,7 +19,17 @@ import { setTimerOn, useTimerOn } from '../timerSetting';
 import { usePrefetch } from '../usePrefetch';
 import { useSessionSummary } from '../useSessionSummary';
 import { QuickQuestion } from './QuickQuestion';
-import { advanceDelay, mergeFresh, nextOpen, totalPoints } from './quickRound';
+import { QuickReview } from './QuickReview';
+import {
+  advanceDelay,
+  mergeFresh,
+  missedQuestions,
+  nextOpen,
+  replayKind,
+  totalPoints,
+} from './quickRound';
+import { RetryPhase } from './RetryPhase';
+import { useAutoAdvance } from './useAutoAdvance';
 import { questionClockKey, useQuestionClock } from './useQuestionClock';
 import '../study.css';
 import './quick.css';
@@ -32,39 +41,34 @@ const MILESTONES = [3, 5];
  * A quick round (Đoán hình, Dễ nhầm, Nghe): one tap answers, the result slides up, and the next
  * question follows by itself unless the answer was wrong. Each question has its own server clock.
  */
-export function QuickStudy({ game, userKind, onChange, onRetry, pending }: StudyProps) {
+export function QuickStudy({ game, userKind, onChange, onRetry, onReplay, pending }: StudyProps) {
   const { questions } = game;
   // `fresh`: this question was reached by moving on here, not by opening or reloading the screen.
-  const [step, setStep] = useState(() => ({ at: nextOpen(questions, -1), fresh: false }));
-  const { at, fresh } = step;
+  // `retry`: the questions the retry phase asks again before the summary.
+  const [step, setStep] = useState(() => ({
+    at: nextOpen(questions, -1),
+    fresh: false,
+    retry: [] as string[],
+  }));
+  const { at, fresh, retry } = step;
+  const retrying = retry.length > 0;
   const q = questions[at];
   const [readyFor, setReadyFor] = useState<string | null>(null);
   const clock = useQuestionClock(game.id, q, !!q && readyFor === q.id);
-  const feedbackOpen = useFeedbackOpen();
   const timerOn = useTimerOn();
   const { index: speciesIndex } = useSpeciesIndex(game.releaseId);
   usePrefetch(questions[nextOpen(questions, at)]);
   useEffect(() => installSoundUnlock(), []);
 
-  const latest = useRef(questions);
-  useEffect(() => {
-    latest.current = questions;
-  });
-  const advance = () => {
+  function advance() {
     stopAudio();
-    setStep({ at: nextOpen(latest.current, at), fresh: true });
-  };
-  // Move on by itself. "Góp ý" stops the wait; closing it gives the full wait again, so the
-  // learner sees the result before it goes.
+    const next = nextOpen(questions, at);
+    // Only finishing the last question here opens the retry phase; a reload goes to the summary.
+    const retry = questions[next] ? [] : missedQuestions(questions).map((x) => x.id);
+    setStep({ at: next, fresh: true, retry });
+  }
   const delay = advanceDelay(questions, at);
-  useEffect(() => {
-    if (delay === null || feedbackOpen) return;
-    const timer = setTimeout(() => {
-      stopAudio();
-      setStep({ at: nextOpen(latest.current, at), fresh: true });
-    }, delay);
-    return () => clearTimeout(timer);
-  }, [delay, feedbackOpen, at]);
+  useAutoAdvance(delay, advance);
 
   // A new question (or the summary) starts at the top, with the focus on it.
   const stage = useRef<HTMLDivElement>(null);
@@ -74,21 +78,30 @@ export function QuickStudy({ game, userKind, onChange, onRetry, pending }: Study
     stage.current
       ?.querySelector<HTMLElement>('[data-focus-target]')
       ?.focus({ preventScroll: true });
-  }, [at, fresh]);
-
-  // "Góp ý" attaches the question on screen: ids and the prompt's first line only.
-  const questionId = q?.id;
-  const promptLine = q?.prompt.split('\n', 1)[0].trim();
-  useEffect(() => {
-    setFeedbackContext(
-      questionId ? { sessionId: game.id, questionId, targetLabel: promptLine } : null,
-    );
-    return () => setFeedbackContext(null);
-  }, [game.id, questionId, promptLine]);
+  }, [at, fresh, retrying]);
 
   // Results restored after a reload carry no review rows: a student's summary asks for the days.
   const restored = questions.some((x) => x.result && !x.result.progress?.length);
-  const server = useSessionSummary(game.id, userKind === 'student' && restored && !q);
+  const server = useSessionSummary(game.id, userKind === 'student' && restored && !q && !retrying);
+
+  async function refresh(id: string) {
+    const view = await api<Game>('/learning/sessions/' + game.id);
+    onChange((g) => mergeFresh(g, view));
+    return view.questions.find((x) => x.id === id);
+  }
+
+  if (retrying)
+    return (
+      <RetryPhase
+        game={game}
+        first={retry}
+        onRefresh={refresh}
+        onDone={() => {
+          stopAudio();
+          setStep((s) => ({ ...s, retry: [] }));
+        }}
+      />
+    );
 
   const lookup = (vi: string | undefined) => findSpecies(speciesIndex, game.releaseId, vi);
   const combo = sessionCombo(questions);
@@ -114,7 +127,11 @@ export function QuickStudy({ game, userKind, onChange, onRetry, pending }: Study
           onRetry={onRetry}
           pending={pending}
           bestCombo={combo.best}
-          timedOut={questions.some((x) => x.result?.timedOut)}
+          quick={{
+            points: totalPoints(questions),
+            onReplay: () => onReplay(replayKind(game)),
+            review: <QuickReview questions={questions} />,
+          }}
         />
       </div>
     );
@@ -170,7 +187,7 @@ export function QuickStudy({ game, userKind, onChange, onRetry, pending }: Study
         key={q.id}
         game={game}
         q={q}
-        index={at}
+        label={`Câu ${at + 1} / ${questions.length}`}
         fresh={fresh}
         expired={clock.expired}
         onReady={() => setReadyFor(q.id)}
@@ -179,11 +196,7 @@ export function QuickStudy({ game, userKind, onChange, onRetry, pending }: Study
           adoptServerTime(questionClockKey(game.id, q.id), Math.max(RESYNC_FLOOR_MS, remainingMs))
         }
         onScore={(s) => onChange((g) => withResult(g, game.id, q.id, s))}
-        onRefresh={async () => {
-          const view = await api<Game>('/learning/sessions/' + game.id);
-          onChange((g) => mergeFresh(g, view));
-          return view.questions.find((x) => x.id === q.id);
-        }}
+        onRefresh={() => refresh(q.id)}
         onNext={q.result && delay === null ? advance : undefined}
       />
     </div>

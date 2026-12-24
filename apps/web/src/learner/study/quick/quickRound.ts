@@ -1,4 +1,4 @@
-import type { ApiQuestion, Game } from '../../../pilot/api';
+import type { ApiQuestion, Game, Score } from '../../../pilot/api';
 
 /** How long the sheet of a correct (or skipped) answer stays before the next question. */
 export const CORRECT_MS = 1200;
@@ -39,6 +39,49 @@ export function nextOpen(questions: ApiQuestion[], from: number): number {
   if (after >= 0) return after;
   const any = questions.findIndex((q) => !q.result);
   return any >= 0 ? any : questions.length;
+}
+
+/** The questions the retry phase asks again: wrong or timed out, not skipped or withdrawn. */
+export function missedQuestions(questions: ApiQuestion[]): ApiQuestion[] {
+  return questions.filter(
+    ({ result, unavailable }) => !!result && !result.correct && !result.skipped && !unavailable,
+  );
+}
+
+/** Grades a retried question from its stored result: no points, and never a timeout. */
+export function retryScore({ result }: ApiQuestion, optionId: string): Score | undefined {
+  return (
+    result && {
+      ...result,
+      correct: optionId === result.correctOption,
+      points: undefined,
+      timedOut: undefined,
+    }
+  );
+}
+
+/** The server opens a timeout's explanation with this; the screens say "Hết giờ" themselves. */
+const TIMEOUT_LEAD = /^Hết giờ, tính là chưa chính xác\.\s*/;
+export const resultNote = (result: Score) => result.explanation.replace(TIMEOUT_LEAD, '');
+
+export type ReplayKind = 'en' | 'ja' | 'scientific';
+/** The kind of names "Chơi lại" asks for: listening says it in its target ids. */
+export function replayKind(game: Game): ReplayKind {
+  if (game.mode !== 'listening') return 'en';
+  for (const { result } of game.questions) {
+    const kind = result?.targetId.split('/listening/')[1];
+    if (kind === 'en' || kind === 'ja' || kind === 'scientific') return kind;
+  }
+  return 'en';
+}
+
+export function shuffled<T>(list: T[]): T[] {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
 }
 
 /** Fresh signed URLs from the server; answers this tab already holds stay. */
