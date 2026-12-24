@@ -21,7 +21,7 @@ import { playSfx } from '../../sound/sfx';
 import { buzz } from '../../sound/haptics';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-type How = 'network' | 'conflict' | 'refuse' | 'hold' | 'late';
+type How = 'network' | 'broken' | 'conflict' | 'refuse' | 'hold' | 'late';
 type Post = { qid: string; key: string; answer: Record<string, unknown> };
 let posts: Post[];
 let shown: string[];
@@ -30,6 +30,8 @@ let held: Array<() => void>;
 let serverGame: Game | null;
 /** Server time left in a refused timeout and in `shown` answers. */
 let left: number;
+/** How long the server takes to answer `shown`. */
+let shownDelay: number;
 
 const NAMES = {
   o1: { en: 'Coho salmon', ja: 'ギンザケ' },
@@ -124,6 +126,9 @@ const load = async (host: HTMLElement, type = 'load') => {
   await tick();
 };
 const option = (host: HTMLElement, id: string) => button(host, LABELS[id]);
+/** Every quiet retry of an answer has been made. */
+const retries = () => tick(2000);
+const OFFLINE: How[] = ['network', 'network', 'network'];
 const tap = async (el: HTMLElement) => {
   act(() => el.click());
   await tick();
@@ -139,6 +144,7 @@ beforeEach(() => {
   held = [];
   serverGame = null;
   left = 10000;
+  shownDelay = 0;
   localStorage.clear();
   resetTimerSettingForTests();
   resetServerClockForTests();
@@ -156,7 +162,10 @@ beforeEach(() => {
       const sh = /questions\/(\w+)\/shown$/.exec(path);
       if (sh) {
         shown.push(sh[1]);
-        return Promise.resolve(json({ budgetMs: 10000, usedMs: 10000 - left, remainingMs: left }));
+        const body = { budgetMs: 10000, usedMs: 10000 - left, remainingMs: left };
+        if (shownDelay)
+          return new Promise<Response>((r) => setTimeout(() => r(json(body)), shownDelay));
+        return Promise.resolve(json(body));
       }
       const m = /questions\/(\w+)\/attempts$/.exec(path);
       if (!m) return Promise.resolve(json({ message: 'none' }, 404));
@@ -165,6 +174,7 @@ beforeEach(() => {
       const how = plan[m[1]]?.shift();
       const heard = latest?.questions.find((x) => x.id === m[1])?.type === 'listening';
       if (how === 'network') return Promise.reject(new TypeError('Failed to fetch'));
+      if (how === 'broken') return Promise.resolve(json({ message: 'Máy chủ lỗi.' }, 500));
       if (how === 'conflict')
         return Promise.resolve(json({ message: 'Câu đã nộp; dùng lượt ôn riêng.' }, 409));
       if (how === 'refuse')
@@ -311,22 +321,78 @@ describe('answering', () => {
     expect(posts).toHaveLength(3);
   });
   it('failed submit: note, option still marked, "Gửi lại" resends the same thing', async () => {
-    plan.q1 = ['network'];
+    plan.q1 = [...OFFLINE];
     const host = await open(images(3));
     await load(host);
     await tap(option(host, 'o2'));
+    await retries();
     expect(host.querySelector('[role=alert]')).not.toBeNull();
     expect(option(host, 'o2').className).toContain('selected');
     await tap(option(host, 'o1'));
-    expect(posts).toHaveLength(1);
+    expect(posts).toHaveLength(3);
     await tick(30_000);
     expect(count(host)).toBe('Câu 1 / 3');
-    expect(posts).toHaveLength(1);
+    expect(posts).toHaveLength(3);
     await tap(button(host, 'Gửi lại'));
-    expect(posts).toHaveLength(2);
-    expect(posts[1]).toEqual(posts[0]);
+    expect(posts).toHaveLength(4);
+    expect(posts[3]).toEqual(posts[0]);
     expect(host.querySelector('[role=alert]')).toBeNull();
     expect(sheet(host).textContent).toContain('Đáp án');
+  });
+  it('resends a lost answer quietly after 500 ms and 1500 ms, same body and key', async () => {
+    plan.q1 = ['network', 'network'];
+    const host = await open(images(3));
+    await load(host);
+    await tap(option(host, 'o1'));
+    expect(host.querySelector('[role=alert]')).toBeNull();
+    await tap(option(host, 'o2'));
+    await tick(499);
+    expect(posts).toHaveLength(1);
+    await tick(1);
+    expect(posts).toHaveLength(2);
+    await tick(1499);
+    expect(posts).toHaveLength(2);
+    expect(host.querySelector('[role=alert]')).toBeNull();
+    await tick(1);
+    expect(posts).toHaveLength(3);
+    expect(posts[1]).toEqual(posts[0]);
+    expect(posts[2]).toEqual(posts[0]);
+    expect(sheet(host).textContent).toContain('Chính xác!');
+  });
+  it('an HTTP error is not resent by itself', async () => {
+    plan.q1 = ['broken'];
+    const host = await open(images(3));
+    await load(host);
+    await tap(option(host, 'o1'));
+    expect(host.querySelector('[role=alert]')!.textContent).toContain('Máy chủ lỗi.');
+    await tick(30_000);
+    expect(posts).toHaveLength(1);
+  });
+  it('a retry waiting, or a request failing, after unmount sends nothing more', async () => {
+    plan.q1 = ['network'];
+    const first = await open(images(3));
+    await load(first);
+    await tap(option(first, 'o1'));
+    unmountAll();
+    expect(vi.getTimerCount()).toBe(0);
+    await tick(10_000);
+    expect(posts).toHaveLength(1);
+    const real = vi.mocked(fetch).getMockImplementation()!;
+    let fail = () => {};
+    vi.mocked(fetch).mockImplementation((url, init) =>
+      String(url).endsWith('/attempts')
+        ? (posts.push({ qid: 'q1', key: '', answer: {} }),
+          new Promise<Response>((_, no) => (fail = () => no(new TypeError('Failed to fetch')))))
+        : real(url, init),
+    );
+    const host = await open(images(3));
+    await load(host);
+    await tap(option(host, 'o1'));
+    expect(posts).toHaveLength(2);
+    unmountAll();
+    fail();
+    await tick(10_000);
+    expect(posts).toHaveLength(2);
   });
   it('a final 409 reads the session back and shows the stored result', async () => {
     plan.q1 = ['conflict'];
@@ -342,10 +408,11 @@ describe('answering', () => {
     expect(latest.questions[0].result?.correct).toBe(true);
   });
   it('a failed send focuses the note; a result that lands anyway replaces the note', async () => {
-    plan.q1 = ['network'];
+    plan.q1 = [...OFFLINE];
     const host = await open(images(3));
     await load(host);
     await tap(option(host, 'o2'));
+    await retries();
     const note = host.querySelector('[role=alert]')!;
     expect(document.activeElement).toBe(note);
     // Another path (a refreshed view) brings the stored result while the note is up.
@@ -458,6 +525,38 @@ describe('the clock', () => {
     await load(host);
     await tap(option(host, 'o1'));
     expect(sheet(host).textContent).toContain('Hết giờ');
+  });
+  it('a slow answer to shown does not give the time back', async () => {
+    shownDelay = 4000;
+    const host = await open(images(3));
+    await load(host);
+    await tick(3900);
+    expect(clock(host)).toBe('7 giây');
+    await tick(100);
+    expect(clock(host)).toBe('6 giây');
+  });
+  it('stands still from the tap: while sending, after a failure, on resending and answered', async () => {
+    plan.q1 = [...OFFLINE, 'hold'];
+    const host = await open(images(3));
+    await load(host);
+    await tick(3000);
+    expect(clock(host)).toBe('7 giây');
+    await tap(option(host, 'o2'));
+    await tick(1500);
+    expect(clock(host)).toBe('7 giây');
+    await tick(30_000);
+    expect(host.querySelector('[role=alert]')).not.toBeNull();
+    expect(clock(host)).toBe('7 giây');
+    await tap(button(host, 'Gửi lại'));
+    await tick(1000);
+    expect(clock(host)).toBe('7 giây');
+    held[0]();
+    await tick();
+    expect(sheet(host).textContent).toContain('Đáp án');
+    expect(clock(host)).toBe('7 giây');
+    // The next question has its own time.
+    await tap(button(host, 'Tiếp'));
+    expect(clock(host)).toBe('10 giây');
   });
   it('starts only once the image has loaded', async () => {
     const host = await open(images(3));

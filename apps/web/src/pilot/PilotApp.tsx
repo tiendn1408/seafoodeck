@@ -75,6 +75,8 @@ export default function PilotApp() {
     [mustChange, setMustChange] = useState(false);
   const [game, setGame] = useState<Game | null>(null),
     [pending, setPending] = useState(false),
+    // The session "Chơi lại" opened.
+    [replayed, setReplayed] = useState<string | undefined>(),
     [libraryView, setLibraryView] = useState<LibraryView>(LIBRARY_START);
   // The route on screen, and a hash change we undo ourselves (it must not count as navigation).
   const shown = useRef(route);
@@ -140,7 +142,7 @@ export default function PilotApp() {
   useEffect(() => {
     if (!permitted) location.replace('#home');
   }, [permitted]);
-  // Only students have server-side progress; trial tabs keep the tab's session id.
+  // Only students have server-side progress. Every kind keeps the tab's session id (see above).
   const student = kind === 'student';
   function opened(g: Game) {
     // Reopening the session this tab already holds keeps answers whose save is still queued.
@@ -167,6 +169,7 @@ export default function PilotApp() {
     reviewOf?: string,
     reviewTargets?: { targetId: string; skill: string }[],
     limit?: number,
+    replay = false,
   ) {
     // Kinds without the study route never open a learning session.
     if (!canStudy) return;
@@ -187,6 +190,7 @@ export default function PilotApp() {
           : {}),
       });
       opened(next);
+      if (replay) setReplayed(next.id);
       refreshProgress();
     } catch (e) {
       setError((e as Error).message);
@@ -477,7 +481,10 @@ export default function PilotApp() {
                   userKind={student ? 'student' : 'trial'}
                   onChange={changeGame}
                   onRetry={() => start('review', undefined, 'en', game.id)}
-                  onReplay={(kind) => start(game.mode, undefined, kind)}
+                  onReplay={(kind) =>
+                    start(game.mode, undefined, kind, undefined, undefined, undefined, true)
+                  }
+                  replayed={replayed === game.id}
                   pending={pending}
                 />
               ) : (

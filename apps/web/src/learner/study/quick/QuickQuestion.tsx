@@ -19,7 +19,7 @@ import { sendAnswer } from '../submitQueues';
 import { FeedbackSheet } from './FeedbackSheet';
 import { OtherNames } from './OtherNames';
 import { QuickPhoto } from './QuickPhoto';
-import { optionColumns, TAP_GUARD_MS } from './quickRound';
+import { ANSWER_RETRY_MS, optionColumns, TAP_GUARD_MS } from './quickRound';
 
 /** Gap kept between the correct option and the sheet. */
 const SHEET_GAP = 10;
@@ -28,8 +28,9 @@ type Sent = { answer: Record<string, unknown>; key: string };
 
 /**
  * One question of a quick round: a tap on an option is the answer. Exactly one answer is on its
- * way at a time, whether from a tap or from the clock running out; a failed one stays on screen
- * and is sent again as it was. Must be keyed per question asked.
+ * way at a time, whether from a tap or from the clock running out; one the network lost is sent
+ * again quietly, then stays on screen for the learner to resend, always as it was. Must be keyed
+ * per question asked.
  */
 export function QuickQuestion({
   game,
@@ -38,6 +39,7 @@ export function QuickQuestion({
   fresh,
   expired,
   onReady,
+  onSending,
   onResync,
   onScore,
   onPick,
@@ -54,6 +56,8 @@ export function QuickQuestion({
   expired: boolean;
   /** The photo is on screen, or the voice has started: the clock may run. */
   onReady: () => void;
+  /** An answer is on its way: from here on the time shown stands still, until `onResync`. */
+  onSending?: () => void;
   /** The server refused a timeout: it still had this much time left. */
   onResync: (remainingMs: number) => void;
   onScore: (s: Score) => void;
@@ -89,15 +93,39 @@ export function QuickQuestion({
     return () => clearTimeout(timer);
   }, [fresh]);
 
+  // Leaving the screen cancels the resend being waited for, and any later one.
+  const alive = useRef(true);
+  const resend = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      clearTimeout(resend.current);
+    };
+  }, []);
+  async function deliver(sent: Sent): Promise<Score> {
+    for (let tries = 0; ; tries++) {
+      try {
+        return await sendAnswer({ gameId: game.id, questionId: q.id, ...sent });
+      } catch (e) {
+        const lost = (e as ApiError).status === 0;
+        if (!lost || !alive.current || tries >= ANSWER_RETRY_MS.length) throw e;
+        await new Promise<void>((r) => {
+          resend.current = setTimeout(r, ANSWER_RETRY_MS[tries]);
+        });
+      }
+    }
+  }
   async function send(sent: Sent) {
     if (sending.current || result) return;
     sending.current = true;
     setBusy(true);
     setFailed(null);
+    onSending?.();
     // The voice must not talk over the result sound (nor start the clock any more).
     stopAudio();
     try {
-      onScore(await sendAnswer({ gameId: game.id, questionId: q.id, ...sent }));
+      onScore(await deliver(sent));
     } catch (e) {
       const { status, remainingMs, message } = e as ApiError;
       if (status === 409 && remainingMs !== undefined) {

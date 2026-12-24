@@ -41,7 +41,15 @@ const MILESTONES = [3, 5];
  * A quick round (Đoán hình, Dễ nhầm, Nghe): one tap answers, the result slides up, and the next
  * question follows by itself unless the answer was wrong. Each question has its own server clock.
  */
-export function QuickStudy({ game, userKind, onChange, onRetry, onReplay, pending }: StudyProps) {
+export function QuickStudy({
+  game,
+  userKind,
+  onChange,
+  onRetry,
+  onReplay,
+  pending,
+  replayed = false,
+}: StudyProps) {
   const { questions } = game;
   // `fresh`: this question was reached by moving on here, not by opening or reloading the screen.
   // `retry`: the questions the retry phase asks again before the summary.
@@ -79,6 +87,13 @@ export function QuickStudy({ game, userKind, onChange, onRetry, onReplay, pendin
       ?.querySelector<HTMLElement>('[data-focus-target]')
       ?.focus({ preventScroll: true });
   }, [at, fresh, retrying]);
+  // After "Chơi lại" the button is gone. Not `fresh`: the first voice still waits for a tap.
+  useEffect(() => {
+    if (replayed)
+      stage.current
+        ?.querySelector<HTMLElement>('[data-focus-target]')
+        ?.focus({ preventScroll: true });
+  }, [replayed]);
 
   // Results restored after a reload carry no review rows: a student's summary asks for the days.
   const restored = questions.some((x) => x.result && !x.result.progress?.length);
@@ -191,10 +206,12 @@ export function QuickStudy({ game, userKind, onChange, onRetry, onReplay, pendin
         fresh={fresh}
         expired={clock.expired}
         onReady={() => setReadyFor(q.id)}
-        onResync={(remainingMs) =>
+        onSending={() => clock.hold(true)}
+        onResync={(remainingMs) => {
+          clock.hold(false);
           // At least a second, whatever the server says, so a refusal cannot loop.
-          adoptServerTime(questionClockKey(game.id, q.id), Math.max(RESYNC_FLOOR_MS, remainingMs))
-        }
+          adoptServerTime(questionClockKey(game.id, q.id), Math.max(RESYNC_FLOOR_MS, remainingMs));
+        }}
         onScore={(s) => onChange((g) => withResult(g, game.id, q.id, s))}
         onRefresh={() => refresh(q.id)}
         onNext={q.result && delay === null ? advance : undefined}

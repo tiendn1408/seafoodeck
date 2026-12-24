@@ -121,7 +121,9 @@ const retryable = (e: unknown) => {
  * Tells the server the question is on screen (its image settled), once per question; a network
  * or server failure is retried quietly while someone still wants it. Answering never waits for
  * it. The answer's clock is adopted under `clockKey`: the session's own clock, or one question's
- * in a quick round. Returns the release of this caller's interest.
+ * in a quick round. The server measured it some time during the request, so the whole time that
+ * attempt took is taken off: the display may run a little ahead of the server (a timeout sent too
+ * early is refused and resyncs) but never behind it. Returns the release of this caller's interest.
  */
 export function reportShown(
   gameId: string,
@@ -140,13 +142,14 @@ export function reportShown(
   const send = () => {
     l.timer = undefined;
     l.inFlight = true;
+    const sentAt = Date.now();
     api<SessionClock>(`/learning/sessions/${gameId}/questions/${questionId}/shown`, {}).then(
       (c) => {
         l.inFlight = false;
         shownDone.add(key);
         loops.delete(key);
         if (l.users > 0 && typeof c?.remainingMs === 'number')
-          adoptServerTime(clockKey, c.remainingMs);
+          adoptServerTime(clockKey, c.remainingMs - Math.max(0, Date.now() - sentAt));
       },
       (e) => {
         l.inFlight = false;

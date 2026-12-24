@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { reportShown, resetServerClockForTests, SHOWN_RETRY_MS } from './serverClock';
+import { act } from 'react';
+import { mount, unmountAll } from '../testDom';
+import {
+  reportShown,
+  resetServerClockForTests,
+  SHOWN_RETRY_MS,
+  useServerClock,
+} from './serverClock';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 let calls: string[];
@@ -22,6 +29,7 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
+  unmountAll();
   resetServerClockForTests();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -80,5 +88,47 @@ describe('reportShown', () => {
     await vi.advanceTimersByTimeAsync(60000);
     expect(calls).toHaveLength(1);
     release();
+  });
+});
+
+describe('a slow answer to shown', () => {
+  const VIEW = { budgetMs: 10000, usedMs: 0, remainingMs: 10000 };
+  const Probe = () => <output>{useServerClock('g1', VIEW, true)?.remainingMs}</output>;
+  const after = (ms: number, remainingMs: number) => () =>
+    new Promise<Response>((r) =>
+      setTimeout(() => r(json({ budgetMs: 10000, usedMs: 10000 - remainingMs, remainingMs })), ms),
+    );
+  const tick = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const left = (host: HTMLElement) => Number(host.textContent);
+
+  it('is corrected by the time the request took', async () => {
+    answers.push(after(4000, 10000));
+    const host = mount(<Probe />);
+    reportShown('g1', 'a');
+    await tick(3999);
+    expect(left(host)).toBeGreaterThan(6000);
+    await tick(1);
+    expect(left(host)).toBe(6000);
+  });
+  it('never goes below zero', async () => {
+    answers.push(after(4000, 3000));
+    const host = mount(<Probe />);
+    reportShown('g1', 'a');
+    await tick(4000);
+    expect(left(host)).toBe(0);
+  });
+  it('after a lost answer, only the delay of the attempt that landed counts', async () => {
+    // The first request reached the server (stamped at 0 s) but its answer was lost after 2 s;
+    // the second leaves at 3 s, so the server says 7 s are left, and takes 1 s to come back.
+    answers.push(
+      () => new Promise<Response>((_, no) => setTimeout(() => no(new TypeError('lost')), 2000)),
+      after(1000, 7000),
+    );
+    const host = mount(<Probe />);
+    reportShown('g1', 'a');
+    await tick(2000 + SHOWN_RETRY_MS[0]);
+    expect(calls).toHaveLength(2);
+    await tick(1000);
+    expect(left(host)).toBe(6000);
   });
 });

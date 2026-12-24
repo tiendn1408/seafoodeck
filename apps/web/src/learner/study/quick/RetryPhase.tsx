@@ -10,8 +10,9 @@ const noop = () => {};
 
 /**
  * "Làm lại câu sai", after the last question of a round: what was missed is asked again until it
- * is right. Graded here from the stored results; nothing is sent, timed or scored, and the game
- * stays as it is. `first` is only read on mount, `questions` on every render (fresh photo URLs).
+ * is right. Graded here from the stored results; nothing is sent, timed or scored, and the game's
+ * results stay as they are. `first` is read on mount only; the questions come from `game` on every
+ * render, so a refreshed photo URL shows at once.
  */
 export function RetryPhase({
   game,

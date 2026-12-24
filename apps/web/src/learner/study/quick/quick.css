@@ -1,7 +1,8 @@
 /*
  * Quick rounds (Đoán hình, Dễ nhầm, Nghe): the whole question fits one screen. The photo takes
  * whatever height the header, the clock and the options leave, never under 200px (a very short
- * screen then scrolls), and is always shown whole: tails and heads are what tells species apart. Colours are the study frame's --s-* values.
+ * screen then scrolls), and is always shown whole: tails and heads are what tells species apart.
+ * Colours are the study frame's --s-* values.
  */
 .shell:has(.quick) .shell-main,
 .study-stage:has(.quick) {

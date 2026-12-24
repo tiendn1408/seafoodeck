@@ -50,6 +50,8 @@ export type StudyProps = {
   pending: boolean;
   /** Starts a new round of the same mode with names in this language (quick rounds). */
   onReplay: (kind: ReplayKind) => void;
+  /** This round was opened by "Chơi lại": its first question takes the focus. */
+  replayed?: boolean;
 };
 
 /** Quick rounds have their own screen; every other session keeps the one below. */

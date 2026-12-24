@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { ApiQuestion, SessionClock } from '../../../pilot/api';
 import { isClockRunning, reportShown, useServerClock } from '../serverClock';
 
@@ -24,12 +24,16 @@ function clockOf(quick: ApiQuestion['quick']): SessionClock | undefined {
  * has started: only then is the question reported shown and charged. A question the server
  * already charges (a reload, or coming back to the screen) keeps running without `ready`; an
  * image then still waits for its photo before it expires, a listening question does not.
+ *
+ * `hold(true)` stops the displayed time once the question's answer is on its way; it stays, also
+ * under the result, until `hold(false)` (a refused timeout). Only the display: the clock itself
+ * runs on, as the server's does.
  */
 export function useQuestionClock(
   gameId: string,
   question: ApiQuestion | undefined,
   ready: boolean,
-): { remainingMs: number | null; expired: boolean } {
+): { remainingMs: number | null; expired: boolean; hold: (on: boolean) => void } {
   const questionId = question?.id ?? '';
   const key = questionClockKey(gameId, questionId);
   const clock = clockOf(question?.quick);
@@ -41,5 +45,14 @@ export function useQuestionClock(
     () => (live ? reportShown(gameId, questionId, key) : undefined),
     [live, gameId, questionId, key],
   );
-  return { remainingMs: timer?.remainingMs ?? null, expired: live && !!timer?.expired };
+  const remainingMs = timer?.remainingMs ?? null;
+  const [held, setHeld] = useState<{ key: string; remainingMs: number | null } | null>(null);
+  // Sending a failed answer again keeps the time of the first tap.
+  const hold = (on: boolean) =>
+    setHeld((h) => (!on ? null : h?.key === key ? h : { key, remainingMs }));
+  return {
+    remainingMs: held?.key === key ? held.remainingMs : remainingMs,
+    expired: live && !!timer?.expired,
+    hold,
+  };
 }

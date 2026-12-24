@@ -583,7 +583,7 @@ describe('PilotApp role-aware routes', () => {
       expect(host.textContent).not.toContain('Mở lượt mới từ trang Học.');
       expect(host.querySelector('.study, .haul')).not.toBeNull();
     });
-    it('logout clears it, and a later sign-in never tries the previous id', async () => {
+    it('logout clears it', async () => {
       sessionStorage.setItem(TRIAL_SESSION_KEY, JSON.stringify('old'));
       routes['GET /auth/me'] = () => json(view('student'));
       routes['POST /auth/logout'] = () => json(view('guest'));
@@ -594,6 +594,48 @@ describe('PilotApp role-aware routes', () => {
       await click(button(host, 'Đăng xuất'));
       await tick();
       expect(sessionStorage.getItem(TRIAL_SESSION_KEY)).toBeNull();
+    });
+    it('keeps the id on a 500, so another reload can still open it', async () => {
+      location.hash = '#study';
+      sessionStorage.setItem(TRIAL_SESSION_KEY, JSON.stringify('s5'));
+      routes['GET /auth/me'] = () => json(view('student'));
+      routes['GET /me/home'] = () => json(meHome('s9'));
+      routes['GET /learning/sessions/s5'] = () => json({ message: 'Máy chủ lỗi.' }, 500);
+      const host = mount(<PilotApp />);
+      await tick();
+      await tick();
+      expect(host.querySelector('.pilot-error')!.textContent).toContain('Máy chủ lỗi.');
+      expect(calls).not.toContain('GET /learning/sessions/s9');
+      expect(JSON.parse(sessionStorage.getItem(TRIAL_SESSION_KEY)!)).toBe('s5');
+    });
+    it('a restore still in flight at logout never opens the game', async () => {
+      location.hash = '#study';
+      sessionStorage.setItem(TRIAL_SESSION_KEY, JSON.stringify('s5'));
+      routes['GET /auth/me'] = () => json(view('student'));
+      routes['GET /me/home'] = () => json(meHome(null));
+      routes['POST /auth/logout'] = () => json(view('guest', { userId: undefined }));
+      routes['POST /auth/login'] = () => json(realLogin('student'));
+      let answer!: () => void;
+      const gate = new Promise<void>((r) => (answer = r));
+      routes['GET /learning/sessions/s5'] = () => gate.then(() => json(studyGame('s5')));
+      const host = mount(<PilotApp />);
+      await tick();
+      expect(calls).toContain('GET /learning/sessions/s5');
+      await click(button(host, 'Đăng xuất'));
+      await tick();
+      answer();
+      await tick();
+      expect(sessionStorage.getItem(TRIAL_SESSION_KEY)).toBeNull();
+      // Nor for whoever signs in next in this tab.
+      setValue(field(host, 'Email hoặc tên đăng nhập'), 'khac');
+      setValue(field(host, 'Mật khẩu'), 'dummy-pass-123');
+      await submit(host);
+      await tick();
+      location.hash = '#study';
+      await tick();
+      await tick();
+      expect(host.querySelector('.study')).toBeNull();
+      expect(host.textContent).toContain('Mở lượt mới từ trang Học.');
     });
     it('a form sign-in drops an id left by someone else in the tab', async () => {
       sessionStorage.setItem(TRIAL_SESSION_KEY, JSON.stringify('old'));
@@ -673,6 +715,7 @@ describe('PilotApp role-aware routes', () => {
             { id: 'o1', label: 'ミドリイガイ' },
             { id: 'o2', label: 'マダラ' },
           ],
+          voice: { kind: 'ja', text: 'ミドリイガイ' },
           quick: { limitMs: 10000, remainingMs: 10000 },
           unavailable: false,
           ...(answered
@@ -701,10 +744,21 @@ describe('PilotApp role-aware routes', () => {
     routes['POST /learning/sessions'] = () => json({ message: 'Máy chủ đang bận.' }, 503);
     const scrollTo = vi.fn();
     vi.stubGlobal('scrollTo', scrollTo);
+    const speak = vi.fn();
+    vi.stubGlobal('SpeechSynthesisUtterance', class {});
+    vi.stubGlobal('speechSynthesis', {
+      getVoices: () => [{ name: 'Kyoko', lang: 'ja-JP', voiceURI: 'k' }],
+      speak,
+      cancel: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    });
     const host = mount(<PilotApp />);
     await tick();
     await tick();
     expect(host.textContent).toContain('13 điểm');
+    // Reopening a session moves no focus.
+    expect(document.activeElement).toBe(document.body);
     scrollTo.mockClear();
     await click(button(host, 'Chơi lại'));
     await tick();
@@ -725,6 +779,11 @@ describe('PilotApp role-aware routes', () => {
     expect(host.querySelector('.pilot-error')).toBeNull();
     expect(host.textContent).toContain('Câu 1 / 1');
     expect(scrollTo).toHaveBeenCalledWith(0, 0);
+    // The button is gone: the focus is on the new question, whose voice still waits for a tap.
+    expect(document.activeElement).toBe(host.querySelector('.quick-question'));
+    await tick();
+    expect(button(host, 'Nghe')).toBeTruthy();
+    expect(speak).not.toHaveBeenCalled();
   });
 
   it('image, lookalike and listening starts ask for a timed session when "Tính giờ" is on; other modes never do', async () => {

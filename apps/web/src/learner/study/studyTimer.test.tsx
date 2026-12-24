@@ -22,7 +22,7 @@ let serverGame: Game | null;
 let plan: Record<string, Array<'network' | 'conflict' | 'skip' | 'hold' | 'refuse' | 'forced'>>;
 /** Server time left in a refused timeout (409) and in `shown` answers. */
 let serverLeft: number;
-let shownPlan: Array<'network'>;
+let shownPlan: Array<'network' | 'hold'>;
 let shownCalls: string[];
 let held: Array<() => void>;
 let warnings: string[];
@@ -100,11 +100,12 @@ beforeEach(() => {
       const sh = /^\/learning\/sessions\/g1\/questions\/(\w+)\/shown$/.exec(path);
       if (sh) {
         shownCalls.push(sh[1]);
-        if (shownPlan.shift() === 'network')
-          return Promise.reject(new TypeError('Failed to fetch'));
-        return Promise.resolve(
-          json({ budgetMs: 45000, usedMs: 45000 - serverLeft, remainingMs: serverLeft }),
-        );
+        const how = shownPlan.shift();
+        if (how === 'network') return Promise.reject(new TypeError('Failed to fetch'));
+        const body = { budgetMs: 45000, usedMs: 45000 - serverLeft, remainingMs: serverLeft };
+        if (how === 'hold')
+          return new Promise<Response>((resolve) => held.push(() => resolve(json(body))));
+        return Promise.resolve(json(body));
       }
       const m = /^\/learning\/sessions\/g1\/questions\/(\w+)\/attempts$/.exec(path);
       if (m) {
@@ -726,6 +727,19 @@ describe('Study timer: server clock (timed session)', () => {
     settleImage(host);
     await flush();
     expect(shownCalls).toEqual(['a', 'b']);
+  });
+
+  it('a slow answer to shown does not give the time back', async () => {
+    serverLeft = 45000;
+    shownPlan = ['hold'];
+    const host = await start(timedGame([image('a'), image('b'), image('c')]));
+    settleImage(host);
+    await flush();
+    advance(4000);
+    expect(clock(host)).toBe('00:41');
+    await act(async () => held.shift()!());
+    await flush();
+    expect(clock(host)).toBe('00:41');
   });
 
   it('does not pause on a hidden page, nor while "Góp ý" is open', async () => {

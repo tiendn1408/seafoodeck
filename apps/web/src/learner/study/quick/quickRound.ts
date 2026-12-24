@@ -7,6 +7,9 @@ export const TIMEOUT_MS = 2500;
 /** Answer taps this soon after a new question are ignored: they were meant for the last one. */
 export const TAP_GUARD_MS = 300;
 
+/** Quiet resends of an answer the network lost, before the learner is told. */
+export const ANSWER_RETRY_MS = [500, 1500];
+
 /** A quick round: every question carries its own `quick` marker (older sessions have none). */
 export function isQuickGame(game: Game): boolean {
   return game.questions.length > 0 && game.questions.every((q) => !!q.quick);
