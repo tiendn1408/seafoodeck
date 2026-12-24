@@ -1,10 +1,17 @@
 /**
- * Server clock for timed image sessions. Time is charged only while a question is on screen:
- * from its `shownAt` (reported by the browser once the image is loaded and visible) to its answer,
- * or to `now` while it is still open. Feedback screens and image loading are not charged for a
- * question reported shown. A question answered without `shownAt` (old or modified web that never
- * calls `shown`) is charged from the previous answer (or session creation) to its own answer, so
- * skipping `shown` cannot buy extra time.
+ * Server clocks of timed sessions.
+ *
+ * Pooled (image and lookalike sessions without quick markers): one budget for the whole session.
+ * Time is charged only while a question is on screen: from its `shownAt` (reported by the browser
+ * once the image is loaded and visible) to its answer, or to `now` while it is still open.
+ * Feedback screens and image loading are not charged for a question reported shown. A question
+ * answered without `shownAt` (old or modified web that never calls `shown`) is charged from the
+ * previous answer (or session creation) to its own answer, so skipping `shown` cannot buy extra
+ * time in a pooled session.
+ *
+ * Quick rounds (image, lookalike, listening): each question has its own `QUICK_LIMIT_MS`, charged
+ * from its `shownAt` (photo visible, or sound started) and never from another question. One never
+ * reported shown is not on the clock: its answer is graded however late, without speed points.
  */
 export const PER_QUESTION_MS = 15_000;
 /** Per question in a quick round (image, lookalike, listening), clocked one question at a time. */
@@ -81,11 +88,12 @@ export function quickPoints(
 }
 
 /**
- * What to do with a submission on a timed session. An answer past budget + grace becomes a
- * timeout whatever it carries; a client timeout is refused while more than 3 s remain. The rule is
- * the same for a never-shown question (charged by the fallback in `usedMs`; quick rounds do not ask
- * for a verdict on those), so a lost `shown` or a
- * client clock ending a little early can never leave a session stuck refusing every timeout.
+ * What to do with a submission, given the clock it runs on (pooled, or one quick question's). An
+ * answer past budget + grace becomes a timeout whatever it carries; a client timeout is refused
+ * while more than 3 s remain. In a pooled session a never-shown question follows the same rule,
+ * charged by the fallback in `usedMs`, so a lost `shown` or a client clock ending a little early
+ * can never leave the session stuck refusing every timeout. For a quick question the caller asks
+ * for no verdict when it was never shown, nor for an explicit skip.
  */
 export function verdict(clock: Clock, kind: 'answer' | 'timeout'): Verdict {
   if (kind === 'answer')
@@ -94,8 +102,9 @@ export function verdict(clock: Clock, kind: 'answer' | 'timeout'): Verdict {
 }
 
 /**
- * Budget of a new session: only image and lookalike modes with `timed` asked for are timed.
- * Null = untimed.
+ * Pooled budget of a new session without quick markers: only image and lookalike modes with
+ * `timed` asked for have one. Null = untimed. Quick rounds do not use it: they store
+ * `QUICK_LIMIT_MS` per question.
  */
 export function budgetFor(mode: string, timed: boolean, types: string[]): number | null {
   const images = types.filter((t) => t === 'image').length;

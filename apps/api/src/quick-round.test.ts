@@ -267,6 +267,20 @@ test('wrong and skip earn nothing; a skip reveals no names; untimed correct has 
   await assert.rejects(untimed.shown(1), BadRequestException);
 });
 
+for (const mode of ['image', 'listening'])
+  test(`${mode}: a skip stays a skip however late, never a timeout`, async () => {
+    const r = await round(mode);
+    await r.shown(0);
+    r.time.now += 60_000;
+    const skip = await r.submit(0, { skip: true });
+    assert.equal(skip.skipped, true);
+    assert.equal(skip.timedOut, undefined);
+    assert.deepEqual(skip.points, { base: 0, speed: 0 });
+    assert.ok(!('optionNames' in skip) && !('correctOption' in skip));
+    assert.equal(r.h.progress.length, 0);
+    assert.equal(r.h.sessionLogs.get(r.id)!.timedOutCount, 0);
+  });
+
 test('never shown: a late answer is graded normally without speed; a timeout is accepted', async () => {
   const r = await round();
   r.time.now += 300_000;

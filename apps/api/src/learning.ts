@@ -1107,11 +1107,13 @@ export class Learning {
     // Timed sessions: the server clock decides. A late answer (any content) becomes a timeout; a
     // client timeout while time remains is refused with the remaining time to resync. A quick
     // question never reported shown (photo or sound not ready) was never on the clock: no verdict.
+    // Neither for an explicit skip of a quick question: it scores nothing either way, so a late
+    // one stays a skip.
     let forced = false;
     const clock = unavailable
       ? undefined
       : (quickClock(row, now) ?? this.clock(s, now, questionId));
-    if (clock && (!q.quick || row.shownAt)) {
+    if (clock && (!q.quick || (row.shownAt && answer.skip !== true))) {
       const kind = answer.timeout === true && answer.skip !== true ? 'timeout' : 'answer';
       const v = verdict(clock, kind);
       if (v === 'rejectTimeout')
