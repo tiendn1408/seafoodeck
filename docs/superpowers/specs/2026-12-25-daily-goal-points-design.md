@@ -31,20 +31,22 @@ Mọi con số và chi tiết còn lại là đề xuất, gom ở mục "Đề 
 |---|---|---|
 | Chuỗi ngày (đã có) | Có học hôm nay không | Trả lời 1 câu |
 | Mục tiêu ngày | Học đủ nhiều chưa | Trả lời đủ số câu |
-| Điểm và cấp | Nhớ chính xác tới đâu | Trả lời đúng |
+| Điểm và cấp | Nhớ chính xác tới đâu | Trả lời đúng (flashcard cho điểm nhỏ vì đã học) |
 
 Chuỗi ngày không phụ thuộc mục tiêu. Duolingo tách hai thứ này và giữ được thêm 3,3% người học sau 14 ngày (blog.duolingo.com/improving-the-streak).
 
 ## Điểm
 - Mọi kiểu bài: **10 điểm mỗi câu đúng**. Ghép tên tính theo từng cặp đúng. HS tính theo hồ sơ. Ôn tập và ôn lỗi cũng tính.
 - Đoán hình, Dễ nhầm, Nghe: cộng điểm tốc độ 0–9 như Đợt 1.
-- Flashcard tự chấm: 0 điểm. Bỏ qua, hết giờ, sai: 0 điểm. Vòng "Làm lại câu sai" cuối lượt: 0 điểm.
+- Flashcard: **5 điểm mỗi thẻ đã chấm**, chọn "đã nhớ" hay "chưa nhớ" đều như nhau, nên không ai có lý do chấm sai cho mình. Cần có điểm vì nút chính "Thả lưới" thường mở flashcard; để 0 thì người chỉ bấm nút đó sẽ mãi ở cấp đầu.
+- Bỏ qua, hết giờ, sai: 0 điểm. Vòng "Làm lại câu sai" cuối lượt: 0 điểm.
 - Nhiệm vụ thưởng: +30 điểm mỗi nhiệm vụ. Đạt mục tiêu ngày không cộng điểm.
-- **Điểm cũ:** câu đúng đã có trong nhật ký được tính 10 điểm. Không ai bắt đầu lại từ 0. Điểm tốc độ của các lượt chơi trước khi có bản này không khôi phục được.
+- Ôn tập một mục ghép tên mở cả bài ghép tới 5 cặp. Mọi cặp trong đó đều tính điểm và tính vào mục tiêu, vì người học làm thật từng cặp.
+- **Điểm cũ:** nhật ký đã có được tính theo đúng các mức trên (10 điểm mỗi câu đúng, 5 điểm mỗi thẻ). Không ai bắt đầu lại từ 0. Điểm tốc độ của các lượt chơi trước khi có bản này không khôi phục được.
 - Tổng điểm chỉ tăng, không bao giờ giảm.
 
 ## Cấp
-| Cấp | Từ điểm | Ước tính, khoảng 200 điểm mỗi ngày |
+| Cấp | Từ điểm | Ước tính, khoảng 200 điểm mỗi ngày (một lượt game nhanh và một nhiệm vụ) |
 |---|---|---|
 | Tập sự | 0 | |
 | Thuyền viên | 500 | 3 ngày |
@@ -56,25 +58,27 @@ Cấp cao nhất hiện tổng điểm, không hiện "còn bao nhiêu". Máy ch
 
 ## Mục tiêu ngày
 - Đếm **câu đã trả lời**, đúng hay sai đều tính, gồm cả thẻ flashcard tự chấm. Bỏ qua và hết giờ không tính. Ghép tên tính từng cặp. Đây đúng là cách nhật ký đang đếm cho chuỗi ngày.
-- Mặc định **10 câu**. Đổi được sang 20 hoặc 30 ở trang Tài khoản, có hiệu lực ngay trong ngày.
+- Mặc định **10 câu**: một lượt game nhanh, hoặc 3–4 lượt flashcard (mỗi lượt 3 thẻ). Đổi được sang 20 hoặc 30 ở trang Tài khoản, có hiệu lực ngay trong ngày.
 - Ngày tính theo giờ Việt Nam, dùng chung hàm với chuỗi ngày.
 - Đạt rồi học tiếp vẫn đếm: "14/10 câu", thanh đầy.
+- Máy chủ ghi lại lần đạt mục tiêu đầu tiên của mỗi ngày kèm lượt làm ra nó. Đổi mục tiêu sau đó không báo đạt lần hai và không xóa lời báo cũ.
+- Số liệu "Câu đã trả lời" đang có ở tổng kết và Tiến độ đếm khác (không gồm flashcard, ghép tên tính là 1, gồm hết giờ). Đổi nhãn số cũ thành **"Câu được chấm"** để hai con số không cãi nhau.
 
 ## Nhiệm vụ thưởng
 Mỗi ngày 3 nhiệm vụ, chọn từ danh sách sau:
 
 | Mã | Chữ hiển thị | Xong khi, tính trong ngày |
 |---|---|---|
-| `review5` | Ôn tập 5 câu | 5 câu đã trả lời trong lượt Ôn tập |
+| `review5` | Ôn tập 5 câu | 5 câu hỏi khác nhau đã trả lời trong lượt Ôn tập theo lịch; một bài ghép là 1 câu; "Ôn lỗi" sau một lượt không tính |
 | `correct15` | Trả lời đúng 15 câu | 15 câu đúng, không tính flashcard |
 | `twoGames` | Chơi 2 kiểu bài khác nhau | 2 kiểu bài, mỗi kiểu từ 3 câu đã trả lời; Ôn tập không tính là một kiểu |
 | `goodRound` | Đúng 8 câu trong một lượt | một lượt có từ 8 câu đúng, không tính flashcard |
 | `hs3` | Làm 3 hồ sơ HS | 3 hồ sơ đã trả lời |
 
 - **Ô 1:** `review5` nếu lúc chọn có từ 5 mục đến hạn, ngược lại `correct15`.
-- **Ô 2 và 3:** lấy lần lượt theo ngày từ `twoGames`, `goodRound`, `hs3`, để hôm sau khác hôm trước. Bộ học không có hồ sơ HS thì bỏ `hs3`. Bộ có dưới 8 loài có ảnh nhận diện thì bỏ `goodRound`. Không đủ thì ngày đó có ít nhiệm vụ hơn, không thêm cho đủ.
-- **Chọn một lần mỗi ngày**, vào lúc người học mở trang chủ hoặc trả lời câu đầu tiên. Danh sách đã chọn giữ nguyên tới hết ngày, dù mục đến hạn thay đổi.
-- Xong là tự cộng điểm, không cần bấm nhận. Mỗi nhiệm vụ thưởng một lần. Những câu trả lời trong ngày trước lúc chọn cũng được tính.
+- **Ô 2 và 3:** lấy lần lượt theo ngày từ `twoGames`, `goodRound`, `hs3`, để hôm sau khác hôm trước. Bộ học có dưới 3 hồ sơ HS thì bỏ `hs3`. Bộ có dưới 8 loài có ảnh nhận diện thì bỏ `goodRound`. Không đủ thì ngày đó có ít nhiệm vụ hơn, không thêm cho đủ.
+- **Chốt ở câu trả lời đầu tiên trong ngày**, đếm mục đến hạn trước khi tính câu đó. Trước lúc ấy trang chủ hiện danh sách dự kiến theo tình trạng hiện tại, vì mục ôn đến hạn đúng 24 giờ sau lần học trước chứ không phải lúc nửa đêm. Chốt rồi thì giữ nguyên tới hết ngày.
+- Xong là tự cộng điểm, không cần bấm nhận. Mỗi nhiệm vụ thưởng một lần.
 - Hết ngày thì thay bằng danh sách mới. Nhiệm vụ chưa làm biến mất lặng lẽ, không có chữ "bỏ lỡ" hay "thất bại".
 
 ## Người học thấy gì
@@ -94,12 +98,15 @@ Còn 3 câu là đạt mục tiêu
 ### Tổng kết cuối lượt
 Một khối ngay dưới số liệu của lượt, có ở **mọi kiểu bài**:
 ```
-+139 điểm · tổng 1.379
++139 điểm · tổng 2.049
 Hôm nay ▓▓▓▓▓▓▓▓▓▓ 10/10 câu
 ✓ Đạt mục tiêu hôm nay
 ✓ Đúng 8 câu trong một lượt  +30
 ↑ Lên cấp Thủy thủ trưởng
 ```
+(Trước lượt này có 1.880 điểm: 1.880 + 139 + 30 = 2.049.)
+
+- "+139" chỉ gồm điểm trả lời của lượt. "Tổng" là tổng thật tại lúc xem, gồm mọi nhiệm vụ. Lên cấp xét tổng trước và sau lượt, gồm nhiệm vụ. Lượt không có điểm nào thì ẩn "+0", chỉ hiện tổng.
 - Dòng đạt mục tiêu, nhiệm vụ và lên cấp chỉ hiện ở lượt làm ra điều đó. Tải lại trang tổng kết vẫn thấy.
 - Con số lớn trong tổng kết của game nhanh vẫn là điểm của lượt, không gồm thưởng nhiệm vụ. Thưởng nhiệm vụ nằm ở dòng riêng.
 - Khối chỉ hiện sau khi mọi câu trả lời đã lưu. Tải lỗi thì ẩn khối, phần còn lại của tổng kết vẫn như cũ.
@@ -114,24 +121,26 @@ Hôm nay ▓▓▓▓▓▓▓▓▓▓ 10/10 câu
 Không có phần nào ở trên, vì không có nhật ký học.
 
 ## Phía máy chủ
-- **Migration, chỉ thêm:** cột điểm tốc độ trong `LearningAttempt` (mặc định 0), cột mục tiêu ngày trong `User` (mặc định 10), bảng nhiệm vụ theo ngày (người học, ngày, mã, lúc xong, lượt làm ra, số điểm; duy nhất theo người học, ngày và mã). Bản API cũ vẫn chạy được trên cơ sở dữ liệu mới.
+- **Migration, chỉ thêm:** cột điểm tốc độ trong `LearningAttempt` (mặc định 0), cột mục tiêu ngày trong `User` (mặc định 10), bảng theo ngày cho nhiệm vụ và lần đạt mục tiêu (người học, ngày, mã, lúc xong, lượt làm ra, số điểm; duy nhất theo người học, ngày và mã). Bản API cũ vẫn chạy được trên cơ sở dữ liệu mới.
 - Tổng điểm luôn cộng từ nhật ký và bảng nhiệm vụ, không có ô tổng riêng.
 - Kiểm nhiệm vụ trong cùng giao dịch với lưu câu trả lời. Gửi trùng hay hai tab không thưởng hai lần.
-- `GET /me/daily`: chuỗi hiển thị của trang chủ, gồm mục tiêu, số câu hôm nay, tổng điểm, cấp, 7 ngày, nhiệm vụ. Kèm mã lượt chơi thì trả thêm lượt đó làm ra gì: điểm của lượt, có đạt mục tiêu không, nhiệm vụ nào xong, có lên cấp không. Chỉ tài khoản học viên, chỉ dữ liệu của chính mình.
+- `GET /me/daily`: chỉ đọc, không ghi gì. Gồm mục tiêu, số câu hôm nay, tổng điểm, cấp, 7 ngày, nhiệm vụ. Kèm mã lượt chơi thì trả thêm lượt đó làm ra gì: điểm của lượt, có đạt mục tiêu không, nhiệm vụ nào xong, có lên cấp không. Chỉ tài khoản học viên, chỉ dữ liệu của chính mình.
 - `PATCH /me` nhận thêm mục tiêu ngày: chỉ 10, 20 hoặc 30.
-- Lượt chơi kéo qua nửa đêm: mỗi câu tính vào ngày trả lời câu đó. Tổng kết xét mục tiêu của ngày có câu cuối.
-- Câu trả lời lưu trong lúc triển khai bởi API cũ vẫn được tính 10 điểm, chỉ thiếu điểm tốc độ.
+- Lượt chơi kéo qua nửa đêm: mỗi câu tính vào ngày trả lời câu đó. Tổng kết báo đạt mục tiêu nếu lượt đó làm đạt ở bất kỳ ngày nào nó chạm tới. Thanh tiến độ lấy ngày của câu cuối; nếu ngày đó không còn là hôm nay thì ghi ngày ("25/12") thay chữ "Hôm nay".
+- Câu trả lời lưu trong lúc triển khai bởi API cũ vẫn có điểm cơ bản, chỉ thiếu điểm tốc độ và có thể chưa mở nhiệm vụ; câu trả lời kế tiếp sẽ xét lại cả ngày.
 - Tính lại lịch ôn (`rebuild-progress`) không động tới điểm và nhiệm vụ.
 
 ## Triển khai
 Có migration nên thứ tự là: sao lưu, migrate, API, web học viên. Lùi bản chỉ cần lùi API và web, không cần lùi cơ sở dữ liệu.
 
 ## Đề xuất cần chủ dự án xem
-1. Mục tiêu mặc định 10 câu, khoảng một lượt, đổi được 20 hoặc 30.
+1. Mục tiêu mặc định 10 câu (một lượt game nhanh, hoặc 3–4 lượt flashcard), đổi được 20 hoặc 30.
 2. Tên 5 cấp và các mốc 500, 2.000, 6.000, 15.000.
-3. Flashcard không có điểm vì tự chấm, nhưng tính vào mục tiêu.
+3. Flashcard 5 điểm mỗi thẻ, bằng nửa câu đúng, dù nhớ hay chưa nhớ.
 4. Nhiệm vụ thưởng 30 điểm, danh sách đóng sẵn trên trang chủ để không lấn phần chính.
 5. Quản lý không thấy điểm và cấp của nhân viên.
+
+6. Đổi nhãn số cũ "Câu đã trả lời" thành "Câu được chấm".
 
 ## Việc để người thực hiện quyết
 Tên cột, bảng và trường trong API; bố cục và hiệu ứng theo token hiện có; tên test.
