@@ -2,161 +2,9 @@ import 'reflect-metadata';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BadRequestException, HttpException, ValidationPipe } from '@nestjs/common';
-import type { AuthSession } from './generated/prisma/client';
-import type { Db } from './db';
-import type { Catalog } from './catalog';
-import type { Media } from './media';
-import { Learning, type PrivateQuestion } from './learning';
-import type { ProgressService } from './progress.service';
 import { LearningController } from './controllers';
-import { PER_QUESTION_MS } from './session-clock';
-
-const DAY = 86_400_000;
-const student = {
-  id: 'a1',
-  role: 'student',
-  userId: 'u1',
-  internal: false,
-  csrf: 'c',
-  expiresAt: new Date(Date.now() + DAY),
-} as AuthSession;
-/** Not a student: review targets are taken from the request, not from the schedule. */
-const staff = { ...student, role: 'admin', userId: null } as unknown as AuthSession;
-
-const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
-
-interface Spec {
-  id: string;
-  vi: string;
-  family?: string;
-  scientific?: string;
-  image?: boolean;
-  audio?: boolean;
-  confusableWith?: string[];
-}
-function row(s: Spec) {
-  const names = [
-    { kind: 'vi', label: s.vi },
-    { kind: 'en', label: `en ${s.id}` },
-    { kind: 'ja', label: `ja ${s.id}` },
-    { kind: 'scientific', label: s.scientific ?? `Genus${s.id} species` },
-  ];
-  const audioMedia = s.audio
-    ? [
-        {
-          assetId: `audio-${s.id}`,
-          asset: {
-            id: `audio-${s.id}`,
-            role: 'pronunciation',
-            nameKind: 'en',
-            aiGenerated: false,
-            revokedAt: null,
-            status: 'approved',
-            hash: `ahash-${s.id}`,
-            metadata: { credit: 'c', rights: 'r', source: 's' },
-          },
-        },
-      ]
-    : [];
-  const media = s.image
-    ? [
-        {
-          assetId: `asset-${s.id}`,
-          asset: {
-            id: `asset-${s.id}`,
-            role: 'identification',
-            aiGenerated: false,
-            revokedAt: null,
-            status: 'approved',
-            hash: `hash-${s.id}`,
-            metadata: { credit: 'c', rights: 'r', source: 's' },
-          },
-        },
-      ]
-    : [];
-  media.push(...audioMedia);
-  return {
-    id: `rev-${s.id}`,
-    itemId: `item-${s.id}`,
-    item: { externalId: s.id },
-    names,
-    media,
-    data: {
-      identification: `Nhận diện ${s.id}`,
-      ...(s.family !== undefined ? { family: s.family } : {}),
-      ...(s.confusableWith ? { confusableWith: s.confusableWith } : {}),
-    },
-  };
-}
-
-type Where = { id?: { in: string[] }; media?: unknown; itemId?: string };
-function harness(specs: Spec[]) {
-  const rows = specs.map(row);
-  const includes: unknown[] = [];
-  const sessions = new Map<string, { data: Record<string, unknown>; qs: PrivateQuestion[] }>();
-  let n = 0;
-  const db = {
-    revision: {
-      findMany: async ({ where, include }: { where: Where; include?: unknown }) => {
-        if (include) includes.push(include);
-        if (where.id?.in) return rows.filter((r) => where.id!.in.includes(r.id));
-        if (where.media) return rows.filter((r) => r.media.length);
-        return rows;
-      },
-      findFirst: async ({ where }: { where: Where }) =>
-        rows.find((r) => r.itemId === where.itemId) ?? null,
-    },
-    tradeScenario: { findMany: async () => [] },
-    gameSession: {
-      create: async ({
-        data,
-      }: {
-        data: Record<string, unknown> & { questions: { create: { private: unknown }[] } };
-      }) => {
-        const id = `sess-${++n}`;
-        sessions.set(id, {
-          data,
-          qs: data.questions.create.map((c) => clone(c.private) as PrivateQuestion),
-        });
-        return { id };
-      },
-      findFirst: async ({ where }: { where: { id: string } }) => {
-        const s = sessions.get(where.id);
-        if (!s) return null;
-        return {
-          id: where.id,
-          actorId: 'a1',
-          releaseId: 'r1',
-          mode: s.data.mode,
-          reviewOfId: null,
-          timeBudgetMs: s.data.timeBudgetMs,
-          createdAt: new Date(),
-          expiresAt: new Date(Date.now() + DAY),
-          release: { internal: false },
-          questions: s.qs.map((p, position) => ({
-            id: `q${position}`,
-            sessionId: where.id,
-            position,
-            private: clone(p),
-            shownAt: null,
-            attempt: null,
-          })),
-        };
-      },
-      delete: async ({ where }: { where: { id: string } }) => sessions.delete(where.id),
-    },
-    question: {
-      findMany: async ({ where }: { where: { sessionId: string } }) =>
-        (sessions.get(where.sessionId)?.qs ?? []).map((p) => ({ private: clone(p) })),
-    },
-    mediaAsset: { findUnique: async () => null },
-    sessionLog: { create: async () => ({}) },
-  } as unknown as Db;
-  const catalog = { current: async () => ({ id: 'r1', internal: false }) } as unknown as Catalog;
-  const learning = new Learning(db, catalog, {} as Media, {} as ProgressService);
-  const last = () => [...sessions.values()].at(-1)!;
-  return { learning, includes, last };
-}
+import { harness, staff, student, type Spec } from './learning-harness';
+import { QUICK_LIMIT_MS } from './session-clock';
 
 const viOf = (specs: Spec[], ids: string[]) =>
   new Set(specs.filter((s) => ids.includes(s.id)).map((s) => s.vi));
@@ -193,8 +41,8 @@ test('lookalike: three image questions whose options are all family-mates', asyn
       assert.equal(q.assetId, `asset-${q.targetId.slice(5)}`);
       assert.equal(q.explanation, `Nhận diện ${q.targetId.slice(5)}`);
       const labels = q.options!.map((o) => o.label);
-      assert.equal(labels.length, 3);
-      assert.equal(new Set(labels).size, 3);
+      assert.equal(labels.length, 4);
+      assert.equal(new Set(labels).size, 4);
       for (const l of labels) assert.ok(famA.has(l), `${l} is not a family-mate`);
       const right = q.options!.find((o) => o.id === q.correct)!;
       assert.equal(right.label, `Tôm ${q.targetId.slice(5)}`);
@@ -310,11 +158,14 @@ test('lookalike: confusableWith overrides the family for distractors', async () 
     await h.learning.start(student, 'lookalike');
     const x = h.last().qs.find((q) => q.targetId === 'item-X')!;
     assert.ok(x, 'X has its question');
-    assert.deepEqual(new Set(x.options!.map((o) => o.label)), new Set(['Cua X', 'Ghẹ P', 'Ghẹ Q']));
+    const labels = x.options!.map((o) => o.label);
+    assert.equal(new Set(labels).size, 4);
+    for (const l of ['Cua X', 'Ghẹ P', 'Ghẹ Q']) assert.ok(labels.includes(l), l);
+    assert.ok(labels.includes('Cua Y') || labels.includes('Cua Z'));
   }
 });
 
-test('lookalike: timed sessions get 15 s per question; untimed get no clock', async () => {
+test('lookalike: timed sessions get 10 s per question on each question; untimed get none', async () => {
   const h = harness(base);
   const timed = await h.learning.start(
     student,
@@ -328,10 +179,12 @@ test('lookalike: timed sessions get 15 s per question; untimed get no clock', as
     8,
     true,
   );
-  assert.equal(h.last().data.timeBudgetMs, 3 * PER_QUESTION_MS);
-  assert.equal((timed as { clock?: { budgetMs: number } }).clock?.budgetMs, 3 * PER_QUESTION_MS);
+  assert.equal(h.last().data.timeBudgetMs, 3 * QUICK_LIMIT_MS);
+  assert.equal((timed as { clock?: unknown }).clock, undefined);
+  for (const q of h.last().qs) assert.equal(q.quick?.limitMs, QUICK_LIMIT_MS);
   await h.learning.start(student, 'lookalike');
   assert.equal(h.last().data.timeBudgetMs, null);
+  for (const q of h.last().qs) assert.equal(q.quick?.limitMs, null);
 });
 
 test('review with an image target still builds an ordinary Đoán hình question', async () => {
@@ -351,7 +204,8 @@ test('review with an image target still builds an ordinary Đoán hình question
   assert.equal(qs.length, 1);
   assert.equal(qs[0].type, 'image');
   assert.equal(qs[0].targetId, 'item-T');
-  assert.equal(qs[0].options!.length, 3);
+  assert.equal(qs[0].options!.length, 4);
+  assert.equal(qs[0].quick, undefined);
 });
 
 const pipe = new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true });
@@ -371,7 +225,7 @@ test('StartDto accepts mode lookalike', async () => {
   );
 });
 
-// --- rounds of up to 5 -------------------------------------------------------------------
+// --- quick rounds of up to 10 -------------------------------------------------------------------
 const startTimed = (h: ReturnType<typeof harness>, mode: string) =>
   h.learning.start(student, mode, 'en', undefined, undefined, undefined, false, undefined, 8, true);
 const six = (over: Partial<Spec> = {}): Spec[] =>
@@ -385,15 +239,15 @@ const six = (over: Partial<Spec> = {}): Spec[] =>
   }));
 
 for (const mode of ['image', 'lookalike']) {
-  test(`${mode}: six eligible species give 5 questions of 3 options, 75 s when timed`, async () => {
+  test(`${mode}: six eligible species give 6 questions of 4 options, 60 s when timed`, async () => {
     const h = harness(six());
     await startTimed(h, mode);
     const { qs, data } = h.last();
-    assert.equal(qs.length, 5);
-    assert.equal(new Set(qs.map((q) => q.targetId)).size, 5);
-    for (const q of qs) assert.equal(q.options!.length, 3);
-    assert.equal(data.timeBudgetMs, 5 * PER_QUESTION_MS);
-    assert.equal(data.timeBudgetMs, 75_000);
+    assert.equal(qs.length, 6);
+    assert.equal(new Set(qs.map((q) => q.targetId)).size, 6);
+    for (const q of qs) assert.equal(q.options!.length, 4);
+    assert.equal(data.timeBudgetMs, 6 * QUICK_LIMIT_MS);
+    assert.equal(data.timeBudgetMs, 60_000);
   });
 
   test(`${mode}: four photographed species give 4 questions; two still fail`, async () => {
@@ -424,13 +278,13 @@ test('match: 5 pairs when 5 names exist, 3 when only 3', async () => {
   assert.equal((h3.last().qs[0] as unknown as { left: unknown[] }).left.length, 3);
 });
 
-test('listening: up to 5 questions with 3 options each, 3 minimum', async () => {
+test('listening: up to 10 questions with 4 options each, 3 minimum', async () => {
   const h = harness(six());
   await h.learning.start(student, 'listening');
   const qs = h.last().qs;
-  assert.equal(qs.length, 5);
+  assert.equal(qs.length, 6);
   for (const q of qs) {
-    assert.equal(q.options!.length, 3);
+    assert.equal(q.options!.length, 4);
     assert.ok(q.options!.some((o) => o.id === q.correct));
   }
   const h3 = harness(six().map((s, i) => ({ ...s, audio: i < 3 })));
@@ -442,11 +296,11 @@ test('listening: up to 5 questions with 3 options each, 3 minimum', async () => 
   assert.ok(h2.last().qs.every((q) => q.voice && !q.assetId));
 });
 
-test('listening without recordings: 5 voice questions, correct label is the spoken text', async () => {
+test('listening without recordings: 6 voice questions, correct label is the spoken text', async () => {
   const h = harness(six({ audio: false }));
   await h.learning.start(student, 'listening');
   const { qs, data } = h.last();
-  assert.equal(qs.length, 5);
+  assert.equal(qs.length, 6);
   assert.equal(data.timeBudgetMs ?? null, null);
   for (const q of qs) {
     assert.equal(q.type, 'listening');
@@ -455,7 +309,7 @@ test('listening without recordings: 5 voice questions, correct label is the spok
     assert.equal(q.prompt, 'Nghe giọng máy, chọn đúng tên');
     assert.equal(q.explanation, 'Giọng máy trên thiết bị, chỉ để tham khảo cách đọc.');
     assert.equal(q.targetId, `${q.targetId.split('/')[0]}/listening/en`);
-    assert.equal(q.options!.length, 3);
+    assert.equal(q.options!.length, 4);
     assert.equal(q.voice!.kind, 'en');
     assert.equal(q.options!.find((o) => o.id === q.correct)!.label, q.voice!.text);
   }

@@ -163,6 +163,17 @@ export class SessionSummaryResponse {
   @ApiProperty({ description: 'Entries answered correctly (not skipped).' }) caught!: number;
   @ApiProperty({ type: [SessionSummaryEntryResponse] }) entries!: SessionSummaryEntryResponse[];
 }
+export class QuickResponse {
+  @ApiProperty({ nullable: true, type: Number, description: 'Null for an untimed round.' })
+  limitMs!: number | null;
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    description:
+      'Null when untimed; the whole limit until shown, then what the server clock leaves.',
+  })
+  remainingMs!: number | null;
+}
 export class QuestionResponse {
   @ApiProperty() id!: string;
   @ApiProperty() type!: string;
@@ -186,6 +197,12 @@ export class QuestionResponse {
     description: 'Listening without a recording: the app reads `text` aloud with the device voice.',
   })
   voice?: VoiceResponse;
+  @ApiProperty({
+    type: QuickResponse,
+    required: false,
+    description: "Quick rounds only (image, lookalike, listening): this question's own clock.",
+  })
+  quick?: QuickResponse;
   @ApiProperty() unavailable!: boolean;
   @ApiProperty({
     type: ScoreResponse,

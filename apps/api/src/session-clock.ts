@@ -7,6 +7,8 @@
  * skipping `shown` cannot buy extra time.
  */
 export const PER_QUESTION_MS = 15_000;
+/** Per question in a quick round (image, lookalike, listening), clocked one question at a time. */
+export const QUICK_LIMIT_MS = 10_000;
 /** A late answer within this margin past the budget is still graded normally. */
 export const GRACE_MS = 2_000;
 /** A client timeout is refused while the server clock has more than this left. */

@@ -36,8 +36,14 @@ test('curated confusableWith wins over family', () => {
   assert.deepEqual(ids(lookalikeSiblings(a, pool)), [d.id, b.id, c.id]);
   assert.equal(hasLookalikes(a, pool), true);
   const a2 = { ...a, data: { family: 'X', confusableWith: [d.externalId, e.externalId] } };
-  assert.deepEqual(ids(lookalikeSiblings(a2, [a2, b, c, d, e])), [d.id, e.id]);
+  // two curated siblings are still topped up to three, curated first
+  assert.deepEqual(ids(lookalikeSiblings(a2, [a2, b, c, d, e])), [d.id, e.id, b.id, c.id]);
   assert.equal(hasLookalikes(a2, [a2, b, c, d, e]), true);
+  const a5 = {
+    ...a,
+    data: { family: 'X', confusableWith: [d.externalId, e.externalId, b.externalId] },
+  };
+  assert.deepEqual(ids(lookalikeSiblings(a5, [a5, b, c, d, e])), [b.id, d.id, e.id]);
 });
 
 test('one curated sibling is topped up with family mates, then genus mates', () => {
@@ -175,7 +181,7 @@ test('curated list with some missing ids keeps the rest', () => {
     family: 'X',
     confusableWith: ['nope', d.externalId, 'gone', e.externalId],
   });
-  assert.deepEqual(ids(lookalikeSiblings(a, [a, d, e, f])), [d.id, e.id]);
+  assert.deepEqual(ids(lookalikeSiblings(a, [a, d, e, f])), [d.id, e.id, f.id]);
 });
 
 test('genus fallback when all curated ids are missing', () => {
@@ -332,7 +338,7 @@ test('indexed siblings match a straightforward reference on a 1,000-row pool', (
         (r) => cur(target).includes(r.externalId) || cur(r).includes(target.externalId),
       ),
     );
-    if (out.length < 2 && fam(target) !== '') add(others.filter((r) => fam(r) === fam(target)));
+    if (out.length < 3 && fam(target) !== '') add(others.filter((r) => fam(r) === fam(target)));
     return out;
   };
   const pool: LookalikeRow[] = [];
@@ -389,7 +395,7 @@ test('indexed siblings match a reference on randomized pools with NFKC, spacing 
     };
     const mine = curR(target);
     add(others.filter((r) => mine.has(r.externalId) || curR(r).has(target.externalId)));
-    if (out.length < 2) {
+    if (out.length < 3) {
       if (famR(target) !== '') add(others.filter((r) => famR(r) === famR(target)));
       else if (genR(target) !== '')
         add(others.filter((r) => famR(r) === '' && genR(r) === genR(target)));

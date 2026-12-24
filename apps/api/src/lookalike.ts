@@ -82,18 +82,19 @@ export function buildLookalikeIndex<T extends LookalikeRow>(pool: readonly T[]):
 
 /**
  * Siblings of `target` in `pool`: the curated list first (symmetric); when it resolves to
- * fewer than 2 siblings, topped up with same-family mates (same genus for a blank family).
+ * fewer than 3 siblings, topped up with same-family mates (same genus for a blank family).
  * Never random species; Vietnamese names are distinct.
  */
-export function lookalikeSiblings<T extends LookalikeRow>(
+export function lookalikeSiblingGroups<T extends LookalikeRow>(
   target: T,
   pool: readonly T[],
   given?: LookalikeIndex<T>,
-): T[] {
+): { curated: T[]; mates: T[] } {
   const index = given && given.pool === pool ? given : buildLookalikeIndex(pool);
   const seen = new Set([viName(target)]);
-  const out: T[] = [];
-  const add = (indices: Iterable<number>) => {
+  const curatedOut: T[] = [];
+  const mates: T[] = [];
+  const add = (indices: Iterable<number>, out: T[]) => {
     for (const i of indices) {
       const r = pool[i];
       if (r.id === target.id || r.itemId === target.itemId) continue;
@@ -106,17 +107,30 @@ export function lookalikeSiblings<T extends LookalikeRow>(
   const hit = new Set<number>();
   for (const x of curated(target)) for (const i of index.byExternalId.get(x) ?? []) hit.add(i);
   for (const i of index.citedBy.get(target.externalId) ?? []) hit.add(i);
-  add([...hit].sort((p, q) => p - q));
-  if (out.length < 2) {
+  add(
+    [...hit].sort((p, q) => p - q),
+    curatedOut,
+  );
+  if (curatedOut.length < 3) {
     const fam = family(target);
     if (fam !== '') {
-      add(index.byFamily.get(fam) ?? []);
+      add(index.byFamily.get(fam) ?? [], mates);
     } else {
       const g = genus(target);
-      if (g !== '') add(index.byBlankGenus.get(g) ?? []);
+      if (g !== '') add(index.byBlankGenus.get(g) ?? [], mates);
     }
   }
-  return out;
+  return { curated: curatedOut, mates };
+}
+
+/** Curated siblings first, then the topped-up mates. */
+export function lookalikeSiblings<T extends LookalikeRow>(
+  target: T,
+  pool: readonly T[],
+  given?: LookalikeIndex<T>,
+): T[] {
+  const { curated: c, mates } = lookalikeSiblingGroups(target, pool, given);
+  return [...c, ...mates];
 }
 
 export function hasLookalikes<T extends LookalikeRow>(

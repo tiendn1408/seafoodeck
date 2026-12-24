@@ -3007,6 +3007,25 @@
           "text"
         ]
       },
+      "QuickResponse": {
+        "type": "object",
+        "properties": {
+          "limitMs": {
+            "type": "number",
+            "nullable": true,
+            "description": "Null for an untimed round."
+          },
+          "remainingMs": {
+            "type": "number",
+            "nullable": true,
+            "description": "Null when untimed; the whole limit until shown, then what the server clock leaves."
+          }
+        },
+        "required": [
+          "limitMs",
+          "remainingMs"
+        ]
+      },
       "ScoreStepResponse": {
         "type": "object",
         "properties": {
@@ -3230,6 +3249,14 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/VoiceResponse"
+              }
+            ]
+          },
+          "quick": {
+            "description": "Quick rounds only (image, lookalike, listening): this question's own clock.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QuickResponse"
               }
             ]
           },

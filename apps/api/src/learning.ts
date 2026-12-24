@@ -29,8 +29,8 @@ import {
 } from './progress.service';
 import { validateSteps, type HsStep } from './hs';
 import { imageQuizChoices } from './quiz-media';
-import { buildLookalikeIndex, lookalikeChoices, lookalikeSiblings } from './lookalike';
-import { budgetFor, clockOf, verdict, type Clock } from './session-clock';
+import { buildLookalikeIndex, lookalikeChoices, lookalikeSiblingGroups } from './lookalike';
+import { budgetFor, clockOf, QUICK_LIMIT_MS, verdict, type Clock } from './session-clock';
 import { afterAnswer, clipUserAgent } from './session-log';
 type Option = { id: string; label: string };
 /** A guide step in a question's private JSON; `picked` is the learner's first, final pick. */
@@ -80,6 +80,10 @@ export interface PrivateQuestion {
   followUpRequiredFor?: string;
   catalog?: string;
   steps?: PrivateStep[];
+  /** A learner's own quick round: per-question limit (null = untimed). Absent in review. */
+  quick?: { limitMs: number | null };
+  /** Secondary names by option id; shown only once the question has a graded result. */
+  optionNames?: Record<string, { vi?: string; en?: string; ja?: string }>;
 }
 export function shuffled<T>(rows: T[]) {
   const result = [...rows];
@@ -201,6 +205,13 @@ export function canonical(value: unknown): string {
 /** Rounds hold up to ROUND_MAX questions/pairs when data allows, never fewer than ROUND_MIN. */
 export const ROUND_MAX = 5;
 export const ROUND_MIN = 3;
+/** A learner's own image, lookalike or listening round: up to 10 questions of 4 options. */
+export const QUICK_ROUND_MAX = 10;
+export const OPTION_COUNT = 4;
+const QUICK_MODES = ['image', 'lookalike', 'listening'];
+/** What a quick question leaves on its own clock; the whole limit until it is shown. */
+const quickRemaining = (limitMs: number, shownAt: Date | null, now: number) =>
+  shownAt ? Math.max(0, limitMs - (now - shownAt.getTime())) : limitMs;
 /** The combined `full` lesson keeps 3 match pairs. */
 const FULL_MATCH_PAIRS = 3;
 
@@ -323,6 +334,7 @@ export class Learning {
       timeBudgetMs: number | null;
       questions: {
         id: string;
+        private?: unknown;
         shownAt: Date | null;
         attempt: { result: unknown; createdAt?: Date } | null;
       }[];
@@ -331,6 +343,9 @@ export class Learning {
     answering?: string,
   ): Clock | undefined {
     if (s.timeBudgetMs == null) return undefined;
+    // Quick rounds run a clock per question, not a pooled one.
+    if (s.questions.some((q) => (q.private as PrivateQuestion | undefined)?.quick))
+      return undefined;
     return clockOf(
       s.timeBudgetMs,
       s.questions.map((q) => {
@@ -374,6 +389,7 @@ export class Learning {
       focusCaseId,
       limit,
       timed,
+      mode !== 'review' && !reviewOf,
     );
     const userId = studentId(actor);
     if (userId) {
@@ -429,6 +445,7 @@ export class Learning {
     focusCaseId: string | undefined,
     limit: number,
     timed: boolean,
+    own: boolean,
   ): Promise<{ id: string; timeBudgetMs: number | null; questionCount: number }> {
     if (
       !['flashcard', 'match', 'image', 'lookalike', 'hs', 'full', 'review', 'listening'].includes(
@@ -479,6 +496,7 @@ export class Learning {
             category === 'hs' ? target.targetId : undefined,
             8,
             false,
+            false,
           );
         } catch (e) {
           // Server-chosen items that no longer have enough data are skipped silently.
@@ -508,7 +526,9 @@ export class Learning {
         // A retry answers the guide steps again: the old session's picks stay in that session.
         .map((q) =>
           q.steps ? { ...q, steps: q.steps.map((st) => ({ ...st, picked: undefined })) } : q,
-        );
+        )
+        // A retry is not a quick round: no per-question clock.
+        .map((q) => ({ ...q, quick: undefined }));
       if (!questions.length) throw new BadRequestException('Không có câu cần làm lại.');
       if (old.releaseId !== release.id)
         throw new ConflictException('Bộ học đã đổi; lịch sử cũ giữ riêng.');
@@ -559,6 +579,19 @@ export class Learning {
       const selected = revisionId ? rows.find((r) => r.id === revisionId) : rows[0];
       if (!selected) throw new BadRequestException('Chưa có mục đủ bốn tên để học.');
       const label = (r: typeof selected, k: string) => r.names.find((n) => n.kind === k)!.label;
+      /** Vietnamese names of listening options (secondary names shown after the answer). */
+      const viNames = (opts: { id: string; revisionId: string }[], from: (typeof selected)[]) =>
+        Object.fromEntries(
+          opts.map((o) => [
+            o.id,
+            {
+              vi: label(
+                from.find((r) => r.id === o.revisionId)!,
+                'vi',
+              ),
+            },
+          ]),
+        );
       if (mode === 'flashcard' || mode === 'full')
         for (const k of ['en', 'ja', 'scientific']) {
           const n = selected.names.find((n) => n.kind === k)!;
@@ -609,6 +642,8 @@ export class Learning {
           explanation: 'Các cặp thuộc cùng một định danh; tên nhóm hàng không thay tên loài.',
         });
       }
+      // Throwaway builds of a review keep the short round; a learner's own quick round is longer.
+      const roundMax = own && QUICK_MODES.includes(mode) ? QUICK_ROUND_MAX : ROUND_MAX;
       if (mode === 'listening') {
         const hashes = new Set<string>();
         const eligible = distinctNames(
@@ -622,7 +657,7 @@ export class Learning {
             return [{ r, asset }];
           }),
           ({ r }) => [label(r, kind)],
-        ).slice(0, ROUND_MAX);
+        ).slice(0, roundMax);
         if (eligible.length < ROUND_MIN) {
           // Not enough approved recordings: fall back to the on-device machine voice.
           const named = distinctNames(
@@ -630,11 +665,11 @@ export class Learning {
               ? [selected, ...shuffled(rows.filter((r) => r.id !== selected.id))]
               : shuffled(rows),
             (r) => [label(r, kind)],
-          ).slice(0, ROUND_MAX);
+          ).slice(0, roundMax);
           if (named.length < ROUND_MIN)
             throw new BadRequestException('Chưa đủ 3 tên khác nhau để luyện nghe.');
           for (const r of named) {
-            const others = shuffled(named.filter((s) => s.id !== r.id)).slice(0, 2);
+            const others = shuffled(named.filter((s) => s.id !== r.id)).slice(0, OPTION_COUNT - 1);
             const opts = shuffled([r, ...others]).map((s) => ({
               id: randomUUID(),
               label: label(s, kind),
@@ -648,12 +683,16 @@ export class Learning {
               voice: { kind: kind as VoiceKind, text: label(r, kind) },
               options: opts.map((o) => ({ id: o.id, label: o.label })),
               correct: opts.find((o) => o.revisionId === r.id)!.id,
+              optionNames: viNames(opts, named),
               explanation: 'Giọng máy trên thiết bị, chỉ để tham khảo cách đọc.',
             });
           }
         } else {
           for (const { r, asset } of eligible) {
-            const others = shuffled(eligible.filter((s) => s.r.id !== r.id)).slice(0, 2);
+            const others = shuffled(eligible.filter((s) => s.r.id !== r.id)).slice(
+              0,
+              OPTION_COUNT - 1,
+            );
             const opts = shuffled([{ r, asset }, ...others]).map((s) => ({
               id: randomUUID(),
               label: label(s.r, kind),
@@ -667,6 +706,10 @@ export class Learning {
               assetId: asset.id,
               options: opts.map((o) => ({ id: o.id, label: o.label })),
               correct: opts.find((o) => o.revisionId === r.id)!.id,
+              optionNames: viNames(
+                opts,
+                eligible.map((e) => e.r),
+              ),
               explanation: 'Đối chiếu bản thu với tên đã được cấp quyền trong bộ học.',
               source: (asset.metadata as { source: string }).source,
             });
@@ -682,8 +725,8 @@ export class Learning {
           : shuffled(rows);
         const lookalikeIndex = lookalike ? buildLookalikeIndex(rows) : undefined;
         const choices = lookalike
-          ? lookalikeChoices(ordered, rows, release.internal, lookalikeIndex, ROUND_MAX)
-          : imageQuizChoices(ordered, release.internal, ROUND_MAX);
+          ? lookalikeChoices(ordered, rows, release.internal, lookalikeIndex, roundMax)
+          : imageQuizChoices(ordered, release.internal, roundMax);
         if (choices.length < ROUND_MIN)
           throw new BadRequestException(
             lookalike
@@ -691,12 +734,14 @@ export class Learning {
               : 'Chưa đủ 3 ảnh gốc hợp lệ của 3 mục. Có thể học Ghép tên.',
           );
         for (const { r, asset } of choices) {
-          const distractors = lookalike
-            ? shuffled(lookalikeSiblings(r, rows, lookalikeIndex))
+          // Lookalike: curated siblings first, then the other family-mates.
+          const groups = lookalike ? lookalikeSiblingGroups(r, rows, lookalikeIndex) : undefined;
+          const distractors = groups
+            ? [...shuffled(groups.curated), ...shuffled(groups.mates)]
             : shuffled(rows.filter((s) => s.id !== r.id));
           const namedOptions = distinctNames([r, ...distractors], (s) => [label(s, 'vi')]).slice(
             0,
-            3,
+            OPTION_COUNT,
           );
           if (namedOptions.length < 3)
             throw new BadRequestException('Chưa đủ 3 tên Việt không mơ hồ. Có thể học Flashcard.');
@@ -713,6 +758,12 @@ export class Learning {
             assetId: asset.id,
             options: opts.map((o) => ({ id: o.id, label: o.label })),
             correct: opts.find((o) => o.revision === r.id)!.id,
+            optionNames: Object.fromEntries(
+              opts.map((o) => {
+                const s = namedOptions.find((n) => n.id === o.revision)!;
+                return [o.id, { en: label(s, 'en'), ja: label(s, 'ja') }];
+              }),
+            ),
             explanation: (r.data as { identification: string }).identification,
             source: `${(asset.metadata as { credit: string }).credit} · ${(asset.metadata as { rights: string }).rights}\n${(asset.metadata as { source: string }).source}`,
           });
@@ -773,11 +824,21 @@ export class Learning {
     if (!questions.length && serverChosen)
       throw new BadRequestException('Chưa có mục nào đến hạn ôn.');
     if (!questions.length) throw new BadRequestException('Không có câu hỏi hợp lệ.');
-    const timeBudgetMs = budgetFor(
-      mode,
-      timed,
-      questions.map((q) => q.type),
-    );
+    const quickRound = own && QUICK_MODES.includes(mode);
+    if (quickRound)
+      questions = questions.map((q) => ({
+        ...q,
+        quick: { limitMs: timed ? QUICK_LIMIT_MS : null },
+      }));
+    const timeBudgetMs = quickRound
+      ? timed
+        ? QUICK_LIMIT_MS * questions.length
+        : null
+      : budgetFor(
+          mode,
+          timed,
+          questions.map((q) => q.type),
+        );
     const session = await this.db.gameSession.create({
       data: {
         actorId: actor.id,
@@ -811,7 +872,8 @@ export class Learning {
   }
   async view(actor: AuthSession, id: string) {
     const s = await this.session(actor, id);
-    const clock = this.clock(s, this.now());
+    const now = this.now();
+    const clock = this.clock(s, now);
     return {
       id: s.id,
       releaseId: s.releaseId,
@@ -844,6 +906,17 @@ export class Learning {
             image: q.type === 'listening' ? undefined : image,
             audio: q.type === 'listening' ? image : undefined,
             ...(q.voice ? { voice: q.voice } : {}),
+            ...(q.quick
+              ? {
+                  quick: {
+                    limitMs: q.quick.limitMs,
+                    remainingMs:
+                      q.quick.limitMs == null
+                        ? null
+                        : quickRemaining(q.quick.limitMs, row.shownAt, now),
+                  },
+                }
+              : {}),
             unavailable,
             result: row.attempt?.result,
             ...(q.steps?.length ? { steps: viewSteps(q.steps, !!row.attempt) } : {}),
@@ -873,6 +946,12 @@ export class Learning {
           (await this.db.question.findUnique({ where: { id: questionId } }))?.shownAt ?? null;
     }
     await this.touchLog(s.id, now);
+    const limitMs = (row.private as unknown as PrivateQuestion).quick?.limitMs;
+    if (limitMs != null) {
+      // Quick round: the clock of this question alone.
+      const remainingMs = quickRemaining(limitMs, row.shownAt, now);
+      return { budgetMs: limitMs, usedMs: limitMs - remainingMs, remainingMs };
+    }
     return this.clock(s, now)!;
   }
   async reveal(actor: AuthSession, sessionId: string, questionId: string) {
