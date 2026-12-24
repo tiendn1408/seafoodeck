@@ -1,6 +1,7 @@
 import { useEffect, useRef, type Ref } from 'react';
 import { ArrowRight, CircleCheck, CircleX, SkipForward, TimerOff } from 'lucide-react';
 import type { ApiQuestion, Score } from '../../../pilot/api';
+import { useFeedbackOpen } from '../../feedbackContext';
 import { buzz } from '../../sound/haptics';
 import { playSfx } from '../../sound/sfx';
 
@@ -45,9 +46,14 @@ export function FeedbackSheet({
     buzz(kind);
   }, [tone]);
   const waits = !!result && !!onNext;
+  // Never out of an open "Góp ý". Deferred, so that "Tiếp" comes last when the dialog closes and
+  // gives the focus back to its own button.
+  const feedbackOpen = useFeedbackOpen();
   useEffect(() => {
-    if (waits) next.current?.focus({ preventScroll: true });
-  }, [waits]);
+    if (!waits || feedbackOpen) return;
+    const timer = setTimeout(() => next.current?.focus({ preventScroll: true }), 0);
+    return () => clearTimeout(timer);
+  }, [waits, feedbackOpen]);
 
   const answer = q.options?.find((o) => o.id === result?.correctOption)?.label;
   const points = result?.points ? result.points.base + result.points.speed : 0;

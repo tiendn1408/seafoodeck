@@ -12,6 +12,7 @@ import {
 } from '../../../pilot/api';
 import { Pronunciation, stopAudio } from '../../../pilot/Media';
 import { ErrorNote } from '../../ErrorNote';
+import { useFeedbackOpen } from '../../feedbackContext';
 import { draftStorageKey, ListeningVoice } from '../QuestionView';
 import { timeoutKey } from '../sessionTimer';
 import { sendAnswer } from '../submitQueues';
@@ -116,13 +117,22 @@ export function QuickQuestion({
               .then((g) => g.questions.find((x) => x.id === q.id)?.result)
               .catch(() => undefined)
           : undefined;
-      if (stored) onScore(stored);
-      else setFailed({ ...sent, message });
+      if (stored) {
+        // It may come from another answer than this tap: no mark on the tapped option.
+        setPicked(null);
+        onScore(stored);
+      } else setFailed({ ...sent, message });
     } finally {
       sending.current = false;
       setBusy(false);
     }
   }
+  // The tapped option is disabled now: move the focus to the note, but not out of "Góp ý".
+  const note = useRef<HTMLDivElement>(null);
+  const feedbackOpen = useFeedbackOpen();
+  useEffect(() => {
+    if (failed && !feedbackOpen) note.current?.focus();
+  }, [failed, feedbackOpen]);
   const locked = busy || !!failed || !!result;
   function answer(optionId: string | null) {
     if (locked || sending.current || guarded.current) return;
@@ -228,7 +238,7 @@ export function QuickQuestion({
             >
               <span className="study-option-label">
                 <span lang={labelLang}>{o.label}</span>
-                <OtherNames names={result?.optionNames?.[o.id]} />
+                <OtherNames names={result?.skipped ? undefined : result?.optionNames?.[o.id]} />
               </span>
               {(right || wrong) && (
                 <span className="quick-verdict" aria-hidden="true">
@@ -239,11 +249,12 @@ export function QuickQuestion({
           );
         })}
       </div>
-      {failed ? (
+      {failed && !result ? (
         <ErrorNote
           message={failed.message}
           retry={() => void send({ answer: failed.answer, key: failed.key })}
           retryLabel="Gửi lại"
+          noteRef={note}
         />
       ) : (
         <button type="button" className="quick-skip" disabled={locked} onClick={() => answer(null)}>

@@ -2,12 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, useEffect, useState } from 'react';
 import type { ApiQuestion, Game, Score } from '../../../pilot/api';
 import { stopAudio } from '../../../pilot/Media';
+import { FeedbackButton } from '../../Feedback';
 import { setFeedbackOpen } from '../../feedbackContext';
 import { button, mount, unmountAll } from '../../testDom';
 import { resetServerClockForTests } from '../serverClock';
 import { timeoutKey } from '../sessionTimer';
 import { Study } from '../Study';
-import { disposeAll } from '../submitQueues';
+import { disposeAll, withResult } from '../submitQueues';
 import { resetTimerSettingForTests } from '../timerSetting';
 
 vi.mock('../../sound/sfx', () => ({
@@ -95,8 +96,11 @@ const gameOf = (questions: ApiQuestion[], mode = 'image'): Game => ({
 const images = (n: number) => gameOf(Array.from({ length: n }, (_, i) => image('q' + (i + 1))));
 
 let latest: Game;
+/** Changes the parent's game from outside the screen. */
+let push: (update: (g: Game) => Game) => void;
 function Host({ initial }: { initial: Game }) {
   const [g, setG] = useState(initial);
+  useEffect(() => void (push = setG), []);
   useEffect(() => void (latest = g), [g]);
   return (
     <Study
@@ -237,6 +241,7 @@ describe('answering', () => {
     await tap(option(host, 'o2'));
     expect(sheet(host).textContent).toContain('Đáp án: Cá hồi coho');
     expect(sheet(host).textContent).toContain('Lợi màu trắng.');
+    await tick();
     expect(document.activeElement).toBe(button(host, 'Tiếp'));
     expect(option(host, 'o1').className).toContain('is-right');
     expect(option(host, 'o2').className).toContain('is-wrong');
@@ -331,8 +336,56 @@ describe('answering', () => {
     await load(host);
     await tap(option(host, 'o2'));
     expect(sheet(host).textContent).toContain('Chính xác!');
+    expect(host.querySelector('.is-wrong')).toBeNull();
+    expect(option(host, 'o1').className).toContain('is-right');
     expect(host.querySelector('[role=alert]')).toBeNull();
     expect(latest.questions[0].result?.correct).toBe(true);
+  });
+  it('a failed send focuses the note; a result that lands anyway replaces the note', async () => {
+    plan.q1 = ['network'];
+    const host = await open(images(3));
+    await load(host);
+    await tap(option(host, 'o2'));
+    const note = host.querySelector('[role=alert]')!;
+    expect(document.activeElement).toBe(note);
+    // Another path (a refreshed view) brings the stored result while the note is up.
+    act(() => push((g) => withResult(g, 'g1', 'q1', grade('q1', { optionId: 'o1' }))));
+    await tick();
+    expect(sheet(host).textContent).toContain('Chính xác!');
+    expect(host.querySelector('[role=alert]')).toBeNull();
+  });
+  it('never shows secondary names for a skipped question, even if a result carries them', async () => {
+    const host = await open(images(3));
+    await load(host);
+    act(() =>
+      push((g) =>
+        withResult(g, 'g1', 'q1', { ...grade('q1', { skip: true }), optionNames: NAMES }),
+      ),
+    );
+    await tick();
+    expect(sheet(host).textContent).toContain('Đã bỏ qua');
+    expect(host.querySelector('.quick-names')).toBeNull();
+  });
+  it('"Tiếp" ignores the second tap of a double tap and a held Enter', async () => {
+    const host = await open(images(3));
+    await load(host);
+    await tap(option(host, 'o2'));
+    const next = button(host, 'Tiếp');
+    act(() => void next.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })));
+    await tick();
+    expect(count(host)).toBe('Câu 1 / 3');
+    const enter = (repeat: boolean) =>
+      new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true });
+    const held = enter(true);
+    const pressed = enter(false);
+    act(() => void next.dispatchEvent(held));
+    act(() => void next.dispatchEvent(pressed));
+    // The browser turns an unprevented Enter into a click.
+    expect(held.defaultPrevented).toBe(true);
+    expect(pressed.defaultPrevented).toBe(false);
+    act(() => void next.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })));
+    await tick();
+    expect(count(host)).toBe('Câu 2 / 3');
   });
   it('a final 409 without a stored result keeps the option and offers "Gửi lại"', async () => {
     plan.q1 = ['conflict'];
@@ -467,6 +520,24 @@ describe('the flow', () => {
     act(() => setFeedbackOpen(false));
     await tick(1200);
     expect(count(host)).toBe('Câu 2 / 3');
+  });
+  it('leaves the focus in an open "Góp ý"; "Tiếp" takes it once the dialog closes', async () => {
+    const bar = mount(<FeedbackButton />);
+    const host = await open(images(3));
+    await load(host);
+    await tick(10_000);
+    await tick(2500);
+    await load(host);
+    act(() => button(bar, 'Góp ý').click());
+    const text = document.querySelector<HTMLTextAreaElement>('.feedback-text')!;
+    text.focus();
+    await tick(10_000);
+    expect(sheet(host).textContent).toContain('Hết giờ');
+    expect(button(host, 'Tiếp')).toBeTruthy();
+    expect(document.activeElement).toBe(text);
+    act(() => button(document.body, 'Hủy').click());
+    await tick();
+    expect(document.activeElement).toBe(button(host, 'Tiếp'));
   });
   it('nothing fires after unmount', async () => {
     const host = await open(images(3));

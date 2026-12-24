@@ -1,7 +1,7 @@
 /*
  * Quick rounds (Đoán hình, Dễ nhầm, Nghe): the whole question fits one screen. The photo takes
- * whatever height the header, the clock and the options leave, cropped, never under 200px (a very
- * short screen then scrolls). Colours are the study frame's --s-* values.
+ * whatever height the header, the clock and the options leave, never under 200px (a very short
+ * screen then scrolls), and is always shown whole: tails and heads are what tells species apart. Colours are the study frame's --s-* values.
  */
 .shell:has(.quick) .shell-main,
 .study-stage:has(.quick) {
@@ -82,6 +82,8 @@
   line-height: 1.35;
 }
 .quick-photo {
+  /* Kept free under the photo for its credit, which only comes with the answer. */
+  --credit-h: 44px;
   position: relative;
   flex: 1 1 200px;
   min-height: 200px;
@@ -98,7 +100,8 @@
   height: 100%;
 }
 .quick-photo > img {
-  object-fit: cover;
+  height: calc(100% - var(--credit-h));
+  object-fit: contain;
 }
 .quick-photo > .pilot-media-placeholder {
   min-height: 0;
@@ -108,12 +111,13 @@
 .quick-photo > .pilot-media-placeholder p {
   margin: 0;
 }
-/* Credit over the photo's lower edge once answered; the full list is in the summary. */
 .quick-photo figcaption {
   position: absolute;
   inset: auto 0 0;
-  padding: var(--space-1) var(--space-3);
-  background: rgb(5 20 27 / 0.82);
+  display: grid;
+  align-items: center;
+  height: var(--credit-h);
+  padding: 0 var(--space-3);
 }
 .quick-photo .pilot-media-credit {
   margin: 0;
@@ -132,9 +136,8 @@
   margin: 0;
 }
 .quick-photo .pilot-media-credit a {
-  display: inline-block;
-  min-height: 24px;
   color: var(--deep-accent);
+  white-space: nowrap;
 }
 .quick-voice {
   flex: 1 1 140px;
@@ -193,11 +196,23 @@
   font-size: var(--text-xs);
   font-weight: 600;
 }
-/* A phone's spare height would crop a landscape photo to a square and cut off the tail the
-   learner is meant to recognise: stop near 4:3 and give the rest to the options. */
+/* Phones: no taller than a 4:3 photo and its credit need. */
 @media (max-width: 599px) {
   .quick-photo {
-    max-height: max(200px, 76vw);
+    max-height: max(200px, 80vw);
+  }
+}
+/* Short screens: the credit and its link share one line. */
+@media (max-height: 720px) {
+  .quick-photo {
+    --credit-h: 26px;
+  }
+  .quick-photo .pilot-media-credit {
+    display: flex;
+    gap: var(--space-3);
+  }
+  .quick-photo .pilot-media-credit p {
+    flex: 1 1 0;
   }
 }
 @media (min-height: 800px) {
