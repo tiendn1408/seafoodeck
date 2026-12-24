@@ -1,6 +1,14 @@
 import { DAY } from '../../domain/review';
 import type { Game, ProgressEntry, SessionSummaryResponse } from '../../pilot/api';
 
+/** Review rows the server returned with the game's answers, the latest per target and skill. */
+export function progressOf(game: Game): ProgressEntry[] {
+  const rows = new Map<string, ProgressEntry>();
+  for (const q of game.questions)
+    for (const r of q.result?.progress ?? []) rows.set(`${r.targetId}|${r.skill}`, r);
+  return [...rows.values()];
+}
+
 /** One target of the haul: a species (or an HS case) with every skill practised this session. */
 export type HaulEntry = {
   targetId: string;

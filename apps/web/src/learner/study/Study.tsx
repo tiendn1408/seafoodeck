@@ -1,13 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { Pause, Timer, TimerOff } from 'lucide-react';
-import {
-  api,
-  ApiError,
-  type ApiQuestion,
-  type Game,
-  type ProgressEntry,
-  type Score,
-} from '../../pilot/api';
+import { api, ApiError, type Game, type Score } from '../../pilot/api';
 import { stopAudio } from '../../pilot/Media';
 import { ErrorNote } from '../ErrorNote';
 import { setFeedbackContext, useFeedbackOpen } from '../feedbackContext';
@@ -20,6 +13,10 @@ import { sessionCombo } from './combo';
 import { Summary } from './HaulSummary';
 import { findSpecies, useSpeciesIndex } from './species';
 import { sessionQueue, withResult, type GameUpdate } from './submitQueues';
+import { isQuickGame } from './quick/quickRound';
+import { QuickStudy } from './quick/QuickStudy';
+import { progressOf } from './summary';
+import { usePrefetch } from './usePrefetch';
 import { useSessionSummary } from './useSessionSummary';
 import { timeoutKey, timerBudgetMs, useSessionTimer } from './sessionTimer';
 import { adoptServerTime, reportShown, RESYNC_FLOOR_MS, useServerClock } from './serverClock';
@@ -37,24 +34,6 @@ const modeNames: Record<string, string> = {
 export type UserKind = 'student' | 'trial';
 export type { GameUpdate };
 
-/** Review rows the server returned with the game's answers, the latest per target and skill. */
-function progressOf(game: Game): ProgressEntry[] {
-  const rows = new Map<string, ProgressEntry>();
-  for (const q of game.questions)
-    for (const r of q.result?.progress ?? []) rows.set(`${r.targetId}|${r.skill}`, r);
-  return [...rows.values()];
-}
-
-/** The image of the question after `cursor`, loaded early so it is ready when the learner gets there. */
-function usePrefetch(next: ApiQuestion | undefined) {
-  const url = next && !next.unavailable ? next.image?.url : undefined;
-  useEffect(() => {
-    if (!url) return;
-    // Signed URLs live 120 s; only the next one is warmed, so it is still valid when shown.
-    new Image().src = url;
-  }, [url]);
-}
-
 /** Đoán hình and Dễ nhầm: the only modes with a session clock. */
 const isImageSession = (game: Game) =>
   (game.mode === 'image' || game.mode === 'lookalike') &&
@@ -63,24 +42,27 @@ const isImageSession = (game: Game) =>
 
 const noop = () => {};
 
-/**
- * A study session on the deep-sea frame: the haul's float rope on top, then the current
- * question, then the haul summary once every question is answered. Self-rated cards move on
- * at once and are sent in the background; graded questions wait for the server.
- */
-export function Study({
-  game,
-  userKind,
-  onChange,
-  onRetry,
-  pending,
-}: {
+export type StudyProps = {
   game: Game;
   userKind: UserKind;
   onChange: GameUpdate;
   onRetry: () => void;
   pending: boolean;
-}) {
+  /** Starts a new round of the same mode with names in this language (quick rounds). */
+  onReplay: (kind: 'en' | 'ja' | 'scientific') => void;
+};
+
+/** Quick rounds have their own screen; every other session keeps the one below. */
+export function Study(props: StudyProps) {
+  return isQuickGame(props.game) ? <QuickStudy {...props} /> : <SessionStudy {...props} />;
+}
+
+/**
+ * A study session on the deep-sea frame: the haul's float rope on top, then the current
+ * question, then the haul summary once every question is answered. Self-rated cards move on
+ * at once and are sent in the background; graded questions wait for the server.
+ */
+function SessionStudy({ game, userKind, onChange, onRetry, pending }: StudyProps) {
   const [cursor, setCursor] = useState(() =>
     game.questions.findIndex((q) => !q.result) < 0
       ? game.questions.length

@@ -65,6 +65,11 @@ function setRunning(gameId: string, running: boolean) {
   anchors.set(gameId, { ...a, remainingMs: leftOf(a, now), at: now, running });
 }
 
+/** True while the clock under this key counts down, also when no screen shows it. */
+export function isClockRunning(gameId: string): boolean {
+  return anchors.get(gameId)?.running ?? false;
+}
+
 /**
  * The server clock of a timed session, or null when the view carries none (an untimed session,
  * or an API without the clock: the caller falls back to its local timer). `running` is true only
@@ -115,9 +120,14 @@ const retryable = (e: unknown) => {
 /**
  * Tells the server the question is on screen (its image settled), once per question; a network
  * or server failure is retried quietly while someone still wants it. Answering never waits for
- * it. The answer's clock is adopted. Returns the release of this caller's interest.
+ * it. The answer's clock is adopted under `clockKey`: the session's own clock, or one question's
+ * in a quick round. Returns the release of this caller's interest.
  */
-export function reportShown(gameId: string, questionId: string): () => void {
+export function reportShown(
+  gameId: string,
+  questionId: string,
+  clockKey: string = gameId,
+): () => void {
   const key = `${gameId}|${questionId}`;
   if (shownDone.has(key)) return () => {};
   let loop = loops.get(key);
@@ -136,7 +146,7 @@ export function reportShown(gameId: string, questionId: string): () => void {
         shownDone.add(key);
         loops.delete(key);
         if (l.users > 0 && typeof c?.remainingMs === 'number')
-          adoptServerTime(gameId, c.remainingMs);
+          adoptServerTime(clockKey, c.remainingMs);
       },
       (e) => {
         l.inFlight = false;

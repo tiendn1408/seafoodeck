@@ -125,7 +125,14 @@ function Host({ initial, userKind }: { initial: Game; userKind: 'student' | 'tri
     <>
       <button onClick={() => setShown((v) => !v)}>Ẩn hiện</button>
       {shown && (
-        <Study game={g} userKind={userKind} onChange={setG} onRetry={() => {}} pending={false} />
+        <Study
+          game={g}
+          userKind={userKind}
+          onChange={setG}
+          onRetry={() => {}}
+          onReplay={() => {}}
+          pending={false}
+        />
       )}
     </>
   );

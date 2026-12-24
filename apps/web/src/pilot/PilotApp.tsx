@@ -473,6 +473,7 @@ export default function PilotApp() {
                   userKind={student ? 'student' : 'trial'}
                   onChange={changeGame}
                   onRetry={() => start('review', undefined, 'en', game.id)}
+                  onReplay={(kind) => start(game.mode, undefined, kind)}
                   pending={pending}
                 />
               ) : (

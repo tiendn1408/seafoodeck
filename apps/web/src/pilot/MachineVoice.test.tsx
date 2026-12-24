@@ -619,4 +619,38 @@ describe('Pronunciation autoPlay and onStarted', () => {
     await flush();
     expect(Clip.count).toBe(0);
   });
+
+  it('another clip in the same player stops the old one; its pending play() reports nothing', async () => {
+    const resolves: Array<() => void> = [];
+    const clips: Slow[] = [];
+    class Slow extends Clip {
+      constructor() {
+        super();
+        clips.push(this);
+      }
+      play() {
+        return new Promise<void>((r) => resolves.push(r));
+      }
+    }
+    vi.stubGlobal('Audio', Slow);
+    const onStarted = vi.fn();
+    let setUrl: (u: string) => void = () => {};
+    function Player() {
+      const [u, set] = useState(url);
+      setUrl = set;
+      return <Pronunciation initialUrl={u} autoPlay onStarted={() => onStarted(u)} />;
+    }
+    mount(<Player />);
+    await flush();
+    act(() => setUrl('https://example.test/b.mp3'));
+    expect(clips[0].pause).toHaveBeenCalled();
+    await act(async () => resolves[0]());
+    expect(onStarted).not.toHaveBeenCalled();
+    await flush();
+    await act(async () => resolves[1]());
+    expect(onStarted.mock.calls).toEqual([['https://example.test/b.mp3']]);
+    // The same clip under a fresh signature keeps playing.
+    act(() => setUrl('https://example.test/b.mp3?sig=2'));
+    expect(clips[1].pause).not.toHaveBeenCalled();
+  });
 });

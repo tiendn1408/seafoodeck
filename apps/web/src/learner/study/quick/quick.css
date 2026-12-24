@@ -1,0 +1,344 @@
+/*
+ * Quick rounds (Đoán hình, Dễ nhầm, Nghe): the whole question fits one screen. The photo takes
+ * whatever height the header, the clock and the options leave, cropped, never under 200px (a very
+ * short screen then scrolls). Colours are the study frame's --s-* values.
+ */
+.shell:has(.quick) .shell-main,
+.study-stage:has(.quick) {
+  display: flex;
+  flex-direction: column;
+}
+.study-stage:has(.quick) {
+  flex: 1;
+  width: 100%;
+  padding-bottom: var(--space-2);
+}
+.quick {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  /* Room to scroll the correct option above the sheet; set with the result. */
+  margin-bottom: var(--quick-sheet-h, 0px);
+}
+.quick .study-rope {
+  --float-size: 26px;
+  max-width: none;
+  min-height: 34px;
+}
+.quick .study-mode {
+  align-items: center;
+  font-size: var(--text-md);
+}
+.quick .study-count {
+  white-space: nowrap;
+}
+.quick-points {
+  color: var(--rope);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* The combo chip comes and goes on the clock's line; the line keeps its height. */
+.quick-clock {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 26px;
+}
+.quick-clock .study-timer {
+  flex: 1 1 auto;
+}
+.quick-clock .study-timer-track {
+  max-width: none;
+  height: 10px;
+}
+.quick-clock .study-timer-text {
+  min-width: 4.5em;
+  text-align: right;
+}
+.quick .study-timer-note {
+  margin: 0;
+}
+
+.quick-question {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.shell .study-stage .quick-question:focus {
+  outline: none;
+}
+.quick-prompt {
+  margin: 0;
+  color: var(--s-ink);
+  font-size: var(--text-md);
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.35;
+}
+.quick-photo {
+  position: relative;
+  flex: 1 1 200px;
+  min-height: 200px;
+  margin: 0;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--deep-950);
+}
+.quick-photo > img,
+.quick-photo > .pilot-media-placeholder {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.quick-photo > img {
+  object-fit: cover;
+}
+.quick-photo > .pilot-media-placeholder {
+  min-height: 0;
+  color: var(--s-muted);
+  font-size: var(--text-sm);
+}
+.quick-photo > .pilot-media-placeholder p {
+  margin: 0;
+}
+/* Credit over the photo's lower edge once answered; the full list is in the summary. */
+.quick-photo figcaption {
+  position: absolute;
+  inset: auto 0 0;
+  padding: var(--space-1) var(--space-3);
+  background: rgb(5 20 27 / 0.82);
+}
+.quick-photo .pilot-media-credit {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--deep-ink);
+  font-size: var(--text-xs);
+}
+.quick-photo .pilot-media-credit p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  overflow: hidden;
+  margin: 0;
+}
+.quick-photo .pilot-media-credit a {
+  display: inline-block;
+  min-height: 24px;
+  color: var(--deep-accent);
+}
+.quick-voice {
+  flex: 1 1 140px;
+  display: grid;
+  place-items: center;
+  min-height: 140px;
+  max-height: 260px;
+  padding: var(--space-3);
+  border: 1px solid var(--s-line);
+  border-radius: var(--radius-lg);
+  background: var(--s-surface);
+}
+.quick-voice .pilot-audio {
+  justify-content: center;
+  margin: 0;
+}
+.quick-voice .pilot-audio span {
+  flex-basis: 100%;
+  min-height: 1.5em;
+  color: var(--s-muted);
+  text-align: center;
+}
+.quick-voice .pilot-audio .btn:first-of-type {
+  min-height: 60px;
+  padding: 0 var(--space-7);
+  font-size: var(--text-lg);
+}
+
+/* Two columns; one when a name is too long for half a phone (`optionColumns`). The height leaves
+   room for the names that appear after the answer. */
+.quick-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.quick-option {
+  position: relative;
+  justify-content: center;
+  min-height: 76px;
+  padding: var(--space-2) var(--space-3);
+  line-height: 1.25;
+  text-align: center;
+}
+@media (max-width: 599px) {
+  .quick-options[data-columns='1'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .quick-options[data-columns='1'] .quick-option {
+    min-height: 60px;
+  }
+}
+.quick-names {
+  display: block;
+  margin-top: 2px;
+  color: var(--s-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+/* A phone's spare height would crop a landscape photo to a square and cut off the tail the
+   learner is meant to recognise: stop near 4:3 and give the rest to the options. */
+@media (max-width: 599px) {
+  .quick-photo {
+    max-height: max(200px, 76vw);
+  }
+}
+@media (min-height: 800px) {
+  .quick-options[data-columns='2'] .quick-option {
+    min-height: 88px;
+  }
+}
+.quick-names [lang='ja'] {
+  word-break: keep-all;
+}
+.quick-names [lang='ja'],
+.quick-option [lang='ja'] {
+  font-family: var(--font-ja);
+}
+.quick-option [lang='la'] {
+  font-style: italic;
+}
+.quick-verdict {
+  position: absolute;
+  top: -7px;
+  right: -5px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--s-right);
+  color: var(--deep-950);
+}
+.is-wrong > .quick-verdict {
+  background: var(--s-wrong);
+}
+.quick-option.is-right {
+  background: color-mix(in srgb, var(--s-right) 18%, transparent);
+}
+.quick-option.is-wrong {
+  background: color-mix(in srgb, var(--s-wrong) 14%, transparent);
+}
+.quick-skip {
+  align-self: center;
+  min-height: 44px;
+  padding: 0 var(--space-5);
+  border: 0;
+  background: none;
+  color: var(--s-muted);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.quick-skip:hover:not(:disabled) {
+  color: var(--s-ink);
+}
+.quick-question:has(.quick-sheet-card) .quick-skip {
+  visibility: hidden;
+}
+
+/* The result: fixed above the tab bar. Opaque, so nothing reads through it. */
+.quick-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 35; /* under the shell header and tab bar (40) */
+}
+.shell[data-tabbar] .quick-sheet {
+  bottom: calc(var(--shell-tab-h) + env(safe-area-inset-bottom, 0px));
+}
+.quick-sheet-card {
+  --fb: var(--s-muted);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  max-height: 45vh;
+  overflow-y: auto;
+  padding: var(--space-3) max(var(--gutter), env(safe-area-inset-right, 0px)) var(--space-3)
+    max(var(--gutter), env(safe-area-inset-left, 0px));
+  border-top: 3px solid var(--fb);
+  background: color-mix(in srgb, var(--fb) 20%, var(--deep-900));
+  color: var(--s-ink);
+  animation: quick-sheet-in var(--dur) var(--ease-out);
+}
+.shell:not([data-tabbar]) .quick-sheet-card {
+  padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+}
+@media (min-width: 900px) {
+  .quick-sheet-card {
+    padding-inline: max(var(--gutter), calc((100% - 820px) / 2));
+  }
+}
+.quick-sheet-card[data-tone='correct'] {
+  --fb: var(--s-right);
+}
+.quick-sheet-card[data-tone='wrong'],
+.quick-sheet-card[data-tone='timeout'] {
+  --fb: var(--s-wrong);
+}
+@keyframes quick-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+.quick-sheet-text {
+  flex: 1 1 12rem;
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.quick-sheet-text p {
+  margin: 0;
+}
+.quick-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--fb);
+  font-size: var(--text-lg);
+}
+.quick-sheet-card[data-tone='skip'] .quick-sheet-head {
+  color: var(--s-ink);
+}
+.quick-sheet-head svg {
+  flex: none;
+}
+.quick-sheet-points {
+  margin-left: auto;
+  font-size: var(--text-xl);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.quick-sheet-answer {
+  font-weight: 800;
+}
+.quick-sheet-note {
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+.quick-sheet-next {
+  flex: none;
+  margin-left: auto;
+}

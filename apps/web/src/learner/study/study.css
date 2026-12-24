@@ -104,6 +104,25 @@
     opacity: 1;
   }
 }
+/* A milestone just reached in a quick round: the pill fills and swells once. */
+.combo-chip[data-burst] {
+  background: var(--action);
+  color: var(--action-ink);
+  animation: combo-burst 620ms var(--ease-out);
+}
+@keyframes combo-burst {
+  0% {
+    transform: scale(0.6);
+    box-shadow: 0 0 0 0 var(--action);
+  }
+  35% {
+    transform: scale(1.35);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 16px transparent;
+  }
+}
 .haul-combo {
   margin: 0;
   font-weight: 800;

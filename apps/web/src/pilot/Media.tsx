@@ -152,7 +152,8 @@ export function Pronunciation({
   const tried = useRef('');
   const started = useRef('');
   const playRef = useRef<(auto: boolean) => Promise<void>>(async () => {});
-  useEffect(() => () => stopAudio(), [id]);
+  // Another clip (or unmount) stops the old one, also one whose play() is still pending.
+  useEffect(() => () => stopAudio(), [clip]);
   // Keep the latest callbacks for the deferred attempt and the playback events.
   useEffect(() => {
     onStartedRef.current = onStarted;

@@ -211,6 +211,7 @@ describe('Summary and Study', () => {
         userKind="trial"
         onChange={() => {}}
         onRetry={() => {}}
+        onReplay={() => {}}
         pending={false}
       />,
     );

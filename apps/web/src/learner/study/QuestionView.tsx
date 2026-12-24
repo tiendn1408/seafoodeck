@@ -118,7 +118,7 @@ export const draftStorageKey = (gameId: string, questionId: string) =>
   `seafood-deck:draft:${gameId}:${questionId}`;
 
 /** Photo credit carried by an answered image question ("credit · rights\nsource"). */
-function SourceCredit({ source }: { source: string }) {
+export function SourceCredit({ source }: { source: string }) {
   const [line, link = ''] = source.split('\n');
   return (
     <div className="pilot-media-credit">
@@ -833,10 +833,20 @@ export function QuestionView({
 }
 
 /** Machine-voice listening: the spoken name is only ever sent to the speaker, never rendered. */
-function ListeningVoice({ kind, text }: { kind: VoiceKind; text: string }) {
+export function ListeningVoice({
+  kind,
+  text,
+  autoPlay,
+  onStarted,
+}: {
+  kind: VoiceKind;
+  text: string;
+  autoPlay?: boolean;
+  onStarted?: () => void;
+}) {
   const voices = useDeviceVoices();
   if (!pickVoice(kind, voices)) {
     return <p className="study-hint">Thiết bị chưa có giọng đọc cho ngôn ngữ này.</p>;
   }
-  return <MachineVoice kind={kind} label={text} />;
+  return <MachineVoice kind={kind} label={text} autoPlay={autoPlay} onStarted={onStarted} />;
 }

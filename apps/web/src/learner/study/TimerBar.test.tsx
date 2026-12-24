@@ -50,4 +50,12 @@ describe('TimerBar', () => {
     expect(fill.style.transform).toBe('scaleX(0.25)');
     expect(fill.parentElement?.getAttribute('aria-hidden')).toBe('true');
   });
+
+  it('per question: whole seconds, warm only in the last 3 s', () => {
+    const host = mount(<TimerBar remainingMs={6200} totalMs={10000} perQuestion />);
+    expect(bar(host).textContent).toBe('7 giây');
+    expect(bar(host).classList.contains('is-warm')).toBe(false);
+    const late = mount(<TimerBar remainingMs={3000} totalMs={10000} perQuestion />);
+    expect(bar(late).classList.contains('is-warm')).toBe(true);
+  });
 });

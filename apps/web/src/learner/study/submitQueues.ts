@@ -19,7 +19,8 @@ export function withResult(g: Game, gameId: string, questionId: string, result: 
   };
 }
 
-async function sendAnswer(job: Job): Promise<Score> {
+/** Posts one answer; a request without a reply in time fails like a network error. */
+export async function sendAnswer(job: Job): Promise<Score> {
   const c = new AbortController();
   const timer = setTimeout(() => c.abort(), SUBMIT_TIMEOUT_MS);
   try {

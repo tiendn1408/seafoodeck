@@ -1,0 +1,256 @@
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Check, X } from 'lucide-react';
+import { randomUuid } from '../../../domain/uuid';
+import {
+  api,
+  readLocal,
+  writeLocal,
+  type ApiError,
+  type ApiQuestion,
+  type Game,
+  type Score,
+} from '../../../pilot/api';
+import { Pronunciation, stopAudio } from '../../../pilot/Media';
+import { ErrorNote } from '../../ErrorNote';
+import { draftStorageKey, ListeningVoice } from '../QuestionView';
+import { timeoutKey } from '../sessionTimer';
+import { sendAnswer } from '../submitQueues';
+import { FeedbackSheet } from './FeedbackSheet';
+import { QuickPhoto } from './QuickPhoto';
+import { optionColumns, TAP_GUARD_MS } from './quickRound';
+
+/** Gap kept between the correct option and the sheet. */
+const SHEET_GAP = 10;
+
+type Sent = { answer: Record<string, unknown>; key: string };
+
+/** Names in the other languages, sent by the server with a graded answer only. */
+function OtherNames({ names }: { names: { vi?: string; en?: string; ja?: string } | undefined }) {
+  const parts = (['vi', 'en', 'ja'] as const).flatMap((lang) =>
+    names?.[lang] ? [{ lang, text: names[lang] }] : [],
+  );
+  if (!parts.length) return null;
+  return (
+    <small className="quick-names">
+      {parts.map(({ lang, text }, i) => (
+        <span key={lang}>
+          {i > 0 && ' · '}
+          <span lang={lang}>{text}</span>
+        </span>
+      ))}
+    </small>
+  );
+}
+
+/**
+ * One question of a quick round: a tap on an option is the answer. Exactly one answer is on its
+ * way at a time, whether from a tap or from the clock running out; a failed one stays on screen
+ * and is sent again as it was. Must be keyed by question id.
+ */
+export function QuickQuestion({
+  game,
+  q,
+  index,
+  fresh,
+  expired,
+  onReady,
+  onResync,
+  onScore,
+  onRefresh,
+  onNext,
+}: {
+  game: Game;
+  q: ApiQuestion;
+  index: number;
+  /** Reached by moving on inside this screen: voice plays by itself, the first taps are ignored. */
+  fresh: boolean;
+  /** The question's clock is out. */
+  expired: boolean;
+  /** The photo is on screen, or the voice has started: the clock may run. */
+  onReady: () => void;
+  /** The server refused a timeout: it still had this much time left. */
+  onResync: (remainingMs: number) => void;
+  onScore: (s: Score) => void;
+  onRefresh: () => Promise<ApiQuestion | undefined>;
+  /** Present when the answered question waits for "Tiếp". */
+  onNext?: () => void;
+}) {
+  const tokenKey = draftStorageKey(game.id, q.id) + ':key';
+  const [token] = useState(() => readLocal(tokenKey, '') || randomUuid());
+  useEffect(() => void writeLocal(tokenKey, token), [token, tokenKey]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<(Sent & { message: string }) | null>(null);
+  const sending = useRef(false);
+  const section = useRef<HTMLElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const result = q.result;
+
+  const guarded = useRef(false);
+  useEffect(() => {
+    if (!fresh) return;
+    guarded.current = true;
+    const timer = setTimeout(() => (guarded.current = false), TAP_GUARD_MS);
+    return () => clearTimeout(timer);
+  }, [fresh]);
+
+  async function send(sent: Sent) {
+    if (sending.current || result) return;
+    sending.current = true;
+    setBusy(true);
+    setFailed(null);
+    // The voice must not talk over the result sound (nor start the clock any more).
+    stopAudio();
+    try {
+      onScore(await sendAnswer({ gameId: game.id, questionId: q.id, ...sent }));
+    } catch (e) {
+      const { status, remainingMs, message } = e as ApiError;
+      if (status === 409 && remainingMs !== undefined) {
+        onResync(remainingMs);
+        return;
+      }
+      // Any other 409: the server may already hold this question's result. Show that one.
+      const stored =
+        status === 409
+          ? await api<Game>(`/learning/sessions/${game.id}`)
+              .then((g) => g.questions.find((x) => x.id === q.id)?.result)
+              .catch(() => undefined)
+          : undefined;
+      if (stored) onScore(stored);
+      else setFailed({ ...sent, message });
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  }
+  const locked = busy || !!failed || !!result;
+  function answer(optionId: string | null) {
+    if (locked || sending.current || guarded.current) return;
+    setPicked(optionId);
+    void send({ answer: optionId ? { optionId } : { skip: true }, key: token });
+  }
+
+  // The clock ran out with nothing sent. An answer that failed to go out is kept instead: the
+  // learner resends it and the server decides whether it was in time.
+  const latestSend = useRef(send);
+  useEffect(() => {
+    latestSend.current = send;
+  });
+  const timeUp = expired && !locked;
+  useEffect(() => {
+    if (timeUp)
+      void latestSend.current({ answer: { timeout: true }, key: timeoutKey(game.id, q.id) });
+  }, [timeUp, game.id, q.id]);
+
+  // The sheet covers the bottom of the page: add its height below the round and scroll until the
+  // correct option is above it.
+  useLayoutEffect(() => {
+    const card = sheet.current;
+    const round = section.current?.closest<HTMLElement>('.quick');
+    if (!result || !card || !round) return;
+    // Its height is held, so the added room does not come out of the photo.
+    round.style.minHeight = `${round.offsetHeight}px`;
+    round.style.setProperty('--quick-sheet-h', `${card.offsetHeight}px`);
+    const right = round.querySelector('.is-right');
+    const over = right
+      ? right.getBoundingClientRect().bottom + SHEET_GAP - card.getBoundingClientRect().top
+      : 0;
+    if (over > 0)
+      window.scrollBy({
+        top: over,
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      });
+    return () => {
+      round.style.minHeight = '';
+      round.style.removeProperty('--quick-sheet-h');
+    };
+  }, [result]);
+
+  const autoPlay = fresh && !locked;
+  let media: ReactNode;
+  if (q.type === 'image') media = <QuickPhoto q={q} onLoaded={onReady} onRefresh={onRefresh} />;
+  else
+    media = (
+      <div className="quick-voice">
+        {q.voice ? (
+          <ListeningVoice
+            key={q.id}
+            kind={q.voice.kind}
+            text={q.voice.text}
+            autoPlay={autoPlay}
+            onStarted={onReady}
+          />
+        ) : (
+          <Pronunciation
+            key={q.id}
+            initialUrl={q.audio?.url}
+            onRefresh={async () => (await onRefresh())?.audio?.url}
+            autoPlay={autoPlay}
+            onStarted={onReady}
+          />
+        )}
+      </div>
+    );
+  const labelLang = q.voice && (q.voice.kind === 'scientific' ? 'la' : q.voice.kind);
+
+  return (
+    <section
+      ref={section}
+      className="quick-question"
+      data-type={q.type}
+      data-focus-target=""
+      tabIndex={-1}
+      aria-label={`Câu ${index + 1} / ${game.questions.length}`}
+    >
+      <h1 className="quick-prompt">{q.prompt}</h1>
+      {media}
+      <div
+        className="quick-options"
+        data-columns={optionColumns(q.options?.map((o) => o.label) ?? [])}
+        aria-busy={busy}
+      >
+        {q.options?.map((o) => {
+          const right = !!result && result.correctOption === o.id;
+          const wrong = !!result?.correctOption && picked === o.id && !right;
+          return (
+            <button
+              key={o.id}
+              type="button"
+              className={
+                'pilot-option quick-option' +
+                (picked === o.id ? ' selected' : '') +
+                (right ? ' is-right' : '') +
+                (wrong ? ' is-wrong' : '')
+              }
+              aria-pressed={picked === o.id}
+              disabled={locked}
+              onClick={() => answer(o.id)}
+            >
+              <span className="study-option-label">
+                <span lang={labelLang}>{o.label}</span>
+                <OtherNames names={result?.optionNames?.[o.id]} />
+              </span>
+              {(right || wrong) && (
+                <span className="quick-verdict" aria-hidden="true">
+                  {right ? <Check size={14} /> : <X size={14} />}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      {failed ? (
+        <ErrorNote
+          message={failed.message}
+          retry={() => void send({ answer: failed.answer, key: failed.key })}
+          retryLabel="Gửi lại"
+        />
+      ) : (
+        <button type="button" className="quick-skip" disabled={locked} onClick={() => answer(null)}>
+          Bỏ qua
+        </button>
+      )}
+      <FeedbackSheet q={q} result={result} onNext={onNext} ref={sheet} />
+    </section>
+  );
+}

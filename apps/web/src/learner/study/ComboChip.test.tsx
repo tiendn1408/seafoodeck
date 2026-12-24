@@ -33,4 +33,10 @@ describe('ComboChip', () => {
     expect(host.textContent).toBe('');
     expect(host.querySelector('.combo-chip')).toBeNull();
   });
+
+  it('marks a burst only when asked', () => {
+    expect(mount(<ComboChip current={3} />).querySelector('[data-burst]')).toBeNull();
+    const chip = mount(<ComboChip current={3} burst />).querySelector('.combo-chip');
+    expect(chip?.hasAttribute('data-burst')).toBe(true);
+  });
 });
