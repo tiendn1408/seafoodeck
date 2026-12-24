@@ -8,7 +8,7 @@ import { button, mount, unmountAll } from '../../testDom';
 import { resetServerClockForTests } from '../serverClock';
 import { timeoutKey } from '../sessionTimer';
 import { Study } from '../Study';
-import { disposeAll, withResult } from '../submitQueues';
+import { disposeAll, SUBMIT_TIMEOUT_MS, withResult } from '../submitQueues';
 import { resetTimerSettingForTests } from '../timerSetting';
 
 vi.mock('../../sound/sfx', () => ({
@@ -358,6 +358,27 @@ describe('answering', () => {
     expect(posts[1]).toEqual(posts[0]);
     expect(posts[2]).toEqual(posts[0]);
     expect(sheet(host).textContent).toContain('Chính xác!');
+  });
+  it('a request that never answers is reported when it times out, not resent quietly', async () => {
+    const real = vi.mocked(fetch).getMockImplementation()!;
+    let sent = 0;
+    vi.mocked(fetch).mockImplementation((url, init) => {
+      if (!String(url).endsWith('/attempts')) return real(url, init);
+      sent++;
+      return new Promise<Response>((_, no) =>
+        init!.signal!.addEventListener('abort', () => no(new DOMException('', 'AbortError'))),
+      );
+    });
+    const host = await open(images(3));
+    await load(host);
+    await tap(option(host, 'o1'));
+    await tick(SUBMIT_TIMEOUT_MS - 1);
+    expect(host.querySelector('[role=alert]')).toBeNull();
+    await tick(1);
+    expect(host.querySelector('[role=alert]')).not.toBeNull();
+    expect(button(host, 'Gửi lại')).toBeTruthy();
+    await tick(10_000);
+    expect(sent).toBe(1);
   });
   it('an HTTP error is not resent by itself', async () => {
     plan.q1 = ['broken'];

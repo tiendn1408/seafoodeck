@@ -15,7 +15,7 @@ import { ErrorNote } from '../../ErrorNote';
 import { setFeedbackContext, useFeedbackOpen } from '../../feedbackContext';
 import { draftStorageKey, ListeningVoice } from '../QuestionView';
 import { timeoutKey } from '../sessionTimer';
-import { sendAnswer } from '../submitQueues';
+import { sendAnswer, SUBMIT_TIMEOUT_MS } from '../submitQueues';
 import { FeedbackSheet } from './FeedbackSheet';
 import { OtherNames } from './OtherNames';
 import { QuickPhoto } from './QuickPhoto';
@@ -25,6 +25,27 @@ import { ANSWER_RETRY_MS, optionColumns, TAP_GUARD_MS } from './quickRound';
 const SHEET_GAP = 10;
 
 type Sent = { answer: Record<string, unknown>; key: string };
+
+/**
+ * Sends one answer, again quietly when the network fails fast. A request that hung until it was
+ * aborted has kept the learner waiting long enough: it is reported instead.
+ */
+async function deliver(
+  job: Parameters<typeof sendAnswer>[0],
+  wait: (ms: number) => Promise<boolean>,
+): Promise<Score> {
+  const startedAt = Date.now();
+  for (let tries = 0; ; tries++) {
+    try {
+      return await sendAnswer(job);
+    } catch (e) {
+      const lost = (e as ApiError).status === 0;
+      const hung = Date.now() - startedAt >= SUBMIT_TIMEOUT_MS;
+      if (!lost || hung || tries >= ANSWER_RETRY_MS.length) throw e;
+      if (!(await wait(ANSWER_RETRY_MS[tries]))) throw e;
+    }
+  }
+}
 
 /**
  * One question of a quick round: a tap on an option is the answer. Exactly one answer is on its
@@ -103,18 +124,13 @@ export function QuickQuestion({
       clearTimeout(resend.current);
     };
   }, []);
-  async function deliver(sent: Sent): Promise<Score> {
-    for (let tries = 0; ; tries++) {
-      try {
-        return await sendAnswer({ gameId: game.id, questionId: q.id, ...sent });
-      } catch (e) {
-        const lost = (e as ApiError).status === 0;
-        if (!lost || !alive.current || tries >= ANSWER_RETRY_MS.length) throw e;
-        await new Promise<void>((r) => {
-          resend.current = setTimeout(r, ANSWER_RETRY_MS[tries]);
-        });
-      }
-    }
+  /** Waits before a quiet resend; false once the screen is gone. */
+  async function waitToResend(ms: number) {
+    if (!alive.current) return false;
+    await new Promise<void>((r) => {
+      resend.current = setTimeout(r, ms);
+    });
+    return true;
   }
   async function send(sent: Sent) {
     if (sending.current || result) return;
@@ -125,7 +141,7 @@ export function QuickQuestion({
     // The voice must not talk over the result sound (nor start the clock any more).
     stopAudio();
     try {
-      onScore(await deliver(sent));
+      onScore(await deliver({ gameId: game.id, questionId: q.id, ...sent }, waitToResend));
     } catch (e) {
       const { status, remainingMs, message } = e as ApiError;
       if (status === 409 && remainingMs !== undefined) {
