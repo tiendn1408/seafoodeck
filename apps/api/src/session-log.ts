@@ -62,11 +62,12 @@ export interface LogCounts {
  * unanswered question. The end reason is "timeout" when the session is timed and this closing
  * answer timed out (forced by the server clock or a client timeout the clock accepted): once the
  * clock runs out every remaining question is a timeout, so the last one is. Anything else,
- * including untimed sessions whose old-web client reported timeouts, ends "completed".
+ * including untimed sessions whose old-web client reported timeouts, ends "completed". So does a
+ * quick round (one clock per question): its last timeout says nothing about the other questions.
  */
 export function afterAnswer(
   log: LogCounts,
-  answer: { timedOut: boolean; at: Date },
+  answer: { timedOut: boolean; at: Date; quick?: boolean },
 ): {
   lastActivityAt: Date;
   answeredCount: number;
@@ -81,6 +82,7 @@ export function afterAnswer(
     timedOutCount: log.timedOutCount + (answer.timedOut ? 1 : 0),
   };
   if (log.endedAt || answeredCount < log.questionCount) return update;
-  const endReason: EndReason = log.timed && answer.timedOut ? 'timeout' : 'completed';
+  const endReason: EndReason =
+    log.timed && answer.timedOut && !answer.quick ? 'timeout' : 'completed';
   return { ...update, endedAt: answer.at, endReason };
 }

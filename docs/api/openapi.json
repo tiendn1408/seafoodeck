@@ -581,7 +581,7 @@
         ],
         "responses": {
           "201": {
-            "description": "First call stamps the question as shown; later calls only read the clock.",
+            "description": "First call stamps the question as shown; later calls only read the clock. In a quick round it is the clock of this question alone.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2943,7 +2943,7 @@
           },
           "timed": {
             "type": "boolean",
-            "description": "Image mode only: run the server clock (15 s per question). Ignored for other modes."
+            "description": "Image, lookalike and listening modes: run the server clock (10 s per question). Ignored for other modes."
           }
         },
         "required": [
@@ -2955,7 +2955,7 @@
         "properties": {
           "budgetMs": {
             "type": "number",
-            "description": "15 s per image question."
+            "description": "10 s for a quick question (its own clock); 15 s per image question for a pooled clock."
           },
           "usedMs": {
             "type": "number",
@@ -3024,6 +3024,23 @@
         "required": [
           "limitMs",
           "remainingMs"
+        ]
+      },
+      "PointsResponse": {
+        "type": "object",
+        "properties": {
+          "base": {
+            "type": "number",
+            "description": "10 for a correct answer, else 0."
+          },
+          "speed": {
+            "type": "number",
+            "description": "One per whole second left on the server clock, 0 to 9; 0 when untimed or never shown."
+          }
+        },
+        "required": [
+          "base",
+          "speed"
         ]
       },
       "ScoreStepResponse": {
@@ -3104,7 +3121,33 @@
           },
           "timedOut": {
             "type": "boolean",
-            "description": "Image clock ran out (client or server): graded wrong, logged like a skip (no review schedule)."
+            "description": "The clock ran out (client or server): graded wrong, logged like a skip (no review schedule)."
+          },
+          "points": {
+            "description": "Quick rounds only: 0/0 when wrong, timed out or skipped.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PointsResponse"
+              }
+            ]
+          },
+          "optionNames": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "vi": {
+                  "type": "string"
+                },
+                "en": {
+                  "type": "string"
+                },
+                "ja": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Quick rounds only, not skipped: secondary names by option id (en and ja, or vi for listening)."
           },
           "questionId": {
             "type": "string"
@@ -3305,7 +3348,7 @@
             "type": "string"
           },
           "clock": {
-            "description": "Timed image sessions only: the server clock.",
+            "description": "Timed sessions started before quick rounds only: the pooled server clock.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/SessionClockResponse"

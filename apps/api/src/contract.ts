@@ -105,6 +105,14 @@ export class StepResultResponse {
   @ApiProperty({ description: 'Every guide step of the case is committed.' })
   allCommitted!: boolean;
 }
+export class PointsResponse {
+  @ApiProperty({ description: '10 for a correct answer, else 0.' }) base!: number;
+  @ApiProperty({
+    description:
+      'One per whole second left on the server clock, 0 to 9; 0 when untimed or never shown.',
+  })
+  speed!: number;
+}
 export class ScoreResponse {
   @ApiProperty() answered!: boolean;
   @ApiProperty() skipped!: boolean;
@@ -113,9 +121,26 @@ export class ScoreResponse {
   @ApiProperty({
     required: false,
     description:
-      'Image clock ran out (client or server): graded wrong, logged like a skip (no review schedule).',
+      'The clock ran out (client or server): graded wrong, logged like a skip (no review schedule).',
   })
   timedOut?: boolean;
+  @ApiProperty({
+    type: PointsResponse,
+    required: false,
+    description: 'Quick rounds only: 0/0 when wrong, timed out or skipped.',
+  })
+  points?: PointsResponse;
+  @ApiProperty({
+    selfRequired: false,
+    type: 'object',
+    additionalProperties: {
+      type: 'object',
+      properties: { vi: { type: 'string' }, en: { type: 'string' }, ja: { type: 'string' } },
+    },
+    description:
+      'Quick rounds only, not skipped: secondary names by option id (en and ja, or vi for listening).',
+  })
+  optionNames?: Record<string, { vi?: string; en?: string; ja?: string }>;
   @ApiProperty() questionId!: string;
   @ApiProperty() targetId!: string;
   @ApiProperty() skill!: string;
@@ -219,7 +244,11 @@ export class QuestionResponse {
   steps?: StepResponse[];
 }
 export class SessionClockResponse {
-  @ApiProperty({ description: '15 s per image question.' }) budgetMs!: number;
+  @ApiProperty({
+    description:
+      '10 s for a quick question (its own clock); 15 s per image question for a pooled clock.',
+  })
+  budgetMs!: number;
   @ApiProperty({ description: 'Time on screen so far (shown to answer, or to now).' })
   usedMs!: number;
   @ApiProperty({ description: 'Budget minus used, never negative.' }) remainingMs!: number;
@@ -233,7 +262,7 @@ export class GameResponse {
   @ApiProperty({
     type: SessionClockResponse,
     required: false,
-    description: 'Timed image sessions only: the server clock.',
+    description: 'Timed sessions started before quick rounds only: the pooled server clock.',
   })
   clock?: SessionClockResponse;
   @ApiProperty({ type: [QuestionResponse] }) questions!: QuestionResponse[];

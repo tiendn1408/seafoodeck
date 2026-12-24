@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { harness, staff, student, type Spec } from './learning-harness';
 import { OPTION_COUNT, QUICK_ROUND_MAX } from './learning';
 import { QUICK_LIMIT_MS } from './session-clock';
@@ -124,6 +125,22 @@ test('review sessions carry no quick, also when copied from a quick session', as
   assert.equal(h.last().qs[0].quick, undefined);
 });
 
+test("a student's server-chosen review carries no quick", async () => {
+  const h = harness(species(5));
+  h.due.push(
+    { targetId: 'item-S0', skill: 'image' },
+    { targetId: 'item-S1/listening/en', skill: 'listening' },
+  );
+  await start(h, 'review');
+  const { qs, data } = h.last();
+  assert.equal(data.mode, 'review');
+  assert.deepEqual(
+    qs.map((q) => q.type),
+    ['image', 'listening'],
+  );
+  assert.ok(qs.every((q) => q.quick === undefined));
+});
+
 test('the view hides secondary names before the answer', async () => {
   for (const mode of ['image', 'lookalike']) {
     const h = harness(species(5));
@@ -175,4 +192,200 @@ test('quick remainingMs: null untimed, the limit until shown, then what the cloc
   view = (await h.learning.view(student, id)) as unknown as V;
   assert.equal(view.questions[0].quick.remainingMs, 0);
   assert.equal(b.id, view.questions[1].id);
+});
+
+// ---- answering a quick round: per-question clock and points ----
+
+type Result = Record<string, unknown>;
+/** A started round of `count` questions with a controllable server clock. */
+async function round(mode = 'image', timed = true, over: Partial<Spec> = {}, count = 3) {
+  const h = harness(species(count, over));
+  const time = { now: Date.parse('2026-12-24T03:00:00.000Z') };
+  h.learning.now = () => time.now;
+  const view = (await start(h, mode, timed)) as unknown as {
+    id: string;
+    questions: { id: string }[];
+  };
+  const ids = view.questions.map((q) => q.id);
+  const { qs } = h.last();
+  const right = (i: number) => ({ optionId: qs[i].correct! });
+  const wrong = (i: number) => ({
+    optionId: qs[i].options!.find((o) => o.id !== qs[i].correct)!.id,
+  });
+  const shown = (i: number) => h.learning.shown(student, view.id, ids[i]);
+  const submit = (i: number, answer: Record<string, unknown>, key = `answer-key-${i}`) =>
+    h.learning.submit(student, view.id, ids[i], key, answer) as Promise<Result>;
+  const reload = async () =>
+    (await h.learning.view(student, view.id)) as unknown as {
+      clock?: unknown;
+      questions: { result?: Result; quick?: { remainingMs: number | null } }[];
+    };
+  return { h, time, id: view.id, qs, right, wrong, shown, submit, reload };
+}
+
+for (const mode of ['image', 'lookalike', 'listening'])
+  test(`${mode}: points follow the question's own clock, with grace, then a forced timeout`, async () => {
+    for (const [after, speed] of [
+      [1, 9],
+      [2_400, 7],
+      [11_000, 0],
+      [12_000, 0],
+    ]) {
+      const r = await round(mode);
+      await r.shown(0);
+      r.time.now += after;
+      const result = await r.submit(0, r.right(0));
+      assert.equal(result.correct, true);
+      assert.equal(result.timedOut, undefined);
+      assert.deepEqual(result.points, { base: 10, speed }, `after ${after} ms`);
+    }
+    const r = await round(mode);
+    await r.shown(0);
+    r.time.now += 12_001;
+    const late = await r.submit(0, r.right(0));
+    assert.equal(late.correct, false);
+    assert.equal(late.timedOut, true);
+    assert.equal(late.correctOption, r.qs[0].correct);
+    assert.deepEqual(late.points, { base: 0, speed: 0 });
+    assert.deepEqual(late.optionNames, r.qs[0].optionNames);
+  });
+
+test('wrong and skip earn nothing; a skip reveals no names; untimed correct has no speed', async () => {
+  const r = await round();
+  await r.shown(0);
+  const wrong = await r.submit(0, r.wrong(0));
+  assert.deepEqual(wrong.points, { base: 0, speed: 0 });
+  assert.deepEqual(wrong.optionNames, r.qs[0].optionNames);
+  await r.shown(1);
+  const skip = await r.submit(1, { skip: true });
+  assert.equal(skip.skipped, true);
+  assert.deepEqual(skip.points, { base: 0, speed: 0 });
+  assert.ok(!('optionNames' in skip));
+  const untimed = await round('image', false);
+  untimed.time.now += 60_000;
+  assert.deepEqual((await untimed.submit(0, untimed.right(0))).points, { base: 10, speed: 0 });
+  await assert.rejects(untimed.shown(1), BadRequestException);
+});
+
+test('never shown: a late answer is graded normally without speed; a timeout is accepted', async () => {
+  const r = await round();
+  r.time.now += 300_000;
+  const ok = await r.submit(0, r.right(0));
+  assert.equal(ok.correct, true);
+  assert.deepEqual(ok.points, { base: 10, speed: 0 });
+  const timeout = await r.submit(1, { timeout: true });
+  assert.equal(timeout.timedOut, true);
+  assert.deepEqual(timeout.points, { base: 0, speed: 0 });
+});
+
+for (const [mode, audio] of [
+  ['image', true],
+  ['listening', true],
+  ['listening', false],
+] as const)
+  test(`${mode} (audio ${audio}): a client timeout is refused with 5 s left, accepted with 2.5 s`, async () => {
+    const r = await round(mode, true, { audio });
+    await r.shown(0);
+    r.time.now += 5_000;
+    await assert.rejects(r.submit(0, { timeout: true }), (e: unknown) => {
+      assert.ok(e instanceof ConflictException);
+      assert.equal((e.getResponse() as { remainingMs: number }).remainingMs, 5_000);
+      return true;
+    });
+    r.time.now += 2_500;
+    const result = await r.submit(0, { timeout: true });
+    assert.equal(result.timedOut, true);
+    assert.deepEqual(result.points, { base: 0, speed: 0 });
+  });
+
+test('a listening timeout outside a quick round is still refused', async () => {
+  const h = harness(species(5));
+  h.due.push({ targetId: 'item-S1/listening/en', skill: 'listening' });
+  const view = (await start(h, 'review')) as unknown as {
+    id: string;
+    questions: { id: string }[];
+  };
+  await assert.rejects(
+    h.learning.submit(student, view.id, view.questions[0].id, 'review-key-1', { timeout: true }),
+    BadRequestException,
+  );
+});
+
+test('a minute on the feedback of one question costs the next one nothing', async () => {
+  const r = await round();
+  await r.shown(0);
+  r.time.now += 9_000;
+  await r.submit(0, r.wrong(0));
+  r.time.now += 60_000;
+  assert.deepEqual(await r.shown(1), { budgetMs: 10_000, usedMs: 0, remainingMs: 10_000 });
+  r.time.now += 2_400;
+  assert.deepEqual((await r.submit(1, r.right(1))).points, { base: 10, speed: 7 });
+  // The answered question's clock stopped at its answer.
+  assert.deepEqual(await r.shown(0), { budgetMs: 10_000, usedMs: 9_000, remainingMs: 1_000 });
+  assert.equal((await r.reload()).questions[0].quick!.remainingMs, 1_000);
+});
+
+test('a replay and a reload return the stored result with its points and names', async () => {
+  const r = await round();
+  await r.shown(0);
+  r.time.now += 2_400;
+  const first = await r.submit(0, r.right(0));
+  assert.deepEqual(first.points, { base: 10, speed: 7 });
+  assert.deepEqual(first.optionNames, r.qs[0].optionNames);
+  r.time.now += 60_000;
+  assert.deepEqual(await r.submit(0, r.right(0)), first);
+  const view = await r.reload();
+  // `progress` is response-only, never stored.
+  assert.deepEqual({ ...view.questions[0].result, progress: [] }, first);
+  assert.equal(view.questions[1].result, undefined);
+});
+
+test('a round whose last answer times out ends "completed" and counts the timeout', async () => {
+  const r = await round();
+  await r.submit(0, r.right(0));
+  await r.submit(1, r.right(1));
+  await r.shown(2);
+  r.time.now += 12_001;
+  await r.submit(2, r.right(2));
+  const log = r.h.sessionLogs.get(r.id)!;
+  assert.equal(log.timed, true);
+  assert.equal(log.endReason, 'completed');
+  assert.equal(log.timedOutCount, 1);
+});
+
+for (const mode of ['image', 'listening'])
+  test(`${mode}: a timed-out answer schedules no review, a wrong one does`, async () => {
+    const r = await round(mode);
+    await r.shown(0);
+    r.time.now += 10_000;
+    await r.submit(0, { timeout: true });
+    assert.equal(r.h.progress.length, 0);
+    await r.submit(1, r.wrong(1));
+    assert.deepEqual(
+      r.h.progress.map((p) => p.targetId),
+      [r.qs[1].targetId],
+    );
+  });
+
+test('a session stored before quick rounds keeps the pooled clock and has no points', async () => {
+  const r = await round();
+  const { qs, data } = r.h.last();
+  for (const q of qs) delete q.quick;
+  data.timeBudgetMs = 45_000;
+  assert.deepEqual(await r.shown(0), { budgetMs: 45_000, usedMs: 0, remainingMs: 45_000 });
+  r.time.now += 20_000;
+  const ok = await r.submit(0, r.right(0));
+  assert.equal(ok.correct, true);
+  assert.ok(!('points' in ok) && !('optionNames' in ok));
+  assert.deepEqual((await r.reload()).clock, {
+    budgetMs: 45_000,
+    usedMs: 20_000,
+    remainingMs: 25_000,
+  });
+  await r.shown(1);
+  r.time.now += 27_001;
+  assert.equal((await r.submit(1, r.right(1))).timedOut, true);
+  // The pool is spent: the last question times out too, and so does the session.
+  await r.submit(2, { timeout: true });
+  assert.equal(r.h.sessionLogs.get(r.id)!.endReason, 'timeout');
 });

@@ -30,7 +30,15 @@ import {
 import { validateSteps, type HsStep } from './hs';
 import { imageQuizChoices } from './quiz-media';
 import { buildLookalikeIndex, lookalikeChoices, lookalikeSiblingGroups } from './lookalike';
-import { budgetFor, clockOf, QUICK_LIMIT_MS, verdict, type Clock } from './session-clock';
+import {
+  budgetFor,
+  clockOf,
+  questionClock,
+  quickPoints,
+  QUICK_LIMIT_MS,
+  verdict,
+  type Clock,
+} from './session-clock';
 import { afterAnswer, clipUserAgent } from './session-log';
 type Option = { id: string; label: string };
 /** A guide step in a question's private JSON; `picked` is the learner's first, final pick. */
@@ -209,9 +217,25 @@ export const ROUND_MIN = 3;
 export const QUICK_ROUND_MAX = 10;
 export const OPTION_COUNT = 4;
 const QUICK_MODES = ['image', 'lookalike', 'listening'];
-/** What a quick question leaves on its own clock; the whole limit until it is shown. */
-const quickRemaining = (limitMs: number, shownAt: Date | null, now: number) =>
-  shownAt ? Math.max(0, limitMs - (now - shownAt.getTime())) : limitMs;
+/** When a stored attempt was answered (server clock), or null while the question is open. */
+const answeredAt = (attempt: { result: unknown; createdAt?: Date } | null): Date | null => {
+  if (!attempt) return null;
+  const at = (attempt.result as { at?: string } | null)?.at;
+  return at ? new Date(at) : (attempt.createdAt ?? null);
+};
+/** A timed quick question's own clock (stopped once answered); undefined for any other question. */
+const quickClock = (
+  row: {
+    private?: unknown;
+    shownAt: Date | null;
+    attempt: { result: unknown; createdAt?: Date } | null;
+  },
+  now: number,
+): Clock | undefined => {
+  const limitMs = (row.private as PrivateQuestion | undefined)?.quick?.limitMs;
+  if (limitMs == null) return undefined;
+  return questionClock(limitMs, row.shownAt, answeredAt(row.attempt)?.getTime() ?? now);
+};
 /** The combined `full` lesson keeps 3 match pairs. */
 const FULL_MATCH_PAIRS = 3;
 
@@ -220,8 +244,10 @@ export function grade(q: PrivateQuestion, answer: Record<string, unknown>) {
   if (answer.skip === true)
     return { answered: false, skipped: true, correct: false, selfRated: false };
   if (answer.timeout === true) {
-    // The image session clock ran out: graded wrong whatever else the payload carries.
-    if (q.type !== 'image') throw new BadRequestException('Chỉ câu đoán hình có thể hết giờ.');
+    // The clock ran out: graded wrong whatever else the payload carries. Besides image questions
+    // only quick rounds (listening included) have one.
+    if (q.type !== 'image' && !q.quick)
+      throw new BadRequestException('Chỉ câu đoán hình có thể hết giờ.');
     return { answered: true, skipped: false, correct: false, selfRated: false };
   }
   if (q.type === 'flashcard') {
@@ -307,7 +333,7 @@ async function contentVersions(
 async function logAnswer(
   tx: Prisma.TransactionClient,
   sessionId: string,
-  answer: { timedOut: boolean; at: Date },
+  answer: { timedOut: boolean; at: Date; quick: boolean },
 ) {
   const log = await tx.sessionLog.findUnique({ where: { id: sessionId } });
   if (!log) return;
@@ -324,9 +350,9 @@ export class Learning {
   /** Server clock source (replaced in tests). */
   now = () => Date.now();
   /**
-   * The timed-session clock at `now`, or undefined for an untimed session. `answering` is the
-   * question being submitted: it counts as answered at `now`, so one never reported shown is
-   * charged from the previous answer (or session creation) up to this submission.
+   * The pooled clock of a timed session at `now`, or undefined for an untimed or quick session.
+   * `answering` is the question being submitted: it counts as answered at `now`, so one never
+   * reported shown is charged from the previous answer (or session creation) up to this submission.
    */
   private clock(
     s: {
@@ -348,19 +374,10 @@ export class Learning {
       return undefined;
     return clockOf(
       s.timeBudgetMs,
-      s.questions.map((q) => {
-        const at = (q.attempt?.result as { at?: string } | null)?.at;
-        return {
-          shownAt: q.shownAt,
-          answeredAt: q.attempt
-            ? at
-              ? new Date(at)
-              : (q.attempt.createdAt ?? null)
-            : q.id === answering
-              ? new Date(now)
-              : null,
-        };
-      }),
+      s.questions.map((q) => ({
+        shownAt: q.shownAt,
+        answeredAt: q.attempt ? answeredAt(q.attempt) : q.id === answering ? new Date(now) : null,
+      })),
       now,
       s.createdAt.getTime(),
     );
@@ -579,19 +596,6 @@ export class Learning {
       const selected = revisionId ? rows.find((r) => r.id === revisionId) : rows[0];
       if (!selected) throw new BadRequestException('Chưa có mục đủ bốn tên để học.');
       const label = (r: typeof selected, k: string) => r.names.find((n) => n.kind === k)!.label;
-      /** Vietnamese names of listening options (secondary names shown after the answer). */
-      const viNames = (opts: { id: string; revisionId: string }[], from: (typeof selected)[]) =>
-        Object.fromEntries(
-          opts.map((o) => [
-            o.id,
-            {
-              vi: label(
-                from.find((r) => r.id === o.revisionId)!,
-                'vi',
-              ),
-            },
-          ]),
-        );
       if (mode === 'flashcard' || mode === 'full')
         for (const k of ['en', 'ja', 'scientific']) {
           const n = selected.names.find((n) => n.kind === k)!;
@@ -645,6 +649,19 @@ export class Learning {
       // Throwaway builds of a review keep the short round; a learner's own quick round is longer.
       const roundMax = own && QUICK_MODES.includes(mode) ? QUICK_ROUND_MAX : ROUND_MAX;
       if (mode === 'listening') {
+        /** Vietnamese names of listening options (secondary names shown after the answer). */
+        const viNames = (opts: { id: string; revisionId: string }[], from: (typeof selected)[]) =>
+          Object.fromEntries(
+            opts.map((o) => [
+              o.id,
+              {
+                vi: label(
+                  from.find((r) => r.id === o.revisionId)!,
+                  'vi',
+                ),
+              },
+            ]),
+          );
         const hashes = new Set<string>();
         const eligible = distinctNames(
           (focusTarget
@@ -910,10 +927,7 @@ export class Learning {
               ? {
                   quick: {
                     limitMs: q.quick.limitMs,
-                    remainingMs:
-                      q.quick.limitMs == null
-                        ? null
-                        : quickRemaining(q.quick.limitMs, row.shownAt, now),
+                    remainingMs: quickClock(row, now)?.remainingMs ?? null,
                   },
                 }
               : {}),
@@ -926,8 +940,10 @@ export class Learning {
     };
   }
   /**
-   * The browser reports a timed image question visible. The first call stamps `shownAt` (later
-   * calls, and calls for an answered question, change nothing); every call returns the clock.
+   * The browser reports a timed question on: its image is visible, or in a quick listening round
+   * its sound has started. The first call stamps `shownAt` (later calls, and calls for an answered
+   * question, change nothing); every call returns the clock: the question's own in a quick round,
+   * the pooled one otherwise.
    */
   async shown(actor: AuthSession, sessionId: string, questionId: string): Promise<Clock> {
     const s = await this.session(actor, sessionId);
@@ -946,13 +962,7 @@ export class Learning {
           (await this.db.question.findUnique({ where: { id: questionId } }))?.shownAt ?? null;
     }
     await this.touchLog(s.id, now);
-    const limitMs = (row.private as unknown as PrivateQuestion).quick?.limitMs;
-    if (limitMs != null) {
-      // Quick round: the clock of this question alone.
-      const remainingMs = quickRemaining(limitMs, row.shownAt, now);
-      return { budgetMs: limitMs, usedMs: limitMs - remainingMs, remainingMs };
-    }
-    return this.clock(s, now)!;
+    return quickClock(row, now) ?? this.clock(s, now)!;
   }
   async reveal(actor: AuthSession, sessionId: string, questionId: string) {
     const s = await this.session(actor, sessionId),
@@ -1095,10 +1105,13 @@ export class Learning {
     }
     const now = this.now();
     // Timed sessions: the server clock decides. A late answer (any content) becomes a timeout; a
-    // client timeout while time remains is refused with the remaining time to resync.
+    // client timeout while time remains is refused with the remaining time to resync. A quick
+    // question never reported shown (photo or sound not ready) was never on the clock: no verdict.
     let forced = false;
-    const clock = unavailable ? undefined : this.clock(s, now, questionId);
-    if (clock) {
+    const clock = unavailable
+      ? undefined
+      : (quickClock(row, now) ?? this.clock(s, now, questionId));
+    if (clock && (!q.quick || row.shownAt)) {
       const kind = answer.timeout === true && answer.skip !== true ? 'timeout' : 'answer';
       const v = verdict(clock, kind);
       if (v === 'rejectTimeout')
@@ -1138,6 +1151,12 @@ export class Learning {
         : {}),
       ...(!scored.skipped
         ? { source: q.source, correctOption: q.correct, correctPairs: q.pairs, reveal: q.reveal }
+        : {}),
+      ...(q.quick
+        ? {
+            points: quickPoints(scored.correct, clock, !!row.shownAt),
+            ...(scored.skipped ? {} : { optionNames: q.optionNames }),
+          }
         : {}),
       ...(q.steps?.length && !scored.skipped
         ? { steps: q.steps.map((st) => ({ prompt: st.prompt, ...stepFeedback(st) })) }
@@ -1189,7 +1208,7 @@ export class Learning {
                 ctx,
                 buildLogRows(ctx, { ...result, items: logItems }, (id) => versions.get(id)),
               );
-              await logAnswer(tx, s.id, { timedOut, at: new Date(now) });
+              await logAnswer(tx, s.id, { timedOut, at: new Date(now), quick: !!q.quick });
             }
             return created;
           },

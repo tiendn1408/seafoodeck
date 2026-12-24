@@ -154,6 +154,15 @@ test('afterAnswer: a timed session closed by a timed-out answer ends "timeout"',
   assert.equal(r.timedOutCount, 2);
 });
 
+test('afterAnswer: a quick session ends "completed" even when its last answer timed out', () => {
+  const at = new Date(NOW);
+  const log = { questionCount: 3, answeredCount: 2, timedOutCount: 0, timed: true, endedAt: null };
+  const r = afterAnswer(log, { timedOut: true, at, quick: true });
+  assert.equal(r.endReason, 'completed');
+  assert.equal(r.timedOutCount, 1);
+  assert.equal(afterAnswer(log, { timedOut: true, at, quick: false }).endReason, 'timeout');
+});
+
 test('afterAnswer: an already ended log keeps its end', () => {
   const at = new Date(NOW);
   const r = afterAnswer(

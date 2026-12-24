@@ -60,10 +60,31 @@ export function clockOf(budgetMs: number, rows: ClockRow[], now: number, started
   return { budgetMs, usedMs: used, remainingMs: Math.max(0, budgetMs - used) };
 }
 
+/** One quick question's own clock: from `shownAt` to `now`; never shown = nothing used. */
+export function questionClock(limitMs: number, shownAt: Date | null, now: number): Clock {
+  const used = shownAt ? Math.max(0, now - shownAt.getTime()) : 0;
+  return { budgetMs: limitMs, usedMs: used, remainingMs: Math.max(0, limitMs - used) };
+}
+
+/**
+ * Points of a quick answer: 10 when correct, plus one per whole second left (0 to 9). No speed
+ * points without a clock (untimed) or for a question never reported shown.
+ */
+export function quickPoints(
+  correct: boolean,
+  clock: Clock | undefined,
+  shown: boolean,
+): { base: number; speed: number } {
+  if (!correct) return { base: 0, speed: 0 };
+  const speed = clock && shown ? Math.min(9, Math.floor(clock.remainingMs / 1000)) : 0;
+  return { base: 10, speed };
+}
+
 /**
  * What to do with a submission on a timed session. An answer past budget + grace becomes a
  * timeout whatever it carries; a client timeout is refused while more than 3 s remain. The rule is
- * the same for a never-shown question (charged by the fallback in `usedMs`), so a lost `shown` or a
+ * the same for a never-shown question (charged by the fallback in `usedMs`; quick rounds do not ask
+ * for a verdict on those), so a lost `shown` or a
  * client clock ending a little early can never leave a session stuck refusing every timeout.
  */
 export function verdict(clock: Clock, kind: 'answer' | 'timeout'): Verdict {

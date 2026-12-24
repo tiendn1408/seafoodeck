@@ -6,6 +6,8 @@ import {
   REJECT_TIMEOUT_MS,
   budgetFor,
   clockOf,
+  questionClock,
+  quickPoints,
   usedMs,
   verdict,
 } from './session-clock';
@@ -164,4 +166,33 @@ test('budgetFor: timed image sessions get 15 s per image question; anything else
   assert.equal(budgetFor('lookalike', true, ['image', 'image', 'image']), 3 * PER_QUESTION_MS);
   assert.equal(budgetFor('lookalike', false, ['image']), null);
   assert.equal(budgetFor('flashcard', true, ['image']), null);
+});
+
+test('questionClock: runs from shownAt; never shown has used nothing; a future shownAt neither', () => {
+  assert.deepEqual(questionClock(10_000, at(0), T0 + 2_400), {
+    budgetMs: 10_000,
+    usedMs: 2_400,
+    remainingMs: 7_600,
+  });
+  // Time used is not capped: the grace check needs it.
+  assert.deepEqual(questionClock(10_000, at(0), T0 + 12_001), {
+    budgetMs: 10_000,
+    usedMs: 12_001,
+    remainingMs: 0,
+  });
+  const untouched = { budgetMs: 10_000, usedMs: 0, remainingMs: 10_000 };
+  assert.deepEqual(questionClock(10_000, null, T0 + 60_000), untouched);
+  assert.deepEqual(questionClock(10_000, at(5_000), T0), untouched);
+});
+
+test('quickPoints: base 10 plus whole seconds left (0 to 9); nothing for a wrong answer', () => {
+  const left = (used: number) => questionClock(10_000, at(0), T0 + used);
+  assert.deepEqual(quickPoints(true, left(2_400), true), { base: 10, speed: 7 });
+  assert.deepEqual(quickPoints(true, left(0), true), { base: 10, speed: 9 });
+  assert.deepEqual(quickPoints(true, left(1), true), { base: 10, speed: 9 });
+  assert.deepEqual(quickPoints(true, left(9_001), true), { base: 10, speed: 0 });
+  assert.deepEqual(quickPoints(true, left(11_000), true), { base: 10, speed: 0 });
+  assert.deepEqual(quickPoints(true, left(0), false), { base: 10, speed: 0 });
+  assert.deepEqual(quickPoints(true, undefined, true), { base: 10, speed: 0 });
+  assert.deepEqual(quickPoints(false, left(1), true), { base: 0, speed: 0 });
 });

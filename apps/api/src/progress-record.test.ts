@@ -81,15 +81,13 @@ test('skipped question yields a skipped row', () => {
   assert.equal(rows[0].correct, false);
 });
 
-test('timed-out question yields a skipped, wrong row', () => {
-  const rows = buildLogRows(
-    ctx(),
-    { ...base, skill: 'image', correct: false, timedOut: true },
-    versionOf,
-  );
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].skipped, true);
-  assert.equal(rows[0].correct, false);
+test('timed-out image or listening question yields a skipped, wrong row', () => {
+  for (const skill of ['image', 'listening']) {
+    const rows = buildLogRows(ctx(), { ...base, skill, correct: false, timedOut: true }, versionOf);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].skipped, true);
+    assert.equal(rows[0].correct, false);
+  }
 });
 
 test('skipped match with per-pair items gives one skipped row per pair', () => {

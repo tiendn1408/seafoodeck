@@ -91,7 +91,7 @@ class StartDto {
   @ApiProperty({
     required: false,
     description:
-      'Image mode only: run the server clock (15 s per question). Ignored for other modes.',
+      'Image, lookalike and listening modes: run the server clock (10 s per question). Ignored for other modes.',
   })
   @IsOptional()
   @IsBoolean()
@@ -220,7 +220,8 @@ export class LearningController {
   }
   @ApiCreatedResponse({
     type: SessionClockResponse,
-    description: 'First call stamps the question as shown; later calls only read the clock.',
+    description:
+      'First call stamps the question as shown; later calls only read the clock. In a quick round it is the clock of this question alone.',
   })
   @Post('sessions/:id/questions/:qid/shown')
   shown(@Req() req: ActorRequest, @Param('id') id: string, @Param('qid') qid: string) {
