@@ -457,8 +457,8 @@ describe('PilotApp role-aware routes', () => {
     expect(location.hash).toBe('#study');
     expect(calls).toContain('GET /learning/sessions/s9');
     expect(calls.filter((c) => c.includes('poisoned'))).toEqual([]);
-    // A student's session id is never kept in browser storage.
-    expect(sessionStorage.getItem(TRIAL_SESSION_KEY)).toBeNull();
+    // A student's tab remembers the opened session like a trial tab does.
+    expect(JSON.parse(sessionStorage.getItem(TRIAL_SESSION_KEY)!)).toBe('s9');
     expect(host.querySelector('.study, .haul')).not.toBeNull();
     expect(host.textContent).not.toContain('Trình duyệt không lưu được tiến độ');
   });
@@ -484,7 +484,6 @@ describe('PilotApp role-aware routes', () => {
       'seafood-deck:pilot:v1',
       JSON.stringify({ sessionId: 'poisoned', attempts: [], reviews: {} }),
     );
-    sessionStorage.setItem(TRIAL_SESSION_KEY, JSON.stringify('poisoned'));
     routes['GET /auth/me'] = () => json(view('student'));
     routes['GET /me/home'] = () => json(meHome('s9'));
     routes['GET /learning/sessions/s9'] = () => json(studyGame('s9'));
@@ -496,6 +495,123 @@ describe('PilotApp role-aware routes', () => {
     expect(calls).toContain('GET /learning/sessions/s9');
     expect(calls.filter((c) => c.includes('poisoned'))).toEqual([]);
     expect(host.querySelector('.study')).not.toBeNull();
+  });
+
+  describe('a student remembers the opened session for a #study reload', () => {
+    it('tries the remembered id first and leaves /me/home alone when it opens', async () => {
+      location.hash = '#study';
+      sessionStorage.setItem(TRIAL_SESSION_KEY, JSON.stringify('s5'));
+      routes['GET /auth/me'] = () => json(view('student'));
+      routes['GET /me/home'] = () => json(meHome('s9'));
+      routes['GET /learning/sessions/s5'] = () => json(studyGame('s5'));
+      const host = mount(<PilotApp />);
+      await tick();
+      await tick();
+      await tick();
+      expect(calls).toContain('GET /learning/sessions/s5');
+      expect(calls).not.toContain('GET /learning/sessions/s9');
+      expect(host.querySelector('.study')).not.toBeNull();
+    });
+    it.each([403, 404, 410])(
+      'drops the id on a %i and falls back to activeSessionId with no error note',
+      async (status) => {
+        location.hash = '#study';
+        sessionStorage.setItem(TRIAL_SESSION_KEY, JSON.stringify('gone'));
+        routes['GET /auth/me'] = () => json(view('student'));
+        routes['GET /me/home'] = () => json(meHome('s9'));
+        routes['GET /learning/sessions/gone'] = () => json({ message: 'no' }, status);
+        routes['GET /learning/sessions/s9'] = () => json(studyGame('s9'));
+        const host = mount(<PilotApp />);
+        await tick();
+        await tick();
+        await tick();
+        await tick();
+        expect(calls.indexOf('GET /learning/sessions/gone')).toBeLessThan(
+          calls.indexOf('GET /me/home'),
+        );
+        expect(calls).toContain('GET /learning/sessions/s9');
+        expect(host.querySelector('.pilot-error')).toBeNull();
+        expect(host.querySelector('.study')).not.toBeNull();
+        expect(JSON.parse(sessionStorage.getItem(TRIAL_SESSION_KEY)!)).toBe('s9');
+      },
+    );
+    it('a dropped id with no active session asks to start one, without an error', async () => {
+      location.hash = '#study';
+      sessionStorage.setItem(TRIAL_SESSION_KEY, JSON.stringify('gone'));
+      routes['GET /auth/me'] = () => json(view('student'));
+      routes['GET /me/home'] = () => json(meHome(null));
+      routes['GET /learning/sessions/gone'] = () => json({ message: 'no' }, 404);
+      const host = mount(<PilotApp />);
+      await tick();
+      await tick();
+      await tick();
+      expect(host.querySelector('.pilot-error')).toBeNull();
+      expect(host.textContent).toContain('Mở lượt mới từ trang Học.');
+      expect(sessionStorage.getItem(TRIAL_SESSION_KEY)).toBeNull();
+    });
+    it('a finished remembered session reopens', async () => {
+      location.hash = '#study';
+      sessionStorage.setItem(TRIAL_SESSION_KEY, JSON.stringify('s5'));
+      routes['GET /auth/me'] = () => json(view('student'));
+      const done = studyGame('s5');
+      routes['GET /learning/sessions/s5'] = () =>
+        json({
+          ...done,
+          questions: [
+            {
+              ...done.questions[0],
+              result: {
+                answered: true,
+                skipped: false,
+                correct: true,
+                selfRated: true,
+                questionId: 'q1',
+                targetId: 't1',
+                skill: 'en',
+                contentVersion: 'v1',
+                explanation: '',
+              },
+            },
+          ],
+        });
+      const host = mount(<PilotApp />);
+      await tick();
+      await tick();
+      await tick();
+      expect(calls).toContain('GET /learning/sessions/s5');
+      expect(calls).not.toContain('GET /me/home');
+      expect(host.textContent).not.toContain('Mở lượt mới từ trang Học.');
+      expect(host.querySelector('.study, .haul')).not.toBeNull();
+    });
+    it('logout clears it, and a later sign-in never tries the previous id', async () => {
+      sessionStorage.setItem(TRIAL_SESSION_KEY, JSON.stringify('old'));
+      routes['GET /auth/me'] = () => json(view('student'));
+      routes['POST /auth/logout'] = () => json(view('guest'));
+      routes['GET /me/home'] = () => json(meHome(null));
+      const host = mount(<PilotApp />);
+      await tick();
+      await tick();
+      await click(button(host, 'Đăng xuất'));
+      await tick();
+      expect(sessionStorage.getItem(TRIAL_SESSION_KEY)).toBeNull();
+    });
+    it('a form sign-in drops an id left by someone else in the tab', async () => {
+      sessionStorage.setItem(TRIAL_SESSION_KEY, JSON.stringify('old'));
+      routes['GET /auth/me'] = () => json(view('guest', { userId: undefined }));
+      routes['POST /auth/login'] = () => json(realLogin('student'));
+      routes['GET /me/home'] = () => json(meHome(null));
+      const host = mount(<PilotApp />);
+      await tick();
+      setValue(field(host, 'Email hoặc tên đăng nhập'), 'an');
+      setValue(field(host, 'Mật khẩu'), 'dummy-pass-123');
+      await submit(host);
+      await tick();
+      location.hash = '#study';
+      await tick();
+      await tick();
+      expect(calls.filter((c) => c.includes('/old'))).toEqual([]);
+      expect(sessionStorage.getItem(TRIAL_SESSION_KEY)).toBeNull();
+    });
   });
 
   it('a student reload on #study without an active session asks to start one', async () => {
@@ -542,9 +658,17 @@ describe('PilotApp role-aware routes', () => {
     expect(sessionStorage.getItem(TRIAL_SESSION_KEY)).toBeNull();
   });
 
-  it('an image or lookalike start asks for a timed session when "Tính giờ" is on; other modes never do', async () => {
+  it('image, lookalike and listening starts ask for a timed session when "Tính giờ" is on; other modes never do', async () => {
+    vi.stubGlobal('speechSynthesis', {
+      getVoices: () => [{ name: 'Samantha', lang: 'en-US' }],
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+    vi.stubGlobal('SpeechSynthesisUtterance', class {});
+    const item = (n: number) => ({ ...overview.items[0], revisionId: 'r' + n, itemId: 'i' + n });
     routes['GET /auth/me'] = () => json(view('learner', { userId: undefined }));
-    routes['GET /catalog/overview'] = () => json(overview);
+    routes['GET /catalog/overview'] = () =>
+      json({ ...overview, hsCases: 3, items: [item(1), item(2), item(3)] });
     routes['POST /learning/sessions'] = () => json(studyGame('t8'));
     const bodies = async (timerOn: boolean) => {
       localStorage.setItem('seafoodeck.timer.on.v1', String(timerOn));
@@ -553,7 +677,14 @@ describe('PilotApp role-aware routes', () => {
       const host = mount(<PilotApp />);
       await tick();
       await tick();
-      for (const label of ['Đoán hình nguyên liệu', 'Dễ nhầm', 'Flashcard tên loài']) {
+      for (const label of [
+        'Đoán hình nguyên liệu',
+        'Dễ nhầm',
+        'Nghe và chọn tên',
+        'Flashcard tên loài',
+        'Ghép tên thương mại',
+        'HS theo dạng hàng',
+      ]) {
         location.hash = '#home';
         await tick();
         await click(button(host, label));
@@ -570,13 +701,16 @@ describe('PilotApp role-aware routes', () => {
     const on = await bodies(true);
     expect(on[0]).toMatchObject({ mode: 'image', timed: true });
     expect(on[1]).toMatchObject({ mode: 'lookalike', timed: true });
-    expect(on[2].mode).toBe('flashcard');
-    expect(on[2]).not.toHaveProperty('timed');
+    expect(on[2]).toMatchObject({ mode: 'listening', timed: true });
+    for (const other of on.slice(3)) expect(other).not.toHaveProperty('timed');
+    expect(on.slice(3).map((b) => b.mode)).toEqual(['flashcard', 'match', 'hs']);
     const off = await bodies(false);
     expect(off[0]).toMatchObject({ mode: 'image' });
     expect(off[0]).not.toHaveProperty('timed');
     expect(off[1]).toMatchObject({ mode: 'lookalike' });
     expect(off[1]).not.toHaveProperty('timed');
+    expect(off[2]).toMatchObject({ mode: 'listening' });
+    for (const b of off) expect(b).not.toHaveProperty('timed');
     resetTimerSettingForTests();
   });
 

@@ -445,8 +445,8 @@ it('Home lists the "Dễ nhầm" mode next to "Đoán hình" and starts it', asy
   const labels = [...host.querySelectorAll('.home-mode')].map((el) => el.textContent ?? '');
   const image = labels.findIndex((t) => t.includes('Đoán hình'));
   expect(labels[image + 1]).toContain('Dễ nhầm');
-  expect(labels[image + 1]).toContain('đều là loài họ hàng');
-  expect(labels[image + 1]).toContain('3–5 câu');
+  expect(labels[image + 1]).toContain('Đáp án đều là loài họ hàng.');
+  expect(labels[image + 1]).toContain('Tối đa 10 câu');
   const tile = [...host.querySelectorAll<HTMLButtonElement>('.home-mode')][image + 1];
   tile.click();
   expect(start).toHaveBeenLastCalledWith('lookalike', expect.anything(), expect.anything());
@@ -511,10 +511,12 @@ it('practice cards show a game icon, never a species photo, and the 3–5 copy',
   for (const s of [
     'Ghép 3–5 cặp bằng chạm hoặc bàn phím.',
     '3–5 cặp',
-    '3–5 ảnh khác gốc. Có thể bỏ qua ảnh lỗi.',
-    '3–5 ảnh, đáp án đều là loài họ hàng.',
+    'Ảnh khác gốc. Có thể bỏ qua ảnh lỗi.',
+    'Đáp án đều là loài họ hàng.',
+    'Tối đa 10 câu',
   ])
     expect(text).toContain(s);
+  expect(text).not.toContain('3–5 ảnh');
 });
 
 describe('Nghe và chọn tên card', () => {

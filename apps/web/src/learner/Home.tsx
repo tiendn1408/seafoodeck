@@ -61,15 +61,15 @@ const modes = [
   {
     mode: 'image',
     label: 'Đoán hình nguyên liệu',
-    note: '3–5 ảnh khác gốc. Có thể bỏ qua ảnh lỗi.',
-    count: '3–5 câu',
+    note: 'Ảnh khác gốc. Có thể bỏ qua ảnh lỗi.',
+    count: 'Tối đa 10 câu',
     Icon: ScanLine,
   },
   {
     mode: 'lookalike',
     label: 'Dễ nhầm',
-    note: '3–5 ảnh, đáp án đều là loài họ hàng.',
-    count: '3–5 câu',
+    note: 'Đáp án đều là loài họ hàng.',
+    count: 'Tối đa 10 câu',
     Icon: Split,
   },
   {
@@ -83,7 +83,7 @@ const modes = [
     mode: 'listening',
     label: 'Nghe và chọn tên',
     note: 'Giọng máy đọc tên, chọn đúng tên.',
-    count: '3–5 câu',
+    count: 'Tối đa 10 câu',
     Icon: Headphones,
   },
 ] as const;

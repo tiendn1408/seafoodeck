@@ -78,6 +78,10 @@ export interface Score {
   provisional?: boolean;
   /** The answer was graded as a timeout (sent as one, or forced by the server clock). */
   timedOut?: boolean;
+  /** Quick rounds: points earned (0/0 unless correct). */
+  points?: { base: number; speed: number };
+  /** Quick rounds: secondary names of the options, present once the question has a result. */
+  optionNames?: Record<string, { vi?: string; en?: string; ja?: string }>;
 }
 export type MasteryLevel = 0 | 1 | 2 | 3 | 4;
 export interface ProgressEntry {
@@ -215,6 +219,8 @@ export interface ApiQuestion {
   audio?: { url: string; expiresIn: number };
   /** Listening without a recording: read `text` aloud with the device voice. */
   voice?: { kind: 'en' | 'ja' | 'scientific'; text: string };
+  /** Quick rounds: per-question clock; `null` means untimed. */
+  quick?: { limitMs: number | null; remainingMs: number | null };
   unavailable: boolean;
   result?: Score;
 }

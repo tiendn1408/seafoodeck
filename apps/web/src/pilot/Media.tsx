@@ -133,15 +133,42 @@ export function Pronunciation({
   id,
   initialUrl,
   onRefresh,
+  autoPlay,
+  onStarted,
 }: {
   id?: string | null;
   initialUrl?: string;
   onRefresh?: () => Promise<string | undefined>;
+  /** Try once to play by itself; a refusal or failure stays silent and leaves the button. */
+  autoPlay?: boolean;
+  /** Called once per clip when sound really starts (play() resolved); never after unmount. */
+  onStarted?: () => void;
 }) {
   const [status, setStatus] = useState('');
   const [speed, setSpeed] = useState<1 | 0.75>(1);
+  const onStartedRef = useRef(onStarted);
+  // The clip is its id, or its URL without the signed query (a refreshed URL is the same clip).
+  const clip = id || initialUrl?.split('?')[0] || '';
+  const tried = useRef('');
+  const started = useRef('');
+  const playRef = useRef<(auto: boolean) => Promise<void>>(async () => {});
   useEffect(() => () => stopAudio(), [id]);
-  async function play() {
+  // Keep the latest callbacks for the deferred attempt and the playback events.
+  useEffect(() => {
+    onStartedRef.current = onStarted;
+    playRef.current = play;
+  });
+  // Deferred one tick so a StrictMode mount-unmount-mount makes a single attempt.
+  useEffect(() => {
+    if (!autoPlay || !clip) return;
+    const timer = setTimeout(() => {
+      if (tried.current === clip) return;
+      tried.current = clip;
+      void playRef.current(true);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [autoPlay, clip]);
+  async function play(auto = false) {
     if (!id && !initialUrl) {
       setStatus('Chưa có bản thu.');
       return;
@@ -155,6 +182,8 @@ export function Pronunciation({
       if (playingReset === reset) playingReset = null;
       setStatus(text);
     };
+    // An automatic attempt may be refused without a gesture: no error text for it.
+    const fail = () => settle(auto ? '' : 'Không phát được bản thu. Hãy thử lại.');
     try {
       let refreshed = false;
       const run = async () => {
@@ -182,19 +211,24 @@ export function Pronunciation({
             void run().catch(() => {
               // The refreshed clip never played (e.g. play() refused outside a gesture).
               if (generation === audioGeneration) playingDone = true;
-              settle('Không phát được bản thu. Hãy thử lại.');
+              fail();
             });
-          } else settle('Không phát được bản thu. Hãy thử lại.');
+          } else fail();
         };
         await audio.play();
-        if (generation === audioGeneration) setStatus('Đang phát');
+        if (generation !== audioGeneration) return;
+        setStatus('Đang phát');
+        if (started.current !== clip) {
+          started.current = clip;
+          onStartedRef.current?.();
+        }
       };
       await run();
     } catch {
       // An interrupted clip (pause() rejects a pending play() with AbortError) is not a failure.
       if (generation === audioGeneration) {
         playingDone = true;
-        settle('Không phát được bản thu. Hãy thử lại.');
+        fail();
       }
     }
   }

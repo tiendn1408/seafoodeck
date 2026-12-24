@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, useState } from 'react';
+import { StrictMode, act, useState } from 'react';
 import { mount, unmountAll, button, click } from '../learner/testDom';
 import { MachineVoice } from './MachineVoice';
 import { Pronunciation, isClipPlaying, stopAudio } from './Media';
@@ -423,5 +423,200 @@ describe('MachineVoice', () => {
       expect(err).not.toHaveBeenCalled();
       err.mockRestore();
     });
+  });
+});
+
+describe('autoPlay and onStarted', () => {
+  const status = (host: HTMLElement) => host.querySelector('[role=status]')!.textContent;
+  const flush = () => act(async () => void (await new Promise((r) => setTimeout(r, 5))));
+  const strict = (node: React.ReactNode) => mount(<StrictMode>{node}</StrictMode>);
+
+  it('without the props nothing speaks by itself', async () => {
+    const fake = install([voice('Samantha', 'en-US')]);
+    mount(<MachineVoice kind="en" label="Blue mussel" />);
+    await flush();
+    expect(fake.synth.speak).not.toHaveBeenCalled();
+  });
+  it('autoPlay speaks once on mount, also under StrictMode double effects', async () => {
+    const fake = install([voice('Samantha', 'en-US')]);
+    strict(<MachineVoice kind="en" label="Blue mussel" autoPlay />);
+    await flush();
+    expect(fake.synth.speak).toHaveBeenCalledTimes(1);
+    await flush();
+    expect(fake.synth.speak).toHaveBeenCalledTimes(1);
+  });
+  it('autoPlay waits for the voice to arrive, then speaks once', async () => {
+    const fake = install([]);
+    mount(<MachineVoice kind="en" label="Blue mussel" autoPlay />);
+    await flush();
+    expect(fake.synth.speak).not.toHaveBeenCalled();
+    fake.setVoices([voice('Samantha', 'en-US')]);
+    await flush();
+    expect(fake.synth.speak).toHaveBeenCalledTimes(1);
+    fake.setVoices([voice('Samantha', 'en-US'), voice('Alex', 'en-US')]);
+    await flush();
+    expect(fake.synth.speak).toHaveBeenCalledTimes(1);
+  });
+  it('a new label gets its own automatic attempt', async () => {
+    const fake = install([voice('Samantha', 'en-US')]);
+    function Host() {
+      const [label, setLabel] = useState('Blue mussel');
+      return (
+        <>
+          <button data-testid="swap" onClick={() => setLabel('Scallop')} />
+          <MachineVoice kind="en" label={label} autoPlay />
+        </>
+      );
+    }
+    const host = mount(<Host />);
+    await flush();
+    await click(host.querySelector('[data-testid=swap]') as HTMLElement);
+    await flush();
+    expect(fake.spoken.map((u) => u.text)).toEqual(['Blue mussel', 'Scallop']);
+  });
+  it('a refused automatic attempt keeps Nghe and shows no error; a press still reports one', async () => {
+    const fake = install([voice('Samantha', 'en-US')]);
+    const host = mount(<MachineVoice kind="en" label="Blue mussel" autoPlay />);
+    await flush();
+    act(() => fake.spoken[0].onerror?.({ error: 'not-allowed' }));
+    expect(status(host)).toBe('');
+    expect(button(host, 'Nghe')).toBeTruthy();
+    await click(button(host, 'Nghe'));
+    act(() => fake.spoken[1].onerror?.({ error: 'not-allowed' }));
+    expect(status(host)).toBe('Không đọc được. Hãy thử lại.');
+  });
+  it('an automatic attempt the engine never answers fails quietly after the watchdog', () => {
+    vi.useFakeTimers();
+    try {
+      install([voice('Samantha', 'en-US')]);
+      const host = mount(<MachineVoice kind="en" label="Blue mussel" autoPlay />);
+      act(() => void vi.advanceTimersByTime(10));
+      act(() => void vi.advanceTimersByTime(6000));
+      expect(status(host)).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('onStarted fires when the utterance starts, not on press, and only once per label', async () => {
+    const fake = install([voice('Samantha', 'en-US')]);
+    const onStarted = vi.fn();
+    const host = mount(<MachineVoice kind="en" label="Blue mussel" onStarted={onStarted} />);
+    await click(button(host, 'Nghe'));
+    expect(onStarted).not.toHaveBeenCalled();
+    act(() => fake.spoken[0].onstart?.());
+    expect(onStarted).toHaveBeenCalledTimes(1);
+    await click(button(host, 'Nghe'));
+    act(() => fake.spoken[1].onstart?.());
+    expect(onStarted).toHaveBeenCalledTimes(1);
+  });
+  it('onStarted does not fire after unmount or for a superseded run', async () => {
+    const fake = install([voice('Samantha', 'en-US')]);
+    const onStarted = vi.fn();
+    const host = mount(<MachineVoice kind="en" label="Blue mussel" onStarted={onStarted} />);
+    await click(button(host, 'Nghe'));
+    await click(button(host, 'Nghe'));
+    act(() => fake.spoken[0].onstart?.());
+    expect(onStarted).not.toHaveBeenCalled();
+    unmountAll();
+    act(() => fake.spoken[1].onstart?.());
+    expect(onStarted).not.toHaveBeenCalled();
+  });
+  it('unmounting before the voice arrives never speaks or starts', async () => {
+    const fake = install([]);
+    const onStarted = vi.fn();
+    mount(<MachineVoice kind="en" label="Blue mussel" autoPlay onStarted={onStarted} />);
+    unmountAll();
+    fake.setVoices([voice('Samantha', 'en-US')]);
+    await flush();
+    expect(fake.synth.speak).not.toHaveBeenCalled();
+    expect(onStarted).not.toHaveBeenCalled();
+  });
+});
+
+describe('Pronunciation autoPlay and onStarted', () => {
+  const status = (host: HTMLElement) => host.querySelector('[role=status]')!.textContent;
+  const flush = () => act(async () => void (await new Promise((r) => setTimeout(r, 5))));
+  class Clip {
+    static count = 0;
+    static refuse = false;
+    playbackRate = 1;
+    onended: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    pause = vi.fn();
+    constructor() {
+      Clip.count++;
+    }
+    play(): Promise<void> {
+      return Clip.refuse ? Promise.reject(new Error('NotAllowedError')) : Promise.resolve();
+    }
+  }
+  afterEach(() => {
+    stopAudio();
+    Clip.count = 0;
+    Clip.refuse = false;
+  });
+  const url = 'https://example.test/a.mp3';
+
+  it('autoPlay plays once, also under StrictMode', async () => {
+    vi.stubGlobal('Audio', Clip);
+    const host = mount(
+      <StrictMode>
+        <Pronunciation initialUrl={url} autoPlay />
+      </StrictMode>,
+    );
+    await flush();
+    await flush();
+    expect(Clip.count).toBe(1);
+    expect(status(host)).toBe('Đang phát');
+  });
+  it('a refused automatic play keeps Nghe and shows no error; a press shows one', async () => {
+    vi.stubGlobal('Audio', Clip);
+    Clip.refuse = true;
+    const host = mount(<Pronunciation initialUrl={url} autoPlay />);
+    await flush();
+    expect(Clip.count).toBe(1);
+    expect(status(host)).toBe('');
+    await click(button(host, 'Nghe'));
+    expect(status(host)).toBe('Không phát được bản thu. Hãy thử lại.');
+  });
+  it('onStarted fires once when play() resolves, never on press alone', async () => {
+    vi.stubGlobal('Audio', Clip);
+    const onStarted = vi.fn();
+    const host = mount(<Pronunciation initialUrl={url} onStarted={onStarted} />);
+    await flush();
+    expect(onStarted).not.toHaveBeenCalled();
+    await click(button(host, 'Nghe'));
+    expect(onStarted).toHaveBeenCalledTimes(1);
+    await click(button(host, 'Nghe'));
+    expect(onStarted).toHaveBeenCalledTimes(1);
+  });
+  it('onStarted is not called when play() is refused', async () => {
+    vi.stubGlobal('Audio', Clip);
+    Clip.refuse = true;
+    const onStarted = vi.fn();
+    mount(<Pronunciation initialUrl={url} autoPlay onStarted={onStarted} />);
+    await flush();
+    expect(onStarted).not.toHaveBeenCalled();
+  });
+  it('onStarted does not fire when unmounted while play() is pending', async () => {
+    let resolve!: () => void;
+    class Slow extends Clip {
+      play() {
+        return new Promise<void>((r) => (resolve = r));
+      }
+    }
+    vi.stubGlobal('Audio', Slow);
+    const onStarted = vi.fn();
+    mount(<Pronunciation initialUrl={url} autoPlay onStarted={onStarted} />);
+    await flush();
+    unmountAll();
+    await act(async () => resolve());
+    expect(onStarted).not.toHaveBeenCalled();
+  });
+  it('without the props nothing plays by itself', async () => {
+    vi.stubGlobal('Audio', Clip);
+    mount(<Pronunciation initialUrl={url} />);
+    await flush();
+    expect(Clip.count).toBe(0);
   });
 });

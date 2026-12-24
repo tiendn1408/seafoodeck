@@ -4,6 +4,7 @@ import {
   setAuthRequiredHandler,
   setCsrf,
   setUnauthorizedHandler,
+  ApiError,
   type AuthView,
   type Game,
   type MeHome,
@@ -31,8 +32,9 @@ import { Study, type GameUpdate } from '../learner/study/Study';
 import { getTimerOn } from '../learner/study/timerSetting';
 import { adoptingTotal, disposeAll, flushAll, pendingTotal } from '../learner/study/submitQueues';
 /**
- * The session a trial tab is studying, so a reload on #study reopens it. Tab-scoped
- * and ephemeral; a student's active session always comes from `GET /me/home` instead.
+ * The session this tab is studying, so a reload on #study reopens it. Tab-scoped and
+ * ephemeral, and cleared on every sign-in and sign-out so it never reaches another user.
+ * A student whose remembered id no longer opens falls back to `GET /me/home`.
  */
 export const TRIAL_SESSION_KEY = 'seafood-deck:study-session';
 function rememberSession(id: string | null) {
@@ -153,7 +155,7 @@ export default function PilotApp() {
           }
         : g,
     );
-    if (!student) rememberSession(g.id);
+    rememberSession(g.id);
     location.hash = 'study';
   }
   async function start(
@@ -176,9 +178,11 @@ export default function PilotApp() {
         ...(reviewOf ? { reviewOf } : {}),
         ...(reviewTargets ? { reviewTargets } : {}),
         ...(limit !== undefined ? { limit } : {}),
-        // Đoán hình / Dễ nhầm with "Tính giờ" on: the server keeps the session clock.
+        // Đoán hình / Dễ nhầm / Nghe with "Tính giờ" on: the server keeps the session clock.
         // Only sent when on: an API that predates the server clock rejects unknown fields.
-        ...((mode === 'image' || mode === 'lookalike') && getTimerOn() ? { timed: true } : {}),
+        ...((mode === 'image' || mode === 'lookalike' || mode === 'listening') && getTimerOn()
+          ? { timed: true }
+          : {}),
       });
       opened(next);
       refreshProgress();
@@ -199,8 +203,8 @@ export default function PilotApp() {
       setPending(false);
     }
   }
-  // A reload on #study reopens the session being studied: a student's from /me/home
-  // (activeSessionId), a trial tab's from sessionStorage. Tried once per sign-in.
+  // A reload on #study reopens the session being studied: the id this tab remembers first,
+  // then (students only) /me/home's activeSessionId. Tried once per sign-in.
   const restoreTried = useRef<string | null>(null);
   // Bumped on logout so a restore still in flight never reopens the previous user's session.
   const signIns = useRef(0);
@@ -225,17 +229,37 @@ export default function PilotApp() {
     restoreTried.current = restoreFor;
     const signIn = signIns.current;
     let alive = true;
-    const remembered = student ? null : rememberedSession();
+    const remembered = rememberedSession();
     if (!student && !remembered) return;
-    (student ? api<MeHome>('/me/home').then((h) => h.activeSessionId) : Promise.resolve(remembered))
-      .then((id) => (id ? api<Game>(`/learning/sessions/${id}`) : null))
+    const open = (id: string | null): Promise<Game | null> =>
+      id ? api<Game>(`/learning/sessions/${id}`) : Promise.resolve(null);
+    const active = () => api<MeHome>('/me/home').then((h) => open(h.activeSessionId));
+    // Only this sign-in may touch the remembered id: a late answer must not drop the next user's.
+    const forget = () => {
+      if (signIn === signIns.current) rememberSession(null);
+    };
+    const first = remembered
+      ? open(remembered).catch((e) => {
+          // Gone for good (closed, expired, someone else's): a student falls back quietly.
+          const gone = e instanceof ApiError && [403, 404, 410].includes(e.status);
+          if (gone) forget();
+          if (!student || !gone) throw e;
+          return active();
+        })
+      : active();
+    first
       // Applied even if this effect was cleaned up meanwhile (it runs once per sign-in), but
       // never over a session the learner opened in the meantime.
       .then((g) => {
-        if (g && signIn === signIns.current) setGame((current) => current ?? g);
+        if (g && signIn === signIns.current) {
+          setGame((current) => current ?? g);
+          // A session found through /me/home becomes the one this tab remembers, unless the
+          // learner already opened another meanwhile.
+          if (rememberedSession() === null) rememberSession(g.id);
+        }
       })
       .catch((e) => {
-        if (!student) rememberSession(null);
+        if (!student) forget();
         if (alive) setError(e.message);
       })
       .finally(() => setRestoreSettled(restoreFor));
@@ -401,6 +425,8 @@ export default function PilotApp() {
           <Login
             signupEnabled={signupEnabled}
             onLogin={(a) => {
+              // Whatever this tab remembered belonged to someone else.
+              rememberSession(null);
               setCsrf(a.csrf);
               setMustChange(false);
               setAuth(a);
