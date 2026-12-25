@@ -124,7 +124,7 @@ Sau lượt Ghép tên, "Ôn lỗi" chỉ hỏi lại các loài đã chọn sai
 
 - Máy chủ chấm từng cặp và giữ lần chọn đầu, giống các bước dẫn của hồ sơ HS. Đáp án không có trong dữ liệu gửi xuống. Gửi trùng, hai tab hoặc mạng chập chờn không đổi được lần chọn đầu.
 - Dữ liệu mới nằm trong JSON của câu hỏi, **không migration**.
-- Chỉ web mới xin kiểu chơi mới khi mở lượt. Web cũ còn trong bộ nhớ đệm và phiên mở trước khi triển khai vẫn chơi theo kiểu cũ tới hết hạn (120 phút), nên giữ đường cũ thêm một bản.
+- Chỉ web mới xin kiểu chơi mới khi mở lượt. Phiên mở trước khi triển khai vẫn chơi theo kiểu cũ tới hết hạn (120 phút); trang web cũ đang mở thì chơi kiểu cũ tới khi tải lại. Vì vậy giữ đường cũ thêm một bản.
 - Triển khai: API trước, web học viên sau. Quay lại: trả web trước rồi mới trả API.
 - Học thử bằng mã mời chơi được cả hai bài, không có điểm tích lũy, như hiện nay. Studio không đổi.
 - Dùng được từ 320 px, vùng chạm ít nhất 44 px, dùng được bằng bàn phím, có thông báo kết quả cho trình đọc màn hình, tắt chuyển động khi máy yêu cầu. Ở 390 × 844 thấy đủ 5 hàng cùng 6 ô bên phải mà không cuộn ở chặng Anh; chặng khoa học có thể cuộn nhẹ.
