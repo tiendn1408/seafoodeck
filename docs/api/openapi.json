@@ -1717,7 +1717,27 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "With `fromRevisionId` an object; without it a list with the id of the new revision, or of an equal one that exists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    {
+                      "$ref": "#/components/schemas/SavedItemResponse"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The species has a newer revision than `fromRevisionId`."
           }
         },
         "security": [
@@ -1771,6 +1791,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveDto"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": ""
@@ -5334,16 +5364,74 @@
           "csv"
         ]
       },
+      "DroppedMediaResponse": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "audio",
+              "photo"
+            ]
+          },
+          "nameKind": {
+            "type": "string",
+            "nullable": true,
+            "description": "Whose name the recording says."
+          }
+        },
+        "required": [
+          "kind",
+          "nameKind"
+        ]
+      },
+      "SavedItemResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "unchanged": {
+            "type": "boolean",
+            "description": "Nothing differs from `fromRevisionId`: `id` is that revision."
+          },
+          "dropped": {
+            "description": "Not copied because its name changed: recordings of that name; identification photos when the scientific name changed.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DroppedMediaResponse"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "unchanged",
+          "dropped"
+        ]
+      },
       "ItemDto": {
         "type": "object",
         "properties": {
           "item": {
             "type": "object"
+          },
+          "fromRevisionId": {
+            "type": "string",
+            "description": "The newest revision of the species, which was edited: the new draft keeps its photos, recordings and HS cases. Without it nothing is copied."
           }
         },
         "required": [
           "item"
         ]
+      },
+      "ApproveDto": {
+        "type": "object",
+        "properties": {
+          "tradeConfirmed": {
+            "type": "boolean",
+            "description": "The HS codes and CITES record were checked against their sources. Must be true when the revision has either (400 otherwise)."
+          }
+        }
       },
       "PublishDto": {
         "type": "object",

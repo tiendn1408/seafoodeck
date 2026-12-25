@@ -24,6 +24,7 @@ import {
   IsOptional,
   IsString,
   MaxLength,
+  MinLength,
   ArrayMaxSize,
 } from 'class-validator';
 import {
@@ -35,6 +36,8 @@ import {
   ApiCreatedResponse,
   ApiCookieAuth,
   ApiConflictResponse,
+  ApiExtraModels,
+  getSchemaPath,
 } from '@nestjs/swagger';
 import { Db } from './db';
 import type { Prisma } from './generated/prisma/client';
@@ -42,6 +45,7 @@ import {
   CatalogItemResponse,
   CatalogOverviewResponse,
   CatalogPageResponse,
+  SavedItemResponse,
   SignedUrlResponse,
   GameResponse,
   ScoreResponse,
@@ -170,6 +174,26 @@ class ImportDto {
 }
 class ItemDto {
   @ApiProperty({ type: Object }) @IsObject() item!: Record<string, unknown>;
+  @ApiProperty({
+    required: false,
+    description:
+      'The newest revision of the species, which was edited: the new draft keeps its photos, recordings and HS cases. Without it nothing is copied.',
+  })
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  fromRevisionId?: string;
+}
+class ApproveDto {
+  @ApiProperty({
+    required: false,
+    description:
+      'The HS codes and CITES record were checked against their sources. Must be true when the revision has either (400 otherwise).',
+  })
+  @IsOptional()
+  @IsBoolean()
+  tradeConfirmed?: boolean;
 }
 class MediaApprovalDto {
   @ApiProperty() @IsBoolean() confirmIdentification!: boolean;
@@ -416,9 +440,26 @@ export class AdminController {
       revisionIds: await this.catalog.import(result.items, req.actor.userId ?? req.actor.id),
     };
   }
-  @Post('items') create(@Req() req: ActorRequest, @Body() dto: ItemDto) {
+  @ApiExtraModels(SavedItemResponse)
+  @ApiCreatedResponse({
+    description:
+      'With `fromRevisionId` an object; without it a list with the id of the new revision, or of an equal one that exists.',
+    schema: {
+      oneOf: [
+        { type: 'array', items: { type: 'string' } },
+        { $ref: getSchemaPath(SavedItemResponse) },
+      ],
+    },
+  })
+  @ApiConflictResponse({ description: 'The species has a newer revision than `fromRevisionId`.' })
+  @Post('items')
+  create(@Req() req: ActorRequest, @Body() dto: ItemDto) {
     requireRole(req, ['editor', 'admin']);
-    return this.catalog.import([validateItem(dto.item)], req.actor.userId ?? req.actor.id);
+    const item = validateItem(dto.item);
+    const actorId = req.actor.userId ?? req.actor.id;
+    return dto.fromRevisionId == null
+      ? this.catalog.import([item], actorId)
+      : this.catalog.save(item, dto.fromRevisionId, actorId);
   }
   @Post('revisions/:id/submit') async submit(@Req() req: ActorRequest, @Param('id') id: string) {
     requireRole(req, ['editor', 'admin']);
@@ -437,9 +478,11 @@ export class AdminController {
     });
     return { id, status: 'review' };
   }
-  @Post('revisions/:id/approve') approve(@Req() req: ActorRequest, @Param('id') id: string) {
+  @ApiBody({ type: ApproveDto, required: false })
+  @Post('revisions/:id/approve')
+  approve(@Req() req: ActorRequest, @Param('id') id: string, @Body() dto: ApproveDto) {
     requireRole(req, ['reviewer', 'admin']);
-    return this.catalog.review(id, req.actor.userId ?? req.actor.id);
+    return this.catalog.review(id, req.actor.userId ?? req.actor.id, dto.tradeConfirmed === true);
   }
   @Post('releases') publish(@Req() req: ActorRequest, @Body() dto: PublishDto) {
     requireRole(req, ['publisher', 'admin']);

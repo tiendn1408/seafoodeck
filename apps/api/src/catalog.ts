@@ -9,6 +9,8 @@ import { parse } from 'csv-parse/sync';
 import { Db } from './db';
 import { alternateNameIdsSql, ungroupedIdsSql } from './search-sql';
 import { GROUPS, type Group } from './groups';
+import { canonical } from './canonical';
+import { withSerializableRetry } from './progress-record';
 import { hash } from './security';
 import { validateHs, type HsData } from './hs';
 import { EXTERNAL_ID_PATTERN } from './import-state';
@@ -17,6 +19,7 @@ import { imageQuizChoices, playableCasesWhere, playableWhere } from './quiz-medi
 import { buildLookalikeIndex, lookalikeChoices, type LookalikeIndex } from './lookalike';
 import {
   citesOf,
+  hasTrade,
   hsFormsOf,
   showsTrade,
   validateCites,
@@ -256,6 +259,33 @@ export const hideIdentification = () =>
   ['on', 'true'].includes((process.env.HIDE_IDENTIFICATION_MEDIA ?? '').trim().toLowerCase());
 export const seesIdentification = (role: string) =>
   !hideIdentification() || ['editor', 'reviewer', 'publisher', 'admin'].includes(role);
+/** A photo or recording that a save left behind. */
+export interface DroppedMedia {
+  kind: 'audio' | 'photo';
+  nameKind: string | null;
+}
+export interface SavedItem {
+  id: string;
+  /** Nothing differs from the revision edited: `id` is that revision. */
+  unchanged: boolean;
+  dropped: DroppedMedia[];
+}
+/** Links these assets to a new revision and copies the HS cases of the old one, as drafts. */
+export async function copyAttachments(
+  tx: Prisma.TransactionClient,
+  fromId: string,
+  toId: string,
+  assetIds: string[],
+) {
+  await tx.mediaLink.createMany({
+    data: assetIds.map((assetId) => ({ revisionId: toId, assetId })),
+  });
+  const scenarios = await tx.tradeScenario.findMany({ where: { revisionId: fromId } });
+  for (const s of scenarios)
+    await tx.tradeScenario.create({
+      data: { revisionId: toId, tariffId: s.tariffId, data: s.data!, status: 'draft' },
+    });
+}
 type Deck = Awaited<ReturnType<Catalog['deck']>>;
 @Injectable()
 export class Catalog {
@@ -511,66 +541,137 @@ export class Catalog {
             where: { itemId: item.id },
             orderBy: { version: 'desc' },
           });
-          const revision = await tx.revision.create({
-            data: {
-              itemId: item.id,
-              version: (previous?.version ?? 0) + 1,
-              data: data as unknown as Prisma.InputJsonValue,
-              digest,
-              createdBy: actorId,
-              names: {
-                create: kinds
-                  .filter((k) => data[k])
-                  .map((kind) => ({
-                    kind,
-                    label: data[kind],
-                    aliases: kind === 'vi' ? data.aliases : [],
-                    acceptedForms: [data[kind]],
-                    searchText: data[kind] + ' ' + (kind === 'vi' ? data.aliases.join(' ') : ''),
-                    source: data.source,
-                    pronunciation: data.pronunciation[kind] || null,
-                  })),
-              },
-            },
-          });
-          if (data.scientific) {
-            const species = await tx.species.upsert({
-              where: { id: data.externalId },
-              create: { id: data.externalId, scientificName: data.scientific, source: data.source },
-              update: {},
-            });
-            await tx.productSpecies.upsert({
-              where: { itemId_speciesId: { itemId: item.id, speciesId: species.id } },
-              create: { itemId: item.id, speciesId: species.id },
-              update: {},
-            });
-          }
-          await tx.audit.create({
-            data: {
-              actorId,
-              action: 'draft.create',
-              targetId: revision.id,
-              detail: { externalId: data.externalId },
-            },
-          });
-          result.push(revision.id);
+          const id = await this.draft(tx, item.id, (previous?.version ?? 0) + 1, data, actorId);
+          result.push(id);
         }
         return result;
       },
       { timeout: 30000, isolationLevel: 'Serializable' },
     );
   }
-  async review(id: string, actorId: string) {
+  /** A new draft with its names, species and audit row, without media or HS cases. */
+  private async draft(
+    tx: Prisma.TransactionClient,
+    itemId: string,
+    version: number,
+    data: ItemData,
+    actorId: string,
+    detail: Prisma.InputJsonObject = {},
+  ) {
+    const revision = await tx.revision.create({
+      data: {
+        itemId,
+        version,
+        data: data as unknown as Prisma.InputJsonValue,
+        digest: hash(JSON.stringify(data)),
+        createdBy: actorId,
+        names: {
+          create: kinds
+            .filter((k) => data[k])
+            .map((kind) => ({
+              kind,
+              label: data[kind],
+              aliases: kind === 'vi' ? data.aliases : [],
+              acceptedForms: [data[kind]],
+              searchText: data[kind] + ' ' + (kind === 'vi' ? data.aliases.join(' ') : ''),
+              source: data.source,
+              pronunciation: data.pronunciation[kind] || null,
+            })),
+        },
+      },
+    });
+    if (data.scientific) {
+      const species = await tx.species.upsert({
+        where: { id: data.externalId },
+        create: { id: data.externalId, scientificName: data.scientific, source: data.source },
+        update: {},
+      });
+      await tx.productSpecies.upsert({
+        where: { itemId_speciesId: { itemId, speciesId: species.id } },
+        create: { itemId, speciesId: species.id },
+        update: {},
+      });
+    }
+    await tx.audit.create({
+      data: {
+        actorId,
+        action: 'draft.create',
+        targetId: revision.id,
+        detail: { externalId: data.externalId, ...detail },
+      },
+    });
+    return revision.id;
+  }
+  /**
+   * Saves an edit of the newest revision `fromId` as a new draft that keeps its media and HS
+   * cases, except recordings and photos that a changed name may have made wrong.
+   */
+  async save(data: ItemData, fromId: string, actorId: string): Promise<SavedItem> {
+    const newer = () =>
+      new ConflictException('Loài này đã có bản mới hơn. Mở bản mới nhất rồi sửa tiếp.');
+    const run = async (tx: Prisma.TransactionClient): Promise<SavedItem> => {
+      const from = await tx.revision.findUnique({
+        where: { id: fromId },
+        include: { item: true, names: true, media: { include: { asset: true } } },
+      });
+      if (!from) throw new NotFoundException('Không tìm thấy bản gốc.');
+      if (from.item.externalId !== data.externalId)
+        throw new BadRequestException('Bản gốc thuộc loài khác.');
+      const newest = await tx.revision.findFirst({
+        where: { itemId: from.itemId },
+        orderBy: { version: 'desc' },
+      });
+      if (newest?.id !== from.id) throw newer();
+      if (canonical(from.data) === canonical(data))
+        return { id: from.id, unchanged: true, dropped: [] };
+      const name = (label = '') => label.normalize('NFC').trim();
+      const renamed = (kind: string | null) =>
+        name(from.names.find((n) => n.kind === kind)?.label) !== name(data[kind as Kind]);
+      const kept: string[] = [];
+      const dropped: DroppedMedia[] = [];
+      for (const { asset } of from.media) {
+        if (asset.role === 'pronunciation' && renamed(asset.nameKind))
+          dropped.push({ kind: 'audio', nameKind: asset.nameKind });
+        else if (asset.role === 'identification' && renamed('scientific'))
+          dropped.push({ kind: 'photo', nameKind: asset.nameKind });
+        else kept.push(asset.id);
+      }
+      const id = await this.draft(tx, from.itemId, from.version + 1, data, actorId, {
+        from: from.id,
+        dropped: dropped.map((d) => ({ ...d })),
+      });
+      await copyAttachments(tx, from.id, id, kept);
+      return { id, unchanged: false, dropped };
+    };
+    try {
+      return await withSerializableRetry(() =>
+        this.db.$transaction(run, { timeout: 30000, isolationLevel: 'Serializable' }),
+      );
+    } catch (e) {
+      // Another save took the next version of this species first.
+      if ((e as { code?: string }).code === 'P2002') throw newer();
+      throw e;
+    }
+  }
+  async review(id: string, actorId: string, tradeConfirmed = false) {
     return this.db.$transaction(async (tx) => {
       const r = await tx.revision.findUniqueOrThrow({ where: { id } });
       if (r.status !== 'review')
         throw new ConflictException('Cần chuyển nháp sang chờ duyệt trước.');
+      const trade = hasTrade(r.data);
+      if (trade && !tradeConfirmed)
+        throw new BadRequestException('Cần xác nhận đã đối chiếu mã HS và CITES với nguồn.');
       await tx.revision.update({
         where: { id },
         data: { status: 'approved', reviewedBy: actorId, reviewedAt: new Date() },
       });
       await tx.audit.create({
-        data: { actorId, action: 'revision.approve', targetId: id, detail: {} },
+        data: {
+          actorId,
+          action: 'revision.approve',
+          targetId: id,
+          detail: trade ? { tradeConfirmed: true } : {},
+        },
       });
       return { id, status: 'approved' };
     });

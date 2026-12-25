@@ -25,6 +25,7 @@ import {
   type ValidationOptions,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
+import { copyAttachments } from './catalog';
 import { Db } from './db';
 import { findUserByUsername } from './users';
 import {
@@ -246,14 +247,14 @@ export class AdminExtraController {
                 pronunciation: n.pronunciation,
               })),
             },
-            media: { create: old.media.map((m) => ({ assetId: m.assetId })) },
           },
         });
-        const scenarios = await tx.tradeScenario.findMany({ where: { revisionId: id } });
-        for (const s of scenarios)
-          await tx.tradeScenario.create({
-            data: { revisionId: created.id, tariffId: s.tariffId, data: s.data!, status: 'draft' },
-          });
+        await copyAttachments(
+          tx,
+          id,
+          created.id,
+          old.media.map((m) => m.assetId),
+        );
         await tx.audit.create({
           data: {
             actorId: req.actor.userId!,

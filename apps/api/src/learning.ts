@@ -12,6 +12,7 @@ import { Catalog, Kind } from './catalog';
 import { Media } from './media';
 import type { VoiceKind } from './contract';
 import { hash } from './security';
+import { canonical } from './canonical';
 import { codeVersion, itemFingerprint, scenarioFingerprint } from './progress-fingerprint';
 import {
   buildLogRows,
@@ -83,7 +84,7 @@ import {
   type ReviewBoard,
 } from './match-board';
 export { distinctNames, shuffled, OPTION_COUNT, QUICK_ROUND_MAX, ROUND_MAX, ROUND_MIN };
-export { selectHsCases, usableAudio };
+export { canonical, selectHsCases, usableAudio };
 type Option = { id: string; label: string };
 /** A guide step in a question's private JSON; `picked` is the learner's first, final pick. */
 export interface PrivateStep {
@@ -224,19 +225,6 @@ export function viewSteps(steps: PrivateStep[], attempted: boolean): ViewStep[] 
     }
   }
   return out;
-}
-export function canonical(value: unknown): string {
-  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
-  if (value && typeof value === 'object')
-    return (
-      '{' +
-      Object.entries(value)
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([k, v]) => JSON.stringify(k) + ':' + canonical(v))
-        .join(',') +
-      '}'
-    );
-  return JSON.stringify(value);
 }
 const QUICK_MODES = ['image', 'lookalike', 'listening', 'quiz', 'hsform'];
 export const ASKS: Ask[] = ['mix', 'photo', 'name'];

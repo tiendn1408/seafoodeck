@@ -27,6 +27,22 @@ export class CitesResponse {
   @ApiProperty({ description: 'YYYY-MM-DD' }) checkedAt!: string;
   @ApiProperty({ required: false }) note?: string;
 }
+export class DroppedMediaResponse {
+  @ApiProperty({ enum: ['audio', 'photo'] }) kind!: 'audio' | 'photo';
+  @ApiProperty({ nullable: true, type: String, description: 'Whose name the recording says.' })
+  nameKind!: string | null;
+}
+export class SavedItemResponse {
+  @ApiProperty() id!: string;
+  @ApiProperty({ description: 'Nothing differs from `fromRevisionId`: `id` is that revision.' })
+  unchanged!: boolean;
+  @ApiProperty({
+    type: [DroppedMediaResponse],
+    description:
+      'Not copied because its name changed: recordings of that name; identification photos when the scientific name changed.',
+  })
+  dropped!: DroppedMediaResponse[];
+}
 export class CatalogItemResponse {
   @ApiProperty() revisionId!: string;
   @ApiProperty() externalId!: string;
