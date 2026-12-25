@@ -42,6 +42,8 @@ export interface CodeInput<R> {
   order: Order;
   /** Review: only this target. */
   only?: { itemId: string; hs6: string };
+  /** Of several rows that give one form the same code, which to name beside the asked one. */
+  prefer?: (row: R) => boolean;
 }
 
 /** One product form of one row, with its code. */
@@ -62,7 +64,7 @@ interface Pool<R> {
 }
 
 /** Items of one scientific name are one species; an item without one is its own. */
-function speciesOf(row: CodeRow): string {
+export function speciesOf(row: CodeRow): string {
   const name = nameKey(row.names.find((n) => n.kind === 'scientific')?.label ?? '');
   return name ? `name ${name}` : `item ${row.itemId}`;
 }
@@ -117,7 +119,12 @@ function askable<R>({ codes, doubts }: Pool<R>, { species, hs6 }: Use<R>): boole
 }
 
 /** The asked code first, then wrong ones: the closer to the question, the earlier. */
-function optionsOf<R>({ uses, doubts }: Pool<R>, asked: Use<R>, order: Order): Use<R>[] {
+function optionsOf<R>(
+  { uses, doubts }: Pool<R>,
+  asked: Use<R>,
+  order: Order,
+  prefer: (row: R) => boolean,
+): Use<R>[] {
   const tiers: Use<R>[][] = [[], [], [], []];
   for (const use of uses) {
     const sameForm = use.formKey === asked.formKey;
@@ -132,18 +139,26 @@ function optionsOf<R>({ uses, doubts }: Pool<R>, asked: Use<R>, order: Order): U
       if (options.length === OPTION_COUNT) break;
       if (taken.has(use.hs6)) continue;
       taken.add(use.hs6);
-      options.push(use);
+      const twin = (u: Use<R>) => u.hs6 === use.hs6 && u.formKey === use.formKey && prefer(u.row);
+      options.push(prefer(use.row) ? use : (tier.find(twin) ?? use));
     }
   }
   return options;
 }
 
 /** Other forms of the species with another code, each form once. */
-function othersOf<R>({ uses }: Pool<R>, asked: Use<R>): CodePick<R>['others'] {
-  const own = uses.filter((u) => u.species === asked.species && u.hs6 !== asked.hs6);
-  return [
-    ...new Map(own.map((u) => [u.formKey, { form: u.form, hs6: u.hs6, row: u.row }])).values(),
-  ];
+function othersOf<R>(
+  { uses }: Pool<R>,
+  asked: Use<R>,
+  prefer: (row: R) => boolean,
+): CodePick<R>['others'] {
+  const others = new Map<string, CodePick<R>['others'][number]>();
+  for (const { species, formKey, form, hs6, row } of uses) {
+    if (species !== asked.species || hs6 === asked.hs6) continue;
+    const known = others.get(formKey);
+    if (!known || !prefer(known.row) || prefer(row)) others.set(formKey, { form, hs6, row });
+  }
+  return [...others.values()];
 }
 
 /**
@@ -157,6 +172,7 @@ export function planCodes<R extends CodeRow>({
   max,
   order,
   only,
+  prefer = () => false,
 }: CodeInput<R>): CodePick<R>[] {
   const pool = poolOf(rows);
   const arranged = <T>(list: T[]) => (order === 'random' ? shuffled(list) : list);
@@ -184,12 +200,12 @@ export function planCodes<R extends CodeRow>({
     target: asked.row,
     form: asked.form,
     hs6: asked.hs6,
-    options: arranged(optionsOf(pool, asked, order)).map(({ hs6, row, form }) => ({
+    options: arranged(optionsOf(pool, asked, order, prefer)).map(({ hs6, row, form }) => ({
       hs6,
       row,
       form,
     })),
-    others: othersOf(pool, asked),
+    others: othersOf(pool, asked, prefer),
   }));
 }
 

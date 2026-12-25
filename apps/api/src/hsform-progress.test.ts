@@ -142,6 +142,52 @@ test('a due code comes back in a review as a code question on that species and c
   assert.deepEqual([row.mode, row.isReview, row.skill], ['review', true, 'hs']);
 });
 
+test('further codes of one species come after everything else in a review', async () => {
+  const h = setup(deck(6));
+  const targets = [
+    code('S2', '0304.12'),
+    code('S2', '0303.12'),
+    code('S1', '0303.11'),
+    name('S1'),
+    code('S1', '0304.11'),
+    name('S2'),
+  ];
+  for (const t of targets) await h.learned(t);
+  const expected = [0, 2, 3, 5, 1, 4].map((i) => targets[i].targetId);
+  const ids = () => h.last().qs.map((q) => q.targetId);
+  await h.start('review');
+  assert.deepEqual(ids(), expected);
+  await h.start('review', { actor: trial, targets });
+  assert.deepEqual(ids(), expected);
+  // The limit still takes the first due targets, whatever their place in the session.
+  await h.learning.start(
+    student,
+    'review',
+    'en',
+    undefined,
+    undefined,
+    undefined,
+    false,
+    undefined,
+    3,
+  );
+  assert.deepEqual(
+    ids(),
+    [0, 2, 1].map((i) => targets[i].targetId),
+  );
+});
+
+test('codes of two items of one species are kept apart too', async () => {
+  const twin: Spec = { ...deck(1)[0], id: 'T', scientific: 'GenusS0 species' };
+  const h = setup([...deck(3), twin]);
+  for (const t of [code('S0', '0303.10'), code('T', '0304.10'), name('S1')]) await h.learned(t);
+  await h.start('review');
+  assert.deepEqual(
+    h.last().qs.map((q) => q.targetId),
+    ['item-S0/hs/0303.10', 'item-S1', 'item-T/hs/0304.10'],
+  );
+});
+
 test('trial learners and staff who pick their targets get code questions', async () => {
   for (const actor of [trial, staff]) {
     const h = setup(deck(6));

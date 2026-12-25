@@ -269,6 +269,29 @@ test('a review asks only its target, in a round of one', () => {
   assert.deepEqual(plan(pool.slice(0, 1), { only }), []);
 });
 
+test('of rows that give the same form and code, a preferred one is named', () => {
+  const scientific = 'Gadus morhua';
+  const forms = { A: code(1), B: code(2) };
+  const [first, approved, last] = [1, 2, 3].map(() => sp(forms, { scientific }));
+  const [draftOther, approvedOther] = [1, 2].map(() => sp({ C: code(3) }));
+  const pool = [first, approved, last, draftOther, approvedOther];
+  const prefer = (r: Row) => r === approved || r === approvedOther;
+  for (const order of ['random', 'fixed'] as const)
+    times(30, () => {
+      const [pick] = plan([first], { pool, order, max: 1, prefer });
+      // The species asked stays the one asked.
+      assert.equal(pick.target, first);
+      assert.equal(pick.options.find((o) => o.hs6 === pick.hs6)!.row, first);
+      assert.ok(pick.others.length === 1 && pick.others[0].row === approved);
+      const wrong = pick.options.filter((o) => o.hs6 !== pick.hs6);
+      assert.deepEqual(new Set(wrong.map((o) => o.row)), new Set([approved, approvedOther]));
+    });
+  // Another form of the same code is no reason to change the row.
+  const lone = sp({ D: code(3) });
+  const [pick] = plan([first], { pool: [first, lone, ...filler(1)], prefer, order: 'fixed' });
+  assert.equal(pick.options.find((o) => o.hs6 === code(3))!.row, lone);
+});
+
 test('broken stored rows are ignored', () => {
   const pool = [1, 2, 3].map((n) => sp({ A: code(n) }));
   const broken = [null, 'x', {}, { hsForms: 'x' }, { hsForms: [null, { form: 'A', hs6: '1' }] }];

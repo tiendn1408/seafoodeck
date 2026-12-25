@@ -32,7 +32,7 @@ import { dayKey } from './progress-achievements';
 import { GOAL_MARK, type QuestCode } from './daily';
 import { validateSteps, type HsStep } from './hs';
 import { byFile, playableCasesWhere, playableWhere, usableAudio, usableImage } from './quiz-media';
-import { planCodes, type CodePick } from './codes';
+import { planCodes, speciesOf, type CodePick } from './codes';
 import { buildLookalikeIndex } from './lookalike';
 import { GROUPS, inGroup, type Group } from './groups';
 import { planQuiz, quizCount, type Ask, type Lang, type QuizForm } from './quiz';
@@ -493,9 +493,10 @@ function quizQuestion(
     source: name.source,
   };
 }
+const isApproved = (row: { status: string }) => row.status === 'approved';
 /** A product form as an answer names it: an unapproved row says so. */
 const formLabel = ({ row, form }: { row: { status: string }; form: string }) =>
-  row.status === 'approved' ? form : `${form} (nháp)`;
+  isApproved(row) ? form : `${form} (nháp)`;
 /** Other product forms an explanation names at most. */
 const OTHER_FORMS_MAX = 3;
 /** A question on the HS code of one product form; the photo is only an extra. */
@@ -726,6 +727,9 @@ export class Learning {
       const boards: ReviewBoard[] = [];
       // Boards keep filling while later targets are read, so questions are made at the end.
       const slots: (() => PrivateQuestion)[] = [];
+      // The answer to one code names the other codes of the species, so those are asked last.
+      const last: typeof slots = [];
+      const coded = new Set<string>();
       const pool = board ? await this.reviewPool(release.id, reviewTargets) : [];
       let codeRows: RoundRow[] | undefined;
       // Targets, not questions: a board holds several.
@@ -763,11 +767,14 @@ export class Learning {
             max: 1,
             order: 'random',
             only: code,
+            prefer: isApproved,
           });
           if (!pick && serverChosen) continue;
           if (!pick)
             throw new BadRequestException('Mục ôn không còn đủ dữ liệu trong bộ hiện hành.');
-          slots.push(() => codeQuestion(pick, release.internal));
+          const species = speciesOf(pick.target);
+          (coded.has(species) ? last : slots).push(() => codeQuestion(pick, release.internal));
+          coded.add(species);
           taken++;
           continue;
         }
@@ -813,7 +820,7 @@ export class Learning {
         slots.push(() => found);
         taken++;
       }
-      questions = slots.map((make) => make());
+      questions = [...slots, ...last].map((make) => make());
     } else if (reviewOf) {
       const old = await this.session(actor, reviewOf);
       questions = old.questions
@@ -974,6 +981,7 @@ export class Learning {
           pool: pool.filter((r) => showsTrade(r, release.internal)),
           max: roundMax,
           order,
+          prefer: isApproved,
         });
         if (round.length < ROUND_MIN) throw tooSmall('Chưa đủ mã HS theo dạng hàng để mở lượt.');
         for (const pick of round) questions.push(codeQuestion(pick, release.internal));

@@ -440,6 +440,21 @@ test('codes of unapproved revisions are marked wherever they are named', async (
   assert.equal(explanation, `Mã ${codeOfTarget(q)} dùng cho: ${WHOLE} (nháp).`);
 });
 
+test('a draft twin does not mark an approved form', async () => {
+  const twin: Spec = { ...deck(1)[0], id: 'T', scientific: 'GenusS0 species', status: 'draft' };
+  const h = setup([...deck(4), twin]);
+  h.release.internal = true;
+  for (let run = 0; run < 20; run++) {
+    const { id } = await h.start({ actor: insider });
+    for (const [i, q] of h.last().qs.entries()) {
+      const score = await h.submit(id, i, { optionId: q.correct }, insider);
+      assert.ok(!(score.explanation as string).includes('nháp'), score.explanation as string);
+      for (const o of q.options!)
+        if (o.id !== q.correct) assert.ok(!score.optionUses[o.id].includes('nháp'));
+    }
+  }
+});
+
 test('a round reads no name aliases', async () => {
   const h = setup(deck(3));
   await h.start();
