@@ -299,8 +299,10 @@ test('two concurrent first picks of one species: both are kept in one order, one
   await Promise.all([h.pick(s.id, 0, l2, q.pairs![l2]), h.pick(s.id, 0, l2, q.pairs![l2])]);
   assert.equal(h.question(0).board!.picks.filter((p) => p.left === l2).length, 1);
   const l3 = q.left![2].id;
+  // Wrong for l3 and not taken by l2: `a` could be l3's own name.
+  const open = q.right!.find((r) => ![q.pairs![l2], q.pairs![l3]].includes(r.id))!;
   const raced = await Promise.allSettled([
-    h.pick(s.id, 0, l3, h.wrongFor(0, l3) === q.pairs![l2] ? a : h.wrongFor(0, l3)),
+    h.pick(s.id, 0, l3, open.id),
     h.pick(s.id, 0, l3, q.pairs![l3]),
   ]);
   const stored = h.question(0).board!.picks.filter((p) => p.left === l3);
