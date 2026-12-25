@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { Home } from './Home';
 import { clearMe } from './meStore';
+import { resetPracticeChoice } from './practiceChoice';
 import { click, mount, unmountAll } from './testDom';
 import type { CatalogOverview, Scope, StartOutcome, StartSession } from '../pilot/api';
 
@@ -58,6 +59,7 @@ const voices = (...langs: string[]) => {
 };
 beforeEach(() => {
   clearMe();
+  resetPracticeChoice();
   localStorage.clear();
   calls = [];
   overview = base;
@@ -277,23 +279,28 @@ describe('Kiểu câu', () => {
     expect(radios(row(again.host, 'Kiểu câu'))).toEqual(['Trộn', 'Nhìn hình', '*Nhìn tên']);
   });
 
-  it('a remembered style that cannot be played becomes Trộn, and comes back later', async () => {
-    overview = {
-      ...base,
-      practice: [scope(null), scope('fish', { quiz: { mix: 5, photo: 0, name: 5 } })],
-    };
-    const { host, onStart } = await home();
-    await pick(row(host, 'Kiểu câu')!, 'Nhìn hình');
-    await choose(host, 'Cá (7)');
-    expect(radios(row(host, 'Kiểu câu'))).toEqual(['*Trộn', 'Nhìn tên']);
-    await click(tile(host, 'Đố nhanh'));
-    expect(onStart).toHaveBeenLastCalledWith('quiz', { group: 'fish', ask: 'mix' });
-    await choose(host, 'Để app chọn');
-    expect(radios(row(host, 'Kiểu câu'))).toEqual(['Trộn', '*Nhìn hình', 'Nhìn tên']);
-  });
+  const noPhotos = { quiz: { mix: 5, photo: 0, name: 5 } };
+  it.each(['Nhìn hình', 'Nhìn tên'])(
+    '%s remembered: a group without photos has no row and sends Trộn; the deck has it again',
+    async (style) => {
+      overview = { ...base, practice: [scope(null), scope('fish', noPhotos)] };
+      const { host, onStart } = await home();
+      await pick(row(host, 'Kiểu câu')!, style);
+      await choose(host, 'Cá (7)');
+      expect(row(host, 'Kiểu câu')).toBeUndefined();
+      await click(tile(host, 'Đố nhanh'));
+      expect(onStart).toHaveBeenLastCalledWith('quiz', { group: 'fish', ask: 'mix' });
+      // The fallback did not overwrite the memory, on this page or the next.
+      unmountAll();
+      const again = (await home()).host;
+      expect(row(again, 'Kiểu câu')).toBeUndefined();
+      await choose(again, 'Để app chọn');
+      expect(radios(row(again, 'Kiểu câu'))).toContain('*' + style);
+    },
+  );
 
-  it('is hidden when one style is left, which the start sends', async () => {
-    overview = { ...base, practice: [scope(null, { quiz: { mix: 4, photo: 0, name: 0 } })] };
+  it('photos without names: no row, Trộn is sent', async () => {
+    overview = { ...base, practice: [scope(null, { quiz: { mix: 4, photo: 4, name: 0 } })] };
     const { host, onStart } = await home();
     expect(row(host, 'Kiểu câu')).toBeUndefined();
     await click(tile(host, 'Đố nhanh'));
@@ -350,6 +357,18 @@ describe('Đọc tiếng', () => {
   });
 });
 
+it('keeps the group and the language while the app is open, outside the storage', async () => {
+  const first = await home();
+  await choose(first.host, 'Cá (7)');
+  await pick(row(first.host, 'Đọc tiếng')!, 'Nhật');
+  unmountAll();
+  const again = await home();
+  expect(picker(again.host).selectedOptions[0].textContent).toBe('Cá (7)');
+  expect(radios(row(again.host, 'Đọc tiếng'))).toEqual(['Anh', '*Nhật', 'Khoa học']);
+  expect(localStorage).toHaveLength(0);
+  expect(sessionStorage).toHaveLength(0);
+});
+
 describe('the data changes after the page was read', () => {
   const reads = () => calls.filter((c) => c === '/catalog/overview').length;
   it('a refused start reads the overview again; a group that is gone gives way to the app', async () => {
@@ -364,6 +383,37 @@ describe('the data changes after the page was read', () => {
     await click(tile(host, 'Ghép tên thương mại'));
     expect(onStart).toHaveBeenLastCalledWith('match', {});
   });
+  it.each([
+    ['group', 'Giáp xác (2)', { practice: [scope(null), scope('fish')] }],
+    ['species', 'Loài 3', { items: base.items.slice(0, 2) }],
+    ['group of a deck that emptied', 'Cá (7)', { items: [], practice: [scope(null)] }],
+  ])('a %s that is gone does not come back by itself', async (_, label, without) => {
+    const { host } = await home('refused');
+    await choose(host, label);
+    overview = { ...base, ...without };
+    await click(tile(host, 'Flashcard tên loài'));
+    await tick();
+    overview = base;
+    unmountAll();
+    const again = await home();
+    expect(picker(again.host).value).toBe('');
+  });
+
+  it('a second read that fails says so above the tiles, which stay', async () => {
+    const { host } = await home('refused');
+    overview = null;
+    await click(tile(host, 'Ghép tên thương mại'));
+    await tick();
+    const note = host.querySelector('.home-practice [role="alert"]')!;
+    expect(note.textContent).toContain('Lỗi');
+    expect(note.nextElementSibling).toBe(host.querySelector('.home-modes'));
+    overview = base;
+    await click(note.querySelector('button')!);
+    await tick();
+    expect(host.querySelector('.home-practice [role="alert"]')).toBeNull();
+    expect(reads()).toBe(3);
+  });
+
   it.each(['opened', 'failed'] as const)('%s: no second read', async (outcome) => {
     const { host } = await home(outcome);
     await click(tile(host, 'Ghép tên thương mại'));

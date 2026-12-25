@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Scope } from '../pilot/api';
 import {
-  askChoices,
+  asksOffered,
   readAsk,
   rememberAsk,
   shownAsk,
@@ -103,8 +103,23 @@ describe('tileState', () => {
       'Nhóm này chưa đủ ảnh nhận diện.',
     );
     expect(tileState('lookalike', scope({ lookalike: 0, group: 'fish' }), how).note).toBe(
-      'Nhóm này chưa đủ loài họ hàng.',
+      'Nhóm này chưa đủ loài họ hàng có ảnh.',
     );
+  });
+
+  it('names that clash are the reason when another game has enough species', () => {
+    const clash = scope({
+      match: 0,
+      listening: { en: heard(0), ja: heard(7), scientific: heard(6) },
+    });
+    for (const m of ['match', 'listening'] as const) {
+      expect(tileState(m, clash, how).note).toBe(
+        'Bộ nội dung này có loài trùng tên, chưa đủ để mở lượt.',
+      );
+      expect(tileState(m, { ...clash, group: 'fish' }, how).note).toBe(
+        'Nhóm này có loài trùng tên, chưa đủ để mở lượt.',
+      );
+    }
   });
 
   it('listening needs a device voice only without recordings', () => {
@@ -121,14 +136,18 @@ describe('tileState', () => {
 });
 
 describe('question styles', () => {
-  it('offers those with a count, and shows Trộn for one that cannot be played', () => {
-    expect(askChoices(scope())).toEqual(['mix', 'photo', 'name']);
-    const none = scope({ quiz: { mix: 8, photo: 0, name: 8 } });
-    expect(askChoices(none)).toEqual(['mix', 'name']);
-    expect(shownAsk(none, 'photo')).toBe('mix');
-    expect(shownAsk(none, 'name')).toBe('name');
-    expect(shownAsk(pair, 'name')).toBe('mix');
-    expect(shownAsk(scope({ quiz: { mix: 0, photo: 0, name: 4 } }), 'photo')).toBe('name');
+  it('are a choice only while photos and names can both be asked, else Trộn', () => {
+    expect(asksOffered(scope())).toBe(true);
+    expect(shownAsk(scope(), 'photo')).toBe('photo');
+    for (const quiz of [
+      { mix: 8, photo: 0, name: 8 },
+      { mix: 8, photo: 8, name: 0 },
+      { mix: 0, photo: 0, name: 0 },
+    ]) {
+      expect(asksOffered(scope({ quiz }))).toBe(false);
+      for (const ask of ['mix', 'photo', 'name'] as const)
+        expect(shownAsk(scope({ quiz }), ask)).toBe('mix');
+    }
   });
 
   describe('memory', () => {

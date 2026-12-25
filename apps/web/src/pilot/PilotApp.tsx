@@ -19,6 +19,7 @@ import { ChangePassword } from '../learner/ChangePassword';
 import { AppShell } from '../learner/AppShell';
 import { Login } from '../learner/Login';
 import { clearMe, refreshMe } from '../learner/meStore';
+import { resetPracticeChoice } from '../learner/practiceChoice';
 import { Home } from '../learner/Home';
 import { Account } from '../learner/Account';
 import { Progress } from '../learner/Progress';
@@ -90,6 +91,18 @@ export default function PilotApp() {
   useEffect(() => {
     shown.current = route;
   }, [route]);
+  // On Home the note of a start that did not open is far above the button that was pressed.
+  const note = useRef<HTMLDivElement>(null);
+  const bringNote = useRef(false);
+  useEffect(() => {
+    if (!error || !bringNote.current) return;
+    bringNote.current = false;
+    note.current?.focus({ preventScroll: true });
+    note.current?.scrollIntoView?.({
+      block: 'center',
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    });
+  }, [error]);
   const undoing = useRef(false);
   useEffect(() => {
     const f = () => {
@@ -214,6 +227,7 @@ export default function PilotApp() {
     } catch (e) {
       const { message, status } = e as ApiError;
       const refused = status === 400;
+      bringNote.current = shown.current === 'home';
       setError(refused ? { refused: message } : message);
       // The note sits above the summary, far from the button that was pressed.
       if (shown.current === 'study') window.scrollTo(0, 0);
@@ -317,6 +331,7 @@ export default function PilotApp() {
   const leaving = useRef(false);
   function reset(a: AuthView) {
     clearMe();
+    resetPracticeChoice();
     setMustChange(false);
     setAuth(a);
     setCsrf(a.csrf);
@@ -438,9 +453,9 @@ export default function PilotApp() {
       >
         {error &&
           (typeof error === 'string' ? (
-            <ErrorNote message={error} retry={() => location.reload()} />
+            <ErrorNote message={error} retry={() => location.reload()} noteRef={note} />
           ) : (
-            <ErrorNote message={error.refused} />
+            <ErrorNote message={error.refused} noteRef={note} />
           ))}
         {!auth ? (
           !error && <p role="status">Đang kết nối bộ học…</p>

@@ -13,9 +13,10 @@ import type { CatalogOverview, MatchKind, Scope, StartSession } from '../pilot/a
 import { pickVoice } from '../pilot/speechVoice';
 import { useDeviceVoices } from '../pilot/useDeviceVoices';
 import { groupName } from './groups';
+import { GROUP, setPracticeChoice, usePracticeChoice } from './practiceChoice';
 import {
-  askChoices,
   ASKS,
+  asksOffered,
   readAsk,
   rememberAsk,
   shownAsk,
@@ -114,36 +115,34 @@ const TILES: { mode: PracticeMode; label: string; Icon: LucideIcon }[] = [
   { mode: 'hs', label: 'HS theo dạng hàng', Icon: PackageCheck },
   { mode: 'listening', label: 'Nghe và chọn tên', Icon: Headphones },
 ];
-// Option values of the one select: a group, or a species by its revision id.
-const GROUP = 'group:';
 
 /** "Luyện nghiệp vụ", driven by the counts of the overview. `deck` is the scope of the whole deck. */
 export function PracticeTiles({
   overview,
   deck,
   pending,
+  notice,
   onStart,
 }: {
   overview: CatalogOverview;
   deck: Scope;
   pending: boolean;
+  /** Shown above the tiles. */
+  notice?: ReactNode;
   onStart: StartSession;
 }) {
-  const [choice, setChoice] = useState(''),
-    [wantedAsk, setWantedAsk] = useState(readAsk),
-    [wantedKind, setWantedKind] = useState<MatchKind>('en');
+  const [wantedAsk, setWantedAsk] = useState(readAsk);
+  const { target, kind: wantedKind } = usePracticeChoice();
   const voices = useDeviceVoices();
   const hint = useId();
 
   const groups = (overview.practice ?? []).filter((s) => s.group !== null);
-  // Looked up on every render: a choice the overview no longer has is the app's choice again.
-  const chosenGroup = groups.find((s) => GROUP + s.group === choice);
-  const species = overview.items.find((i) => i.revisionId === choice)?.revisionId;
+  const chosenGroup = groups.find((s) => GROUP + s.group === target);
+  const species = overview.items.find((i) => i.revisionId === target)?.revisionId;
   const scope = chosenGroup ?? deck;
 
   const hasVoice = (k: MatchKind) => !!pickVoice(k, voices);
   const ask = shownAsk(scope, wantedAsk);
-  const asks = askChoices(scope);
   const kind = shownVoice(scope, wantedKind, hasVoice);
   const how = { ask, kind, hasVoice: hasVoice(kind) };
 
@@ -165,9 +164,9 @@ export function PracticeTiles({
             <label>
               <span>Học loài nào?</span>
               <select
-                value={chosenGroup || species ? choice : ''}
+                value={chosenGroup || species ? target : ''}
                 aria-describedby={species ? hint : undefined}
-                onChange={(e) => setChoice(e.target.value)}
+                onChange={(e) => setPracticeChoice({ target: e.target.value })}
               >
                 <option value="">Để app chọn</option>
                 {groups.length > 0 && (
@@ -192,6 +191,7 @@ export function PracticeTiles({
           </div>
         </div>
       </PracticeHead>
+      {notice}
       <div className="home-modes">
         {TILES.map(({ mode, label, Icon }) => (
           <div className="home-mode-item" key={mode}>
@@ -203,10 +203,10 @@ export function PracticeTiles({
               onStart={() => start(mode)}
               {...tileState(mode, scope, how)}
             />
-            {mode === 'quiz' && asks.length > 1 && (
+            {mode === 'quiz' && asksOffered(scope) && (
               <Choices
                 title="Kiểu câu"
-                options={ASKS.filter(([a]) => asks.includes(a)).map(([value, text]) => ({
+                options={ASKS.map(([value, text]) => ({
                   value,
                   label: text,
                 }))}
@@ -228,7 +228,7 @@ export function PracticeTiles({
                   disabled: !voicePlayable(scope, value, hasVoice),
                 }))}
                 value={kind}
-                onChange={setWantedKind}
+                onChange={(next) => setPracticeChoice({ kind: next })}
               />
             )}
           </div>

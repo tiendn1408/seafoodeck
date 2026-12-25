@@ -2,7 +2,7 @@
  * "Luyện nghiệp vụ" for an API whose overview has no `practice` yet, as it was before groups.
  * To remove once every API sends it: this file, its use in Home.tsx and the old overview fields.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { BookOpen, Headphones, PackageCheck, ScanLine, Split, Tags } from 'lucide-react';
 import {
   api,
@@ -63,10 +63,12 @@ const MODES = [
 export function OldPractice({
   overview,
   pending,
+  notice,
   onStart,
 }: {
   overview: CatalogOverview;
   pending: boolean;
+  notice?: ReactNode;
   onStart: StartSession;
 }) {
   const [audioItems, setAudioItems] = useState<CatalogItem[]>([]),
@@ -149,6 +151,7 @@ export function OldPractice({
           </div>
         </div>
       </PracticeHead>
+      {notice}
       <div className="home-modes">
         {MODES.map(({ mode, label, note, count, Icon }) => {
           const unavailable =

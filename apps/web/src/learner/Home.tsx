@@ -5,6 +5,7 @@ import { ErrorNote } from './ErrorNote';
 import { FloatRope, type RopeFloat } from './FloatRope';
 import { GroupEntry } from './GroupEntry';
 import { OldPractice } from './OldPractice';
+import { dropMissingTarget } from './practiceChoice';
 import { PracticeHead, PracticeTiles } from './PracticeTiles';
 import { SpeciesCard } from './SpeciesCard';
 import { Today } from './daily/Today';
@@ -63,6 +64,9 @@ export function Home({
   const me = useMe<MeHome>('/me/home', trial ? undefined : userId);
   const home = trial ? null : me.data;
   const { overview, error: overviewError, retry: retryOverview } = useOverview(ignoreVersion);
+  useEffect(() => {
+    if (overview) dropMissingTarget(overview);
+  }, [overview]);
   const [game, setGame] = useState<Game | null>(null);
   const hidden = usePageHidden();
   const wide = useMedia('(min-width: 900px)');
@@ -137,6 +141,8 @@ export function Home({
   const minutes = plan?.kind === 'review' ? Math.max(2, Math.ceil(plan.targets.length / 2)) : 2;
 
   const deck = overview?.practice?.find((s) => s.group === null);
+  // The tiles on screen could not be read again.
+  const stale = overviewError && <ErrorNote message={overviewError} retry={retryOverview} />;
   const grouped = !!overview && taxa.some((t) => overview.groups[t] > 0);
   return (
     <div className={`home${hidden ? ' paused' : ''}`}>
@@ -322,9 +328,15 @@ export function Home({
         <section className="home-band home-practice" aria-labelledby="practice-title">
           {overview && overview.items.length > 0 ? (
             deck ? (
-              <PracticeTiles overview={overview} deck={deck} pending={pending} onStart={begin} />
+              <PracticeTiles
+                overview={overview}
+                deck={deck}
+                pending={pending}
+                notice={stale}
+                onStart={begin}
+              />
             ) : (
-              <OldPractice overview={overview} pending={pending} onStart={begin} />
+              <OldPractice overview={overview} pending={pending} notice={stale} onStart={begin} />
             )
           ) : (
             <>

@@ -20,8 +20,8 @@ export const VOICES: readonly [MatchKind, string][] = [
 /** The count of a mode, its unit, the note of an open tile and what a closed one lacks. */
 function facts(mode: PracticeMode, scope: Scope, ask: Ask, kind: MatchKind) {
   const { quiz } = scope;
-  // Without enough species for any style, photos are not what is missing.
-  const noPhotos = quiz.photo === 0 && quiz.mix > 0;
+  // The quiz opens: there are enough species, so a game of names is closed because names clash.
+  const names = quiz.mix > 0 ? 'có loài trùng tên, chưa đủ để mở lượt' : 'chưa đủ loài';
   switch (mode) {
     case 'flashcard':
       return {
@@ -35,7 +35,7 @@ function facts(mode: PracticeMode, scope: Scope, ask: Ask, kind: MatchKind) {
         size: scope.match,
         unit: 'loài',
         note: 'Nối tên Việt, Anh, Nhật và khoa học.',
-        lacks: 'chưa đủ loài',
+        lacks: names,
       };
     case 'quiz':
       return {
@@ -47,18 +47,19 @@ function facts(mode: PracticeMode, scope: Scope, ask: Ask, kind: MatchKind) {
             : ask === 'mix' && quiz.photo > 0
               ? 'Nhìn hình hoặc nhìn tên, chọn tên đúng.'
               : 'Nhìn tên, chọn tên đúng.',
-        lacks: ask === 'photo' && noPhotos ? 'chưa đủ ảnh nhận diện' : 'chưa đủ loài',
+        lacks: 'chưa đủ loài',
       };
     case 'lookalike':
       return {
         size: scope.lookalike,
         unit: 'câu',
         note: 'Đáp án đều là loài họ hàng.',
-        lacks: noPhotos
-          ? 'chưa đủ ảnh nhận diện'
-          : quiz.mix > 0
-            ? 'chưa đủ loài họ hàng'
-            : 'chưa đủ loài',
+        lacks:
+          quiz.photo > 0
+            ? 'chưa đủ loài họ hàng có ảnh'
+            : quiz.mix > 0
+              ? 'chưa đủ ảnh nhận diện'
+              : 'chưa đủ loài',
       };
     case 'hs':
       return {
@@ -72,7 +73,7 @@ function facts(mode: PracticeMode, scope: Scope, ask: Ask, kind: MatchKind) {
         size: scope.listening[kind].count,
         unit: 'câu',
         note: 'Nghe đọc tên, chọn đúng tên.',
-        lacks: 'chưa đủ loài',
+        lacks: names,
       };
   }
 }
@@ -91,15 +92,11 @@ export function tileState(
   return { open: true, count: `${size} ${unit}`, note };
 }
 
-/** Question styles that can be played. */
-export const askChoices = (scope: Scope): Ask[] =>
-  ASKS.map(([ask]) => ask).filter((ask) => scope.quiz[ask] > 0);
+/** Whether there is a style to choose: without photos or without names, "Trộn" is all there is. */
+export const asksOffered = ({ quiz }: Scope): boolean => quiz.photo > 0 && quiz.name > 0;
 
-/** The style to show and send: the wanted one, else "Trộn", else whatever is left. */
-export function shownAsk(scope: Scope, wanted: Ask): Ask {
-  const choices = askChoices(scope);
-  return choices.includes(wanted) ? wanted : (choices[0] ?? 'mix');
-}
+/** The style to show and send. */
+export const shownAsk = (scope: Scope, wanted: Ask): Ask => (asksOffered(scope) ? wanted : 'mix');
 
 const ASK_KEY = 'seafoodeck.quiz.ask.v1';
 export function readAsk(): Ask {
