@@ -9,8 +9,12 @@ export interface QaSpecies {
   family: string;
 }
 export const SPECIES: QaSpecies[];
-export function publishGroupDeck(api: {
-  get(path: string): Promise<unknown>;
-  post(path: string, body: object): Promise<unknown>;
-  upload(path: string, form: FormData): Promise<unknown>;
-}): Promise<{ releaseId: string; restore: () => Promise<unknown> }>;
+export function publishGroupDeck(
+  api: {
+    get(path: string): Promise<unknown>;
+    post(path: string, body: object): Promise<unknown>;
+    upload(path: string, form: FormData): Promise<unknown>;
+  },
+  origin: string,
+  argv?: string[],
+): Promise<{ releaseId: string; restore: () => Promise<unknown> }>;

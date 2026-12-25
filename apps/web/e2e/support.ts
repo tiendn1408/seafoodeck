@@ -146,11 +146,14 @@ export async function useGroupDeck(playwright: Playwrightish) {
     expect(response.ok(), `${response.status()} ${response.url()}`).toBe(true);
     return response.json();
   };
-  const deck = await publishGroupDeck({
-    get: (path) => json(admin.get(path)),
-    post: (path, body) => json(admin.post(path, body)),
-    upload: (path, form) => json(admin.upload(path, form)),
-  });
+  const deck = await publishGroupDeck(
+    {
+      get: (path) => json(admin.get(path)),
+      post: (path, body) => json(admin.post(path, body)),
+      upload: (path, form) => json(admin.upload(path, form)),
+    },
+    STUDIO,
+  );
   return {
     async restore() {
       await deck.restore();

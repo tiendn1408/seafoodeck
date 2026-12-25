@@ -3,10 +3,14 @@ import {readFileSync,writeFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {SPECIES,publishGroupDeck} from './qa-group-deck.mjs';
+import {refuseNonLocal} from './local-origin.mjs';
 const env=Object.fromEntries(readFileSync('.local/pilot.env','utf8').trim().split('\n').map(l=>{const p=l.indexOf('=');return [l.slice(0,p),l.slice(p+1)];}));
 const origin=process.env.PILOT_ORIGIN??env.PUBLIC_ORIGIN;
 // Phase 2.5e: staff/admin calls go to the Studio host (the learner host answers 404 for them).
 const studio=process.env.PILOT_STUDIO_ORIGIN??env.STUDIO_ORIGIN??origin;
+// Publishes releases and uploads media: never on the VPS, whose own env file names public origins.
+const argv=process.argv.slice(2);
+for(const o of new Set([origin,studio])){const refusal=refuseNonLocal(o,argv);if(refusal){console.error(refusal);process.exit(2);}}
 const evidence=[];
 function pass(name,details={}){evidence.push({name,...details});console.log('PASS',name,JSON.stringify(details));}
 class Client {
@@ -112,7 +116,7 @@ assert.equal((await learner.ok('/catalog/items?q='+encodeURIComponent('SKU kiể
 assert.equal((await learner.ok('/learning/sessions/'+flash.id)).releaseId,firstGame.releaseId);
 await admin.ok(`/admin/releases/${original.id}/rollback`,{});assert.equal((await learner.ok('/catalog/items?limit=1')).releaseId,original.id);
 pass('CSV atomicity/idempotence, draft ACL, media validation, internal publish without rebuild and rollback',{audioPipelineDraft:audioId?1:0,approvedCustomerAudio:0});
-const groupDeck=await publishGroupDeck({get:p=>admin.ok(p),post:(p,b)=>admin.ok(p,b),upload:(p,f)=>admin.ok(p,f)});
+const groupDeck=await publishGroupDeck({get:p=>admin.ok(p),post:(p,b)=>admin.ok(p,b),upload:(p,f)=>admin.ok(p,f)},studio,argv);
 try{
  const {practice}=await learner.ok('/catalog/overview');
  assert.deepEqual(practice.map(p=>[p.group,p.species]),[[null,10],['fish',5],['crustacean',2],['mollusc',2]]);

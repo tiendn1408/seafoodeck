@@ -206,7 +206,7 @@ Bản này **không có migration**: dữ liệu mới nằm trong JSON của c�
 Lượt Đố nhanh đang mở dở khi quay lại (sống tối đa 120 phút) vẫn chơi tiếp và nộp được, sau khi tải lại trang:
 
 - Câu nhìn hình như cũ, có đồng hồ. Câu nhìn tên hiện tên trong câu hỏi, ví dụ “Coho salmon” là loài nào?, bên dưới là một ô trống ghi "Chưa có bản thu", và đồng hồ đứng yên ở 10 giây (câu đã bắt đầu tính giờ từ trước thì chạy tiếp).
-- Trong lúc chưa trả API, lịch sử ở web cũ ghi lượt này là "quiz". Khi API cũng đã về bản cũ, lịch sử ghi là "Đoán hình", và "Chơi lại" ở tổng kết của lượt này báo lỗi: về Trang chủ mở bài khác.
+- Trong lúc chưa trả API, lịch sử ở web cũ ghi lượt này là "quiz". Khi API cũng đã về bản cũ, lịch sử ghi là "Đoán hình" hoặc "Ghép tên", tùy câu đầu tiên của lượt, và "Chơi lại" ở tổng kết của lượt này báo lỗi: về Trang chủ mở bài khác.
 
 ## Backup và phục hồi
 

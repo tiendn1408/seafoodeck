@@ -26,5 +26,5 @@ Trạng thái: không có file inbox/outbox; đây là danh sách theo dõi nộ
 - [ ] Chuyển `errorStatus`/`errorBody` từ `main.ts` sang `errors.ts` để test không phải import `main`.
 - [ ] Thu gọn file vectors JSON (612 KB).
 - [ ] Thêm ca `0.0.0.0` và host có thông tin đăng nhập vào test `scripts/local-origin`.
-- [ ] `smoke-pilot.mjs` không có chốt loopback — chủ ý, vì nó chạy trên VPS.
+- [x] `smoke-pilot.mjs` không có chốt loopback: đã thêm ngày 25/12/2026, vì nó đăng release và không được chạy trên VPS.
 - [ ] Mặc định `PILOT_ORIGIN` không còn lấy từ env `PUBLIC_ORIGIN`; đặt `PILOT_ORIGIN` cho khớp khi cổng local khác.

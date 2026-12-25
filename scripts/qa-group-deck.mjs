@@ -4,6 +4,7 @@
  * Internal test content only, local stacks only.
  */
 import { readFileSync } from 'node:fs';
+import { refuseNonLocal } from './local-origin.mjs';
 
 const s = (id, group, photo, vi, en, ja, scientific, family) => ({
   id: `qa-group-${id}`,
@@ -30,11 +31,14 @@ export const SPECIES = [
 ];
 
 /**
- * Publishes the deck to internal learners. `api` is a signed-in admin of the Studio origin:
+ * Publishes the deck to internal learners. `api` is a signed-in admin of `origin` (Studio), which
+ * must be local unless `argv` holds --allow-nonlocal:
  * `get(path)`, `post(path, body)` and `upload(path, form)` give the JSON of a successful call and
  * throw on any other. `restore` puts back the release learners had; always call it.
  */
-export async function publishGroupDeck(api) {
+export async function publishGroupDeck(api, origin, argv = []) {
+  const refusal = refuseNonLocal(origin, argv);
+  if (refusal) throw Error(refusal);
   const { releaseId: before } = await api.get('/catalog/items?limit=1');
   const { scenarios } = await api.get('/admin/overview');
   // New revisions each time: one that is in a release takes no photo or case any more.
