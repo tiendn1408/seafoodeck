@@ -186,9 +186,11 @@ Bản này **không có migration**: dữ liệu mới nằm trong JSON của c�
 
 1. Backup DB và object như mục "Những lần nâng cấp tiếp theo".
 2. Lên API **trước**, chờ healthy, rồi mới lên web học viên. API cũ từ chối các trường mới mà web mới gửi khi mở lượt, nên lên web trước thì Ghép tên, Flashcard và Ôn tập không mở được.
-3. Web cũ còn trong bộ nhớ đệm và phiên mở trước khi triển khai vẫn chơi theo kiểu cũ trên API mới, tới khi phiên hết hạn (tối đa 120 phút).
+3. Báo người học tải lại các trang đang mở. Trang cũ còn trong bộ nhớ đệm vẫn chạy trên API mới, nhưng tiếp tục mở lượt kiểu cũ cho tới khi được tải lại; việc này không tự hết hạn. Giới hạn 120 phút chỉ áp dụng cho phiên học: phiên mở trước khi triển khai chơi tiếp theo kiểu cũ tới khi hết hạn.
 
 **Quay lại:** trả ảnh web học viên về digest cũ **trước**, rồi mới trả ảnh API. Không phục hồi DB. Các chặng đã xong vẫn giữ kết quả, điểm và lịch ôn. Chặng đang mở dở chơi tiếp theo màn cũ: ghép lại đủ các cặp rồi nộp một lần. Trong lúc web đã trả về mà API chưa, chặng dở nộp sẽ báo lỗi, nên làm hai bước liền nhau.
+
+Sau khi quay lại cũng phải báo người học tải lại các trang đang mở. Trang của bản mới còn mở sẽ gửi `board` hoặc `speciesCount` khi mở lượt, và API cũ từ chối với lỗi 400: Ghép tên, Flashcard và Ôn tập không mở được cho tới khi tải lại trang.
 
 ## Backup và phục hồi
 
