@@ -1,7 +1,8 @@
 // Learner app on the learner origin (projects `desktop` and `mobile`). Staff, manager and admin
 // flows live in studio.spec.ts and run against the Studio origin.
 import { test, expect, type BrowserContextOptions, type Page } from '@playwright/test';
-import type { Game, MeDaily } from '../src/pilot/api';
+import type { ApiQuestion, Game, MeDaily, Score } from '../src/pilot/api';
+import { SPECIES } from '../../../scripts/qa-group-deck.mjs';
 import {
   LEARNER,
   STUDIO,
@@ -25,6 +26,8 @@ import {
   secrets,
   solve,
   start,
+  tile,
+  useGroupDeck,
   type QaUser,
 } from './support';
 
@@ -40,6 +43,8 @@ const QA_ACCOUNTS = {
   board: { role: 'student' },
   replay: { role: 'student' },
   must: { role: 'student', must: true },
+  quiz: { role: 'student' },
+  group: { role: 'student' },
 };
 let users: Record<keyof typeof QA_ACCOUNTS, QaUser>;
 test.beforeAll(async ({ playwright }, info) => {
@@ -72,11 +77,12 @@ test('catalogue uses API paging, Japanese search, signed thumbnails and stable d
   const species = page.getByLabel('Học loài nào?');
   await expect(species.locator('option')).toHaveCount(7);
   await expect(species.locator('option:checked')).toHaveText('Để app chọn');
-  await expect(page.getByLabel('Bài Nghe đọc tiếng gì?').locator('option')).toHaveText([
-    'Tiếng Anh',
-    'Tiếng Nhật',
-    'Tên khoa học',
-  ]);
+  // The seeded deck has no groups, so the list offers none.
+  await expect(species.locator('optgroup')).toHaveCount(1);
+  const settings = (title: string) =>
+    page.getByRole('radiogroup', { name: title }).locator('label');
+  await expect(settings('Kiểu câu')).toHaveText(['Trộn', 'Nhìn hình', 'Nhìn tên']);
+  await expect(settings('Đọc tiếng')).toHaveText(['Anh', 'Nhật', 'Khoa học']);
   await page.getByRole('link', { name: 'Thư viện', exact: true }).click();
   await expect(page.locator('.library-card')).toHaveCount(12);
   await expect(page.getByText(/1000 mục/)).toBeVisible();
@@ -141,9 +147,12 @@ test('all four modes: reload, double submit, keyboard match, skipped media, HS a
   await expect(page.getByRole('heading', { name: 'Tổng kết lượt học' })).toBeVisible();
   expect(await sessionRow(page, match.id)).toMatchObject({ mode: 'match', answered: pairs });
   await page.route('**/seafoodeck-private/**', (r) => r.abort());
-  // A quick round: with its photo blocked a question is never timed, and "Bỏ qua" moves on by
-  // itself. Nothing was missed, so there is no retry phase before the summary.
-  const quiz = await start(page, 'Đoán hình nguyên liệu');
+  // Photo questions only: with its photo blocked a question is never timed, and "Bỏ qua" moves on
+  // by itself. Nothing was missed, so there is no retry phase before the summary.
+  await page.getByRole('link', { name: 'Học', exact: true }).click();
+  await page.getByRole('radio', { name: 'Nhìn hình', exact: true }).check();
+  const quiz = await start(page, 'Đố nhanh');
+  expect(quiz.questions.every((q) => q.type === 'image')).toBe(true);
   const total = quiz.questions.length;
   expect(total).toBeGreaterThanOrEqual(3);
   expect(total).toBeLessThanOrEqual(10);
@@ -818,6 +827,232 @@ test('three flashcard fronts: a tap anywhere flips, the hidden name is nowhere, 
   await expect(page.locator('.flash-card')).toContainText(cards[4].front!);
   await rateAll(page);
   expect(await sessionRow(page, game.id)).toMatchObject({ mode: 'flashcard', selfRated: 9 });
+});
+
+// ---------------------------------------------------------------------------------------------
+// "Đố nhanh" and practice by group, over a small deck that has groups.
+// ---------------------------------------------------------------------------------------------
+test.describe('Đố nhanh và học theo nhóm', () => {
+  let deck: Awaited<ReturnType<typeof useGroupDeck>> | undefined;
+  test.beforeAll(async ({ playwright }) => {
+    deck = await useGroupDeck(playwright);
+  });
+  test.afterAll(async () => {
+    await deck?.restore();
+  });
+
+  const speciesOf = (vi: string) => SPECIES.find((s) => s.vi === vi)!;
+  /** The species a name question asks about. */
+  const askedSpecies = (q: ApiQuestion) => SPECIES.find((s) => s[q.asked!.lang] === q.asked!.text)!;
+  const option = (page: Page, q: ApiQuestion, id: string) =>
+    page.locator('.quick-option').nth(q.options!.findIndex((o) => o.id === id));
+  const count = (page: Page, i: number, total: number) =>
+    page.getByText(`Câu ${i + 1} / ${total}`, { exact: true });
+  /** Answers question `i` once it is on screen; `pick` chooses among the ids of its options. */
+  async function answer(page: Page, game: Game, i: number, pick?: (q: ApiQuestion) => string) {
+    const q = game.questions[i];
+    await expect(count(page, i, game.questions.length)).toBeVisible();
+    if (q.type === 'image') {
+      const photo = page.locator('.quick-question img');
+      await expect
+        .poll(() => photo.evaluate((img) => (img as HTMLImageElement).naturalWidth))
+        .toBeGreaterThan(0);
+    }
+    await pastGuard(page);
+    // Nothing tells which photo is which; a name question is answered right.
+    const id =
+      pick?.(q) ??
+      (q.type === 'image'
+        ? q.options![0].id
+        : q.options!.find((o) => o.label === askedSpecies(q).vi)!.id);
+    const sent = page.waitForResponse((r) => r.url().endsWith(`/questions/${q.id}/attempts`));
+    await option(page, q, id).click();
+    const response = await sent;
+    expect(response.status()).toBe(201);
+    return (await response.json()) as Score;
+  }
+  /** A wrong answer waits for "Tiếp"; a right one moves on by itself. */
+  const moveOn = async (page: Page, score: Score) => {
+    if (!score.correct) await page.getByRole('button', { name: 'Tiếp', exact: true }).click();
+  };
+  /** Leaves the retry phase, if there is one, for the summary. */
+  async function toSummary(page: Page) {
+    const heading = page.getByRole('heading', { name: 'Tổng kết lượt học' });
+    const leave = page.getByRole('button', { name: 'Xem tổng kết', exact: true });
+    await expect(heading.or(leave).first()).toBeVisible();
+    if (await leave.isVisible()) await leave.click();
+    await expect(heading).toBeVisible();
+  }
+  const startRequest = (page: Page) =>
+    page.waitForRequest(
+      (r) => r.url().endsWith('/api/v1/learning/sessions') && r.method() === 'POST',
+    );
+
+  test('a mixed round: photo and name questions, no key before the answer, species in Vietnamese after it', async ({
+    page,
+  }) => {
+    await login(page, users.quiz);
+    await expect(page.getByLabel('Học loài nào?').locator('optgroup').first()).toHaveAttribute(
+      'label',
+      'Cả nhóm',
+    );
+    await expect(tile(page, 'Đố nhanh')).toContainText('Nhìn hình hoặc nhìn tên, chọn tên đúng.');
+    await expect(tile(page, 'Đố nhanh')).toContainText('10 câu');
+    const request = startRequest(page);
+    const game = await start(page, 'Đố nhanh');
+    expect((await request).postDataJSON()).toEqual({ mode: 'quiz', ask: 'mix', timed: true });
+    expect(JSON.stringify(game)).not.toMatch(
+      /"(correctOption|correct|targetId|targetName|targetLabel|explanation|source|assetId|optionNames)":/,
+    );
+    const { questions } = game;
+    expect(questions).toHaveLength(10);
+    // Not every species has a photo, and each species is asked once.
+    const photos = questions.filter((q) => q.type === 'image');
+    expect(photos.length).toBeGreaterThanOrEqual(1);
+    expect(photos.length).toBeLessThanOrEqual(SPECIES.filter((s) => s.photo).length);
+    expect(questions.filter((q) => q.type === 'name')).toHaveLength(10 - photos.length);
+
+    const missedName = questions.findIndex((q) => q.type === 'name');
+    const species: string[] = [];
+    for (const [i, q] of questions.entries()) {
+      await expect(count(page, i, 10)).toBeVisible();
+      const own = page.locator('.quick-question');
+      if (q.asked) {
+        const name = own.locator('.quick-asked-name');
+        await expect(name).toHaveText(q.asked.text);
+        const lang = { en: 'en', ja: 'ja', scientific: 'la' }[q.asked.lang];
+        await expect(name).toHaveAttribute('lang', lang);
+        await expect(own.locator('img')).toHaveCount(0);
+      } else if (q.answerLang !== 'vi') {
+        // The options are foreign names: no species is named in Vietnamese anywhere in the page.
+        const html = await own.innerHTML();
+        for (const s of SPECIES) expect(html).not.toContain(s.vi);
+      }
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      ).toBeLessThanOrEqual(0);
+      const score = await answer(
+        page,
+        game,
+        i,
+        i === missedName
+          ? (x) => x.options!.find((o) => o.label !== askedSpecies(x).vi)!.id
+          : undefined,
+      );
+      const target = speciesOf(score.targetLabel!);
+      species.push(target.vi);
+      if (q.asked) {
+        expect(target.vi).toBe(askedSpecies(q).vi);
+        expect(score.correct).toBe(i !== missedName);
+      } else expect(target.photo).not.toBeNull();
+      const right = q.options!.find((o) => o.id === score.correctOption)!;
+      expect(right.label).toBe(target[q.answerLang ?? 'vi']);
+      await expect(option(page, q, right.id)).toHaveClass(/is-right/);
+      if (q.answerLang !== 'scientific')
+        await expect(option(page, q, right.id)).toContainText(target.scientific);
+      await moveOn(page, score);
+    }
+    expect(new Set(species).size).toBe(10);
+
+    // One name was missed, so the round asks it again first.
+    await expect(page.getByRole('button', { name: 'Xem tổng kết', exact: true })).toBeVisible();
+    await toSummary(page);
+    const names = await page.locator('.quick-review-name strong').allTextContents();
+    expect([...names].sort()).toEqual([...species].sort());
+    await page.getByRole('link', { name: 'Tiến độ', exact: true }).click();
+    await expect(page.locator('.progress-sessions-list li').first()).toContainText('Đố nhanh');
+  });
+
+  test('a round over one group: only its species, and "Chơi lại" keeps style and group after a reload', async ({
+    page,
+  }) => {
+    await login(page, users.group);
+    const picker = page.getByLabel('Học loài nào?');
+    await expect(picker.locator('optgroup[label="Cả nhóm"] option')).toHaveText([
+      'Cá (5)',
+      'Giáp xác (2)',
+      'Nhuyễn thể (2)',
+    ]);
+    await picker.selectOption({ label: 'Cá (5)' });
+    for (const [name, size] of [
+      ['Flashcard tên loài', '9 thẻ'],
+      ['Ghép tên thương mại', '5 loài'],
+      ['Đố nhanh', '5 câu'],
+      ['Dễ nhầm', '3 câu'],
+      ['HS theo dạng hàng', '3 hồ sơ'],
+    ])
+      await expect(tile(page, name)).toContainText(size);
+    await page.getByRole('radio', { name: 'Nhìn hình', exact: true }).check();
+    await expect(tile(page, 'Đố nhanh')).toContainText('3 câu');
+    await page.getByRole('radio', { name: 'Nhìn tên', exact: true }).check();
+    await expect(tile(page, 'Đố nhanh')).toContainText('5 câu');
+
+    const body = { mode: 'quiz', ask: 'name', group: 'fish', timed: true };
+    const request = startRequest(page);
+    const game = await start(page, 'Đố nhanh');
+    expect((await request).postDataJSON()).toEqual(body);
+    const onlyFish = (g: Game) => {
+      expect(g.questions.map((q) => q.type)).toEqual(Array(5).fill('name'));
+      const asked = g.questions.map(askedSpecies);
+      expect(new Set(asked.map((s) => s.id)).size).toBe(5);
+      expect(asked.every((s) => s.group === 'fish')).toBe(true);
+    };
+    onlyFish(game);
+    await moveOn(page, await answer(page, game, 0));
+    await expect(count(page, 1, 5)).toBeVisible();
+    await page.reload();
+    for (let i = 1; i < 5; i++) await moveOn(page, await answer(page, game, i));
+    await expect(page.getByRole('heading', { name: 'Tổng kết lượt học' })).toBeVisible();
+    await page.reload();
+
+    const again = startRequest(page);
+    const opened = page.waitForResponse(
+      (r) => r.url().endsWith('/api/v1/learning/sessions') && r.request().method() === 'POST',
+    );
+    await page.getByRole('button', { name: 'Chơi lại', exact: true }).click();
+    expect((await again).postDataJSON()).toEqual(body);
+    const replay = (await (await opened).json()) as Game;
+    expect(replay.id).not.toBe(game.id);
+    onlyFish(replay);
+    await expect(count(page, 0, 5)).toBeVisible();
+  });
+
+  test('a group with two species opens flashcards only and says why the rest is closed', async ({
+    page,
+  }) => {
+    await login(page, users.group);
+    await page.getByLabel('Học loài nào?').selectOption({ label: 'Giáp xác (2)' });
+    const flashcard = tile(page, 'Flashcard tên loài');
+    await expect(flashcard).toBeEnabled();
+    await expect(flashcard).toContainText('6 thẻ');
+    for (const [name, why] of [
+      ['Ghép tên thương mại', 'Nhóm này chưa đủ loài.'],
+      ['Đố nhanh', 'Nhóm này chưa đủ loài.'],
+      ['Dễ nhầm', 'Nhóm này chưa đủ loài.'],
+      ['HS theo dạng hàng', 'Nhóm này chưa đủ hồ sơ HS.'],
+      ['Nghe và chọn tên', 'Nhóm này chưa đủ loài.'],
+    ]) {
+      await expect(tile(page, name)).toBeDisabled();
+      await expect(tile(page, name)).toContainText('Chưa mở');
+      await expect(tile(page, name)).toContainText(why);
+    }
+    // Nothing to set for games that are closed.
+    await expect(page.getByRole('radiogroup')).toHaveCount(0);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+    ).toBeLessThanOrEqual(0);
+    const request = startRequest(page);
+    const game = await start(page, 'Flashcard tên loài');
+    expect((await request).postDataJSON()).toMatchObject({
+      mode: 'flashcard',
+      group: 'crustacean',
+    });
+    expect(game.questions).toHaveLength(6);
+    expect(new Set(game.questions.map((q) => q.front))).toEqual(
+      new Set(['Tôm sú', 'Tôm thẻ chân trắng']),
+    );
+    await rateAll(page);
+  });
 });
 
 // ---------------------------------------------------------------------------------------------

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
+import {SPECIES,publishGroupDeck} from './qa-group-deck.mjs';
 const env=Object.fromEntries(readFileSync('.local/pilot.env','utf8').trim().split('\n').map(l=>{const p=l.indexOf('=');return [l.slice(0,p),l.slice(p+1)];}));
 const origin=process.env.PILOT_ORIGIN??env.PUBLIC_ORIGIN;
 // Phase 2.5e: staff/admin calls go to the Studio host (the learner host answers 404 for them).
@@ -64,6 +65,37 @@ pass('distinct opaque quiz images, no answer key before submit, skip not answere
 const hs=await learner.ok('/learning/sessions',{mode:'hs'});assert.equal(hs.questions.length,3);
 for(const q of hs.questions){const sample=pack.scenarios.find(s=>q.prompt.startsWith(s.title));const code=pack.tariffs.find(t=>t.id===sample.tariffId).code;const option=q.options.find(o=>sample.answerType==='insufficient'?o.label==='Chưa đủ thông tin':o.label===code);const submission={optionId:option.id};if(sample.answerType==='insufficient'){assert.equal((await learner.req(`/learning/sessions/${hs.id}/questions/${q.id}/attempts`,{key:randomUUID(),answer:submission})).status,400);submission.followUpId=q.followUps.find(o=>o.label===sample.followUps.find(f=>f.id===sample.missingFact).label).id;}const result=await learner.ok(`/learning/sessions/${hs.id}/questions/${q.id}/attempts`,{key:randomUUID(),answer:submission});assert.equal(result.correct,true);}
 pass('HS whole/fillet distinct codes and mandatory missing-fact follow-up');
+// Everything Home offers: a count opens a round of at least that size, a 0 is refused with a reason.
+const HIDDEN=/"(correct|correctOption|correctFollowUp|targetId|targetName|targetLabel|targets|pairs|decoys?|explanation|source|assetId|optionNames|reveal|trap)":/;
+async function checkPractice(client,viNames=[]){
+ const {practice}=await client.ok('/catalog/overview');assert.equal(practice[0].group,null,'the whole deck comes first');
+ let opened=0,refused=0;
+ for(const scope of practice){
+  const listening=Object.entries(scope.listening).map(([kind,l])=>[l.count,{mode:'listening',kind}]);
+  const quiz=Object.entries(scope.quiz).map(([ask,count])=>[count,{mode:'quiz',ask,timed:true}]);
+  for(const [count,body] of [[scope.flashcard,{mode:'flashcard',speciesCount:3}],[scope.match,{mode:'match',board:true}],...quiz,[scope.lookalike,{mode:'lookalike'}],[scope.hs,{mode:'hs'}],...listening]){
+   const at=JSON.stringify({group:scope.group,...body});
+   const r=await client.req('/learning/sessions',{...body,...(scope.group?{group:scope.group}:{})});
+   if(!count){assert.equal(r.status,400,at);assert.match(r.data.message,/chưa đủ/i,at);refused++;continue;}
+   assert.equal(r.status,201,`${at}: ${r.data.message}`);opened++;
+   const {questions}=r.data,size=body.mode==='match'?questions[0].left.length:questions.length;
+   assert.ok(size>=count,`${at}: ${size} of ${count}`);
+   assert.ok(!HIDDEN.test(JSON.stringify(questions)),`${at}: the key stays on the server`);
+   if(scope.group)assert.ok(questions.every(q=>q.setup.group===scope.group),at);
+   if(body.mode!=='quiz')continue;
+   const photos=questions.filter(q=>q.type==='image');
+   assert.ok(questions.every(q=>q.type==='image'?!!q.image&&!q.asked:q.type==='name'&&!!q.asked.text&&!q.image),at);
+   if(body.ask==='photo')assert.equal(photos.length,questions.length,at);
+   if(body.ask==='name')assert.equal(photos.length,0,at);
+   if(body.ask==='mix'&&scope.quiz.photo)assert.ok(photos.length>=1&&photos.length<=questions.length/2,at);
+   for(const q of questions.filter(q=>q.answerLang!=='vi'))assert.ok(!viNames.some(n=>JSON.stringify(q).includes(n)),`${at}: a photo question names its species`);
+  }
+ }
+ return {scopes:practice.length,opened,refused};
+}
+const names=pack.names.filter(n=>n.kind==='vi').map(n=>n.label);
+pass('every count of the overview opens a round, every 0 is a 400, no key in the view',await checkPractice(learner,names));
+assert.equal((await learner.req('/learning/sessions',{mode:'quiz',group:'fish',revisionId:all.items[0].revisionId})).status,400);
 await admin.login(true);const overview=await admin.ok('/admin/overview'),original=overview.releases.find(r=>r.id===all.releaseId);assert.ok(original,'overview must list the release learners are served');assert.equal(original.current,true,'overview flags it as current');
 const template=(await admin.ok('/admin/csv-template')).csv;const id='qa-'+Date.now();const quote=s=>'"'+s.replaceAll('"','""')+'"';const line=[id,'QA','Cá','SKU kiểm thử nội bộ','Internal QA SKU','','','Synthetic QA data, not customer material','','','Pipeline test only','Not a species claim','','',''].map(quote).join(',');const csv=template+line+'\n';
 const bad=await admin.ok('/admin/import/preview',{csv:csv+line+'\n'});assert.equal(bad.errors.length,1);assert.equal((await admin.req('/admin/import',{csv:csv+line+'\n'})).status,400);
@@ -80,6 +112,15 @@ assert.equal((await learner.ok('/catalog/items?q='+encodeURIComponent('SKU kiể
 assert.equal((await learner.ok('/learning/sessions/'+flash.id)).releaseId,firstGame.releaseId);
 await admin.ok(`/admin/releases/${original.id}/rollback`,{});assert.equal((await learner.ok('/catalog/items?limit=1')).releaseId,original.id);
 pass('CSV atomicity/idempotence, draft ACL, media validation, internal publish without rebuild and rollback',{audioPipelineDraft:audioId?1:0,approvedCustomerAudio:0});
+const groupDeck=await publishGroupDeck({get:p=>admin.ok(p),post:(p,b)=>admin.ok(p,b),upload:(p,f)=>admin.ok(p,f)});
+try{
+ const {practice}=await learner.ok('/catalog/overview');
+ assert.deepEqual(practice.map(p=>[p.group,p.species]),[[null,10],['fish',5],['crustacean',2],['mollusc',2]]);
+ assert.deepEqual(practice[2],{group:'crustacean',species:2,flashcard:6,match:0,quiz:{mix:0,photo:0,name:0},lookalike:0,hs:0,listening:practice[2].listening});
+ assert.deepEqual(practice[1].quiz,{mix:5,photo:3,name:5});assert.equal(practice[1].lookalike,3);assert.equal(practice[1].hs,3);
+ pass('practice by group: the same check over four scopes',await checkPractice(learner,SPECIES.map(x=>x.vi)));
+}finally{await groupDeck.restore();}
+assert.equal((await learner.ok('/catalog/items?limit=1')).releaseId,original.id);
 const clone=await admin.ok(`/admin/revisions/${revisionId}/clone`,{});assert.notEqual(clone.id,revisionId);
 await admin.ok(`/admin/media/${photo.data.id}/revoke`,{});assert.equal((await admin.req(`/media/${photo.data.id}/url`)).status,404);
 pass('media revision clone and revocation stop new signed URLs');

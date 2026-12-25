@@ -3,6 +3,7 @@
 import {
   expect,
   type APIRequestContext,
+  type APIResponse,
   type Browser,
   type BrowserContextOptions,
   type Page,
@@ -11,6 +12,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { ApiQuestion, Game, MatchKind } from '../src/pilot/api';
 import { TAP_GUARD_MS } from '../src/learner/study/quick/quickRound';
+import { publishGroupDeck } from '../../../scripts/qa-group-deck.mjs';
 
 const originOfUrl = (url: string) => new URL(url).origin;
 /** Learner app origin (cookies ignore ports, so the two origins must differ by host). */
@@ -88,6 +90,8 @@ export async function apiSession(
     get: (path: string) => request.get('/api/v1' + path),
     post: write('post'),
     patch: write('patch'),
+    upload: (path: string, multipart: FormData) =>
+      request.post('/api/v1' + path, { headers: { 'X-CSRF-Token': csrf }, multipart }),
     dispose: () => request.dispose(),
   };
 }
@@ -129,6 +133,30 @@ export async function createQaUsers<K extends string>(
     await admin.dispose();
   }
   return users;
+}
+
+/**
+ * Learners get the small deck with species groups (see the module) until `restore`, which must run
+ * whatever happens: the other tests need the seeded deck.
+ */
+export async function useGroupDeck(playwright: Playwrightish) {
+  const admin = await apiSession(playwright, STUDIO, asOwner());
+  const json = async (call: Promise<APIResponse>) => {
+    const response = await call;
+    expect(response.ok(), `${response.status()} ${response.url()}`).toBe(true);
+    return response.json();
+  };
+  const deck = await publishGroupDeck({
+    get: (path) => json(admin.get(path)),
+    post: (path, body) => json(admin.post(path, body)),
+    upload: (path, form) => json(admin.upload(path, form)),
+  });
+  return {
+    async restore() {
+      await deck.restore();
+      await admin.dispose();
+    },
+  };
 }
 
 /** A second browser context of the same device as the running project, on the given origin. */
@@ -187,6 +215,9 @@ export async function studioLogin(page: Page, username: string, password: string
 export async function next(page: Page, last = false) {
   await page.getByRole('button', { name: last ? 'Xem tổng kết' : 'Tiếp tục', exact: true }).click();
 }
+/** The tile of a game under "Luyện nghiệp vụ". */
+export const tile = (page: Page, name: string) =>
+  page.locator('.home-modes').getByRole('button', { name: new RegExp(name) });
 /** Opens a study mode from Home (learner app) and returns the game the API created. */
 export async function start(page: Page, name: string) {
   if (!(await page.getByRole('heading', { name: 'Luyện nghiệp vụ' }).isVisible()))
@@ -194,9 +225,9 @@ export async function start(page: Page, name: string) {
   const response = page.waitForResponse(
     (r) => r.url().endsWith('/api/v1/learning/sessions') && r.request().method() === 'POST',
   );
-  await page.getByRole('button', { name: new RegExp(name) }).click();
+  await tile(page, name).click();
   const game = (await (await response).json()) as Game;
-  // Đoán hình, Dễ nhầm and Nghe have the quick question screen, Ghép tên the board.
+  // Đố nhanh, Dễ nhầm and Nghe have the quick question screen, Ghép tên the board.
   await expect(page.locator('.pilot-question, .quick-question, .board-round')).toBeVisible();
   return game;
 }

@@ -70,17 +70,35 @@ Khi bật: màn học có bốn âm ngắn (dưới 0,5 giây) do trình duyệt
 
 Màn học có **combo** chỉ để hiển thị, không ảnh hưởng điểm số hay lịch ôn. Thanh học hiện một chip combo khi có từ 2 câu đúng liên tiếp; màn tổng kết có dòng "Combo cao nhất". Ở Ghép tên, combo đếm từng cặp và chạy xuyên cả ba chặng. Câu bỏ qua và thẻ tự đánh giá không làm tăng cũng không làm đứt chuỗi; câu chấm tự động sai thì chuỗi kết thúc và chip biến mất, không có thông báo nào. Hiệu ứng xuất hiện tắt khi thiết bị bật "giảm chuyển động".
 
-## Lượt chơi nhanh: Đoán hình, Dễ nhầm, Nghe
+## Lượt chơi nhanh: Đố nhanh, Dễ nhầm, Nghe
 
 Ba chế độ này chơi theo lượt tối đa 10 câu (ít nhất 3), mỗi câu 4 lựa chọn (3 khi thiếu dữ liệu). **Chạm một lựa chọn là nộp.** Đúng thì tự sang câu sau 1,2 giây; sai thì hiện đáp án, ghi chú nhận diện và chờ "Tiếp".
 
-- **Đồng hồ:** mỗi câu có **10 giây riêng**, do server giữ. Giờ chỉ chạy khi ảnh đã hiện hoặc giọng đọc/bản thu bắt đầu phát; ảnh hay giọng không phát được thì câu đó không tính giờ. Server cho thêm 2 giây bù mạng. Tải lại trang hoặc rời màn giữa câu không dừng đồng hồ của câu đó; câu chưa mở thì chưa mất giờ. Hết giờ thì câu tính sai, hiện đáp án và tự sang câu sau 2,5 giây; hết giờ hai câu liên tiếp thì chờ "Tiếp".
+**Đố nhanh** (thay cho Đoán hình) tự trộn ba dạng câu, mỗi loài hỏi một lần trong lượt:
+
+- **Nhìn hình, chọn tên Việt** và **nhìn hình, chọn tên Anh, Nhật hoặc khoa học**: chỉ hỏi loài có ảnh nhận diện dùng được.
+- **Nhìn tên nước ngoài, chọn tên Việt**: loài nào có đủ bốn tên cũng hỏi được.
+- **"Kiểu câu"** ngay dưới ô Đố nhanh: Trộn (mặc định; câu nhìn hình nhiều nhất một nửa lượt), Nhìn hình, Nhìn tên. Lựa chọn lưu theo trình duyệt. Hàng này ẩn khi bộ hoặc nhóm chỉ còn một kiểu chơi được.
+- **Lịch ôn:** câu hình → tên Việt ghi vào mục nhìn hình. Hai dạng còn lại ghi vào mục ghép tên của ngôn ngữ đó, nên khi đến hạn sẽ lên bảng ghép trong Ôn tập.
+
+Lịch sử và Thành tích ghi "Đố nhanh"; các lượt Đoán hình cũ vẫn ghi "Đoán hình".
+
+- **Đồng hồ:** mỗi câu có **10 giây riêng**, do server giữ. Giờ chỉ chạy khi ảnh đã hiện hoặc giọng đọc/bản thu bắt đầu phát; câu nhìn tên chạy giờ ngay khi hiện; ảnh hay giọng không phát được thì câu đó không tính giờ. Server cho thêm 2 giây bù mạng. Tải lại trang hoặc rời màn giữa câu không dừng đồng hồ của câu đó; câu chưa mở thì chưa mất giờ. Hết giờ thì câu tính sai, hiện đáp án và tự sang câu sau 2,5 giây; hết giờ hai câu liên tiếp thì chờ "Tiếp".
 - **Công tắc "Tính giờ"** trên thanh học lưu theo máy, mặc định bật, áp dụng cho lượt mở sau đó. Tắt thì lượt không có đồng hồ và không có điểm tốc độ.
 - **Điểm:** đúng được 10 điểm, cộng 1 điểm cho mỗi giây trọn còn lại (tối đa 9). Sai, hết giờ, bỏ qua được 0, không trừ điểm. Server tính và lưu điểm cùng câu trả lời, nên tải lại không mất. Điểm không ảnh hưởng lịch ôn, mức thành thạo, chuỗi ngày hay huy hiệu.
 - **Làm lại câu sai:** sau câu cuối, các câu sai và hết giờ được hỏi lại (câu bỏ qua thì không), lựa chọn xáo lại, sai nữa thì quay lại cuối hàng. Phần này không đồng hồ, không điểm, không gửi server và không đổi lịch ôn; nút "Xem tổng kết" thoát bất cứ lúc nào. Tải lại trang trong phần này thì vào thẳng tổng kết.
-- **Tổng kết:** tổng điểm, tỷ lệ đúng lần đầu, combo cao nhất, và "Xem lại từng câu" có đáp án, ghi chú, nguồn ảnh. Câu sai được lên lịch ôn; câu chỉ bị hết giờ ghi "Hết giờ · chưa lên lịch ôn". "Chơi lại" mở lượt mới cùng chế độ và cùng loại tên.
+- **Tổng kết:** tổng điểm, tỷ lệ đúng lần đầu, combo cao nhất, và "Xem lại từng câu" có đáp án, ghi chú, nguồn ảnh. Câu sai được lên lịch ôn; câu chỉ bị hết giờ ghi "Hết giờ · chưa lên lịch ôn". "Chơi lại" mở lượt mới cùng chế độ, giữ kiểu câu, tiếng đọc và nhóm loài của lượt vừa chơi, kể cả sau khi tải lại trang.
 
 **Phiên mở trước khi cập nhật** (sống tối đa 120 phút) giữ màn cũ và quỹ giờ chung cho cả phiên: 15 giây mỗi câu gộp lại, hiện dạng `mm:ss`; hết quỹ thì các câu chưa làm tính là chưa chính xác.
+
+## Học theo nhóm loài
+
+Ô **"Học loài nào?"** ở Trang chủ có ba phần: "Để app chọn", "Cả nhóm" và "Từng loài".
+
+- **Cả nhóm:** cả sáu bài trong "Luyện nghiệp vụ" chỉ hỏi loài của nhóm đó. Đáp án sai có thể lấy từ nhóm khác khi nhóm thiếu loài; riêng Nghe chỉ dùng loài trong lượt. "Thả lưới" và Ôn tập không theo nhóm.
+- **Từng loài:** chỉ có tác dụng với Ghép tên và Flashcard.
+- **Bài nào mở được và có mấy câu là do API đếm** từ bộ đang xuất bản, cho cả bộ và từng nhóm (`practice` trong `GET /api/v1/catalog/overview`). Bài không đủ dữ liệu ghi "Chưa mở" kèm lý do. Ví dụ nhóm có 2 loài chỉ mở Flashcard.
+- **Muốn có nhóm trong danh sách:** gắn nhóm cho loài trong Studio rồi xuất bản. Thêm loài, ảnh nhận diện, bản thu hay hồ sơ HS cũng vậy, Trang chủ tự đổi theo, không cần sửa code. Bộ chưa gắn nhóm nào thì không có phần "Cả nhóm".
 
 ## Ghép tên và Flashcard
 
@@ -139,7 +157,7 @@ node scripts/resilience-pilot.mjs
 node scripts/browser-pilot-check.mjs
 ```
 
-`smoke:pilot` và `learner-accounts-check` cần ảnh API có cờ `current` trong tổng quan quản trị (sau 2.5e); với ảnh cũ hơn chúng báo lỗi, có chủ ý (chỉ chạy local). `browser-pilot-check` cần bản thu QA mà smoke chỉ tải lên khi có file `/tmp/seafoodeck-audio-check.mp3` (MP3 tiếng nói tổng hợp bất kỳ, không phải nội dung khóa học): đặt file đó, chạy smoke rồi mới chạy kiểm trình duyệt. Smoke/E2E/resilience dùng stack Docker nội bộ đã seed 1000 mục và `.local/pilot.env`; có tạo nháp QA, kiểm publish/rollback, dừng/khởi động DB/API. Chỉ chạy ở môi trường kiểm thử. Playwright cần Chromium (`npx playwright install chromium`). `playwright.legacy.config.ts` chỉ dành cho kiểm mốc di chuyển FE cũ, không chạy với API app mới.
+`smoke:pilot` và `learner-accounts-check` cần ảnh API có cờ `current` trong tổng quan quản trị (sau 2.5e); với ảnh cũ hơn chúng báo lỗi, có chủ ý (chỉ chạy local). `browser-pilot-check` cần bản thu QA mà smoke chỉ tải lên khi có file `/tmp/seafoodeck-audio-check.mp3` (MP3 tiếng nói tổng hợp bất kỳ, không phải nội dung khóa học): đặt file đó, chạy smoke rồi mới chạy kiểm trình duyệt. Smoke/E2E/resilience dùng stack Docker nội bộ đã seed 1000 mục và `.local/pilot.env`; có tạo nháp QA, xuất bản tạm một bộ nhỏ có nhóm loài (`scripts/qa-group-deck.mjs`) rồi trả lại bộ cũ, kiểm publish/rollback, dừng/khởi động DB/API. Chỉ chạy ở môi trường kiểm thử. Playwright cần Chromium (`npx playwright install chromium`). `playwright.legacy.config.ts` chỉ dành cho kiểm mốc di chuyển FE cũ, không chạy với API app mới.
 
 Web không chứa catalog/đáp án/ảnh khách. Nội dung và tên đến từ API/DB; byte media ở private S3, signed URL ngắn hạn. API lỗi phải hiển thị lỗi, không dùng fixture dự phòng. `_inbox`, `_outbox`, `_archive`, `_backups`, `.local` không thuộc runtime/image. Dữ liệu mẫu được giữ ở `test-fixtures` để seed kiểm thử, không COPY vào image.
 

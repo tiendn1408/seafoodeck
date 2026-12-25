@@ -192,6 +192,22 @@ Bản này **không có migration**: dữ liệu mới nằm trong JSON của c�
 
 Sau khi quay lại cũng phải báo người học tải lại các trang đang mở. Trang của bản mới còn mở sẽ gửi `board` hoặc `speciesCount` khi mở lượt, và API cũ từ chối với lỗi 400: Ghép tên, Flashcard và Ôn tập không mở được cho tới khi tải lại trang.
 
+## Bản Đố nhanh và học theo nhóm loài (không có migration)
+
+Bản này **không có migration**: dữ liệu mới nằm trong JSON của câu hỏi. Đổi ảnh API và web học viên. Studio không có chức năng mới, nhưng nên đổi ảnh cùng đợt: ảnh Studio cũ ghi lượt Đố nhanh trong bảng phiên học là "quiz". Không có biến môi trường mới.
+
+1. Backup DB và object như mục "Những lần nâng cấp tiếp theo".
+2. Lên API **trước**, chờ healthy, rồi mới lên web học viên. Lên web trước thì Trang chủ vẫn hiện như cũ (có ô Đoán hình, chưa có Đố nhanh và chọn nhóm) cho tới khi API mới chạy.
+3. Báo người học tải lại các trang đang mở. Trang cũ vẫn chơi được trên API mới, kể cả Đoán hình và Nghe, nhưng chưa có Đố nhanh và chọn nhóm cho tới khi tải lại.
+4. Kiểm bằng một tài khoản học viên: ô "Đố nhanh" hiện số câu, bấm vào mở được một lượt. "Cả nhóm" chỉ có khi bộ đang xuất bản có loài đã gắn nhóm trong Studio; không thấy thì đó là do nội dung, không phải lỗi triển khai.
+
+**Quay lại:** trả ảnh web học viên về digest cũ **trước**, rồi mới trả ảnh API. Không phục hồi DB: các câu đã trả lời vẫn giữ kết quả, điểm và lịch ôn. Sau đó báo người học tải lại các trang đang mở. Trang của bản mới còn mở sẽ gửi kiểu câu hoặc nhóm khi mở lượt, và API cũ từ chối với lỗi 400.
+
+Lượt Đố nhanh đang mở dở khi quay lại (sống tối đa 120 phút) vẫn chơi tiếp và nộp được, sau khi tải lại trang:
+
+- Câu nhìn hình như cũ, có đồng hồ. Câu nhìn tên hiện tên trong câu hỏi, ví dụ “Coho salmon” là loài nào?, bên dưới là một ô trống ghi "Chưa có bản thu", và đồng hồ đứng yên ở 10 giây (câu đã bắt đầu tính giờ từ trước thì chạy tiếp).
+- Trong lúc chưa trả API, lịch sử ở web cũ ghi lượt này là "quiz". Khi API cũng đã về bản cũ, lịch sử ghi là "Đoán hình", và "Chơi lại" ở tổng kết của lượt này báo lỗi: về Trang chủ mở bài khác.
+
 ## Backup và phục hồi
 
 Script backup xuất SQL, manifest object và bytes kèm SHA-256, image refs. Secrets/config phải lưu riêng cùng snapshot, vì dump không chứa khóa S3 hay env. Phục hồi vào project/volume mới: khởi động db/storage; `psql` SQL vào DB trống trước khi chạy migration; chạy `node dist/objects.js restore` trong API image với `BACKUP_DIR` trỏ thư mục backup đã bind mount; migrate, bootstrap nếu cần, up API/web. So sánh item count/release, manifest SHA-256, đọc ảnh qua signed URL và chơi thử. Không mở bản backup ra internet.
