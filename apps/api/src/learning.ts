@@ -12,7 +12,7 @@ import { Catalog, Kind } from './catalog';
 import { Media } from './media';
 import type { VoiceKind } from './contract';
 import { hash } from './security';
-import { itemFingerprint, scenarioFingerprint } from './progress-fingerprint';
+import { codeVersion, itemFingerprint, scenarioFingerprint } from './progress-fingerprint';
 import {
   buildLogRows,
   recordAttempt,
@@ -57,7 +57,7 @@ import {
 import { afterAnswer, clipUserAgent } from './session-log';
 import { shuffled } from './shuffle';
 import { distinctNames } from './distinct';
-import { codeTarget } from './targets';
+import { codeOf, codeTarget, itemOf } from './targets';
 import { hsFormsOf, showsTrade } from './trade';
 import {
   openSize,
@@ -274,8 +274,8 @@ export function grade(q: PrivateQuestion, answer: Record<string, unknown>) {
     return { answered: false, skipped: true, correct: false, selfRated: false };
   if (answer.timeout === true) {
     // The clock ran out: graded wrong whatever else the payload carries. Besides image questions
-    // only quick rounds (listening included) have one.
-    if (q.type !== 'image' && !q.quick)
+    // only quick rounds (listening included) have one, and never a question on a code.
+    if (q.type === 'code' || (q.type !== 'image' && !q.quick))
       throw new BadRequestException('Chỉ câu hỏi nhanh mới có thể hết giờ.');
     return { answered: true, skipped: false, correct: false, selfRated: false };
   }
@@ -337,8 +337,8 @@ export function grade(q: PrivateQuestion, answer: Record<string, unknown>) {
 }
 /**
  * Content fingerprints for logged targets: HS targets are TradeScenario ids; every other target
- * is an Item id (listening targets carry a `/listening/<kind>` suffix), fingerprinted from the
- * names of that item's revision in the session's release. Unresolvable targets are absent.
+ * is about an Item: a code target is fingerprinted from the code rows of that item's revision in
+ * the session's release, any other from its names. Unresolvable targets are absent.
  */
 async function contentVersions(
   tx: Prisma.TransactionClient,
@@ -353,7 +353,6 @@ async function contentVersions(
       versions.set(c.id, scenarioFingerprint(c.data as Parameters<typeof scenarioFingerprint>[0]));
     return versions;
   }
-  const itemOf = (id: string) => id.split('/listening/')[0];
   const revisions = await tx.revision.findMany({
     where: {
       itemId: { in: [...new Set(targetIds.map(itemOf))] },
@@ -364,6 +363,12 @@ async function contentVersions(
   for (const id of targetIds) {
     const revision = revisions.find((r) => r.itemId === itemOf(id));
     if (!revision) continue;
+    const code = codeOf(id);
+    if (code) {
+      const version = codeVersion(revision, code.hs6);
+      if (version) versions.set(id, version);
+      continue;
+    }
     const names = revision.names.filter((n) => FINGERPRINT_KINDS.includes(n.kind));
     versions.set(id, itemFingerprint(names.map((n) => ({ kind: n.kind, label: n.label }))));
   }
@@ -488,6 +493,9 @@ function quizQuestion(
     source: name.source,
   };
 }
+/** A product form as an answer names it: an unapproved row says so. */
+const formLabel = ({ row, form }: { row: { status: string }; form: string }) =>
+  row.status === 'approved' ? form : `${form} (nháp)`;
 /** Other product forms an explanation names at most. */
 const OTHER_FORMS_MAX = 3;
 /** A question on the HS code of one product form; the photo is only an extra. */
@@ -501,7 +509,7 @@ function codeQuestion(
     .map((m) => m.asset)
     .filter((a) => usableImage(a, internal))
     .sort(byFile)[0];
-  const named = others.slice(0, OTHER_FORMS_MAX).map((o) => `${o.form} là ${o.hs6}`);
+  const named = others.slice(0, OTHER_FORMS_MAX).map((o) => `${formLabel(o)} là ${o.hs6}`);
   return {
     type: 'code',
     targetId: codeTarget(target.itemId, hs6),
@@ -516,10 +524,12 @@ function codeQuestion(
     },
     options: opts.map((o) => ({ id: o.id, label: o.hs6 })),
     correct: opts.find((o) => o.hs6 === hs6)!.id,
-    optionUses: Object.fromEntries(opts.map((o) => [o.id, `${labelOf(o.row, 'vi')} · ${o.form}`])),
+    optionUses: Object.fromEntries(
+      opts.map((o) => [o.id, `${labelOf(o.row, 'vi')} · ${formLabel(o)}`]),
+    ),
     explanation: named.length
       ? `Cùng loài này: ${named.join('; ')}.`
-      : `Mã ${hs6} dùng cho: ${form}.`,
+      : `Mã ${hs6} dùng cho: ${formLabel({ row: target, form })}.`,
     source: hsFormsOf(target.data).find((f) => f.form === form && f.hs6 === hs6)?.source,
     ...(photo ? { assetId: photo.id, photoSource: photoSource(photo) } : {}),
   };
@@ -717,6 +727,7 @@ export class Learning {
       // Boards keep filling while later targets are read, so questions are made at the end.
       const slots: (() => PrivateQuestion)[] = [];
       const pool = board ? await this.reviewPool(release.id, reviewTargets) : [];
+      let codeRows: RoundRow[] | undefined;
       // Targets, not questions: a board holds several.
       let taken = 0;
       for (const target of reviewTargets) {
@@ -742,9 +753,27 @@ export class Learning {
           taken++;
           continue;
         }
+        const code = category === 'hs' ? codeOf(target.targetId) : null;
+        if (code) {
+          // Planned here over one array of rows, so that many due codes read the deck once.
+          codeRows ??= await this.codeRows(release);
+          const [pick] = planCodes({
+            candidates: codeRows,
+            pool: codeRows,
+            max: 1,
+            order: 'random',
+            only: code,
+          });
+          if (!pick && serverChosen) continue;
+          if (!pick)
+            throw new BadRequestException('Mục ôn không còn đủ dữ liệu trong bộ hiện hành.');
+          slots.push(() => codeQuestion(pick, release.internal));
+          taken++;
+          continue;
+        }
         const revision = await this.db.revision.findFirst({
           where: {
-            itemId: target.targetId.split('/listening/')[0],
+            itemId: itemOf(target.targetId),
             releases: { some: { releaseId: release.id } },
           },
         });
@@ -1109,6 +1138,14 @@ export class Learning {
       },
     });
     return { id: session.id, timeBudgetMs, questionCount: questions.length };
+  }
+  /** The species of a release whose HS codes may be asked, as a round of codes loads them. */
+  private async codeRows(release: { id: string; internal: boolean }): Promise<RoundRow[]> {
+    const rows = await this.db.revision.findMany({
+      where: playableWhere(release.id),
+      select: roundSelect('hsform', 'en'),
+    });
+    return roundRows(rows).filter((r) => showsTrade(r, release.internal));
   }
   /**
    * Species for review boards: every playable one among the match targets, then a random sample of
@@ -1491,11 +1528,14 @@ export class Learning {
       questionId,
       row: row.position,
       targetId: q.targetId,
+      // The label of a code question holds the answer, which a skip does not give away.
       targetLabel:
-        q.targetName ??
-        q.front ??
-        q.options?.find((o) => o.id === q.correct)?.label ??
-        q.prompt.split('\n')[0],
+        q.type === 'code' && scored.skipped
+          ? q.prompt
+          : (q.targetName ??
+            q.front ??
+            q.options?.find((o) => o.id === q.correct)?.label ??
+            q.prompt.split('\n')[0]),
       skill: q.skill,
       contentVersion: s.releaseId,
       explanation: scored.skipped

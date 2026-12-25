@@ -659,3 +659,19 @@ test('GET /manager/report: HS rows named by the case prompt; missing case keeps 
   await manager.report(asManager, '30');
   assert.equal(scenarioCalls.length, 0);
 });
+
+test('GET /manager/report: a HS code keeps its stored label and is not looked up as a case', async () => {
+  const targetId = 'item-A/hs/0304.87';
+  const label = 'Cá ngừ vây vàng · 0304.87';
+  attempts = [1, 2, 3].map((n) =>
+    attempt(n % 2 ? 's1' : 's2', n, { targetId, skill: 'hs', mode: 'hsform', label }),
+  );
+  scenarios = [];
+  scenarioCalls = [];
+  const { weakest } = await manager.report(asManager, '30');
+  assert.deepEqual(
+    weakest.map((w) => [w.targetId, w.label]),
+    [[targetId, label]],
+  );
+  assert.equal(scenarioCalls.length, 0);
+});

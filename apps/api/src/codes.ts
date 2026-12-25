@@ -32,7 +32,7 @@ export interface CodePick<R> {
     form: string;
   }[];
   /** Other forms of the same species with another code. */
-  others: { form: string; hs6: string }[];
+  others: { form: string; hs6: string; row: R }[];
 }
 export interface CodeInput<R> {
   candidates: R[];
@@ -141,7 +141,9 @@ function optionsOf<R>({ uses, doubts }: Pool<R>, asked: Use<R>, order: Order): U
 /** Other forms of the species with another code, each form once. */
 function othersOf<R>({ uses }: Pool<R>, asked: Use<R>): CodePick<R>['others'] {
   const own = uses.filter((u) => u.species === asked.species && u.hs6 !== asked.hs6);
-  return [...new Map(own.map((u) => [u.formKey, { form: u.form, hs6: u.hs6 }])).values()];
+  return [
+    ...new Map(own.map((u) => [u.formKey, { form: u.form, hs6: u.hs6, row: u.row }])).values(),
+  ];
 }
 
 /**

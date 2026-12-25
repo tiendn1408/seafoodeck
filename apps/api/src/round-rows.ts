@@ -31,7 +31,9 @@ export interface RoundRow extends PlanRow {
 
 /** `group` is asked for when the species must be told apart by group. */
 export function roundSelect(mode: string, kind: Lang, group?: Group) {
-  const photos = ['quiz', 'image', 'lookalike', 'hsform'].includes(mode);
+  // Only where names are the options must an alias not be another's name.
+  const named = ['quiz', 'image', 'lookalike'].includes(mode);
+  const photos = named || mode === 'hsform';
   const media: Prisma.MediaAssetWhereInput | undefined = photos
     ? { role: 'identification' }
     : mode === 'listening'
@@ -48,7 +50,7 @@ export function roundSelect(mode: string, kind: Lang, group?: Group) {
     names:
       mode !== 'hs' &&
       ({
-        select: { kind: true, label: true, aliases: photos, source: true, pronunciation: true },
+        select: { kind: true, label: true, aliases: named, source: true, pronunciation: true },
       } as const),
     item: mode === 'lookalike' && ({ select: { externalId: true } } as const),
     media: media ? { where: { asset: media }, select: { asset: { select: ASSET } } } : false,

@@ -17,6 +17,7 @@ import type { DailyRow, MarkRow, QuestCode } from './daily';
 const row = (over: Partial<DailyRow> = {}): DailyRow => ({
   sessionId: 's1',
   questionId: 'q1',
+  targetId: 't1',
   mode: 'image',
   skill: 'image',
   isReview: false,
@@ -212,6 +213,16 @@ test('hs3 counts distinct HS cases, rounds and reviews alike', () => {
   );
   assert.equal(target('hs3', [...hs(2), row({ skill: 'image' })]).done, 2);
   assert.equal(target('hs3', hs(3, { skipped: true })).done, 0);
+  // Codes by product form have the same skill.
+  const codes = hs(3, { targetId: 'item-1/hs/0304.87', mode: 'hsform' });
+  assert.equal(target('hs3', codes).done, 0);
+  assert.equal(
+    target(
+      'hs3',
+      codes.map((r) => ({ ...r, mode: 'review', isReview: true })),
+    ).done,
+    0,
+  );
 });
 
 const mark = (over: Partial<MarkRow> = {}): MarkRow => ({

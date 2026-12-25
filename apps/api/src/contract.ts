@@ -248,14 +248,14 @@ export class ScoreResponse {
     type: 'object',
     additionalProperties: { type: 'string' },
     description:
-      'Questions of type `code` only, not skipped: by option id, a species and product form the code is for.',
+      'Questions of type `code` only, not skipped: by option id, a species and product form the code is for, ending in "(nháp)" when it was not approved.',
   })
   optionUses?: Record<string, string>;
   @ApiProperty() questionId!: string;
   @ApiProperty() targetId!: string;
   @ApiProperty({
     description:
-      'The Vietnamese name in a quiz, with the code after it in an hsform round; else the front, the right option or the prompt.',
+      'The Vietnamese name in a quiz, with the code after it in a question of type `code` (its prompt when skipped); else the front, the right option or the prompt.',
   })
   targetLabel!: string;
   @ApiProperty() skill!: string;
@@ -535,7 +535,11 @@ export class ReviewEntryResponse {
   @ApiProperty() targetId!: string;
   @ApiProperty({ nullable: true, type: String, description: 'Null for HS cases.' })
   itemId!: string | null;
-  @ApiProperty() label!: string;
+  @ApiProperty({
+    description:
+      'For a HS code by product form the species and "mã HS"; only a manager reading a learner gets the code there.',
+  })
+  label!: string;
   @ApiProperty() skill!: string;
   @ApiProperty() stage!: number;
   @ApiProperty({ description: 'Effective due date (ISO).' }) dueAt!: string;

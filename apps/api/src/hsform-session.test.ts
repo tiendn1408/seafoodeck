@@ -70,7 +70,7 @@ function setup(specs: Spec[], wrong = false) {
     (await catalog.practiceOverview(actor)).practice.map((s) => s.codes);
   return { ...h, start, submit, codes };
 }
-const speciesOf = (q: PrivateQuestion) => /^item-(S\d+)\/hs\//.exec(q.targetId)![1];
+const speciesOf = (q: PrivateQuestion) => /^item-(\w+)\/hs\//.exec(q.targetId)![1];
 const codeOfTarget = (q: PrivateQuestion) => q.targetId.split('/hs/')[1];
 const labels = (q: { options?: { label: string }[] }) => q.options!.map((o) => o.label);
 
@@ -380,4 +380,69 @@ test('LearningController: the mode and its group pass the DTO', async () => {
   const s = await controller.start(req, dto);
   assert.deepEqual(s.questions[0].setup, { group: 'fish' });
   assert.equal(s.questions[0].quick!.limitMs, null);
+});
+
+test('a skipped question keeps the code out of its label', async () => {
+  const h = setup(deck(3));
+  const { id, questions } = await h.start();
+  const q = h.last().qs[0];
+  const score = await h.submit(id, 0, { skip: true });
+  assert.equal(score.targetLabel, questions[0].prompt);
+  assert.equal(score.targetId, q.targetId);
+  assert.ok(!JSON.stringify({ ...score, targetId: undefined }).includes(codeOfTarget(q)));
+});
+
+test('a code question has no clock to run out', async () => {
+  const h = setup(deck(3));
+  const { id } = await h.start();
+  await assert.rejects(() => h.submit(id, 0, { timeout: true }), {
+    status: 400,
+    message: 'Chỉ câu hỏi nhanh mới có thể hết giờ.',
+  });
+  assert.equal((await h.submit(id, 0, { optionId: h.last().qs[0].correct })).correct, true);
+});
+
+test('codes of unapproved revisions are marked wherever they are named', async () => {
+  // S0 and its twin are one species: only the twin, with the third form, is a draft.
+  const twin: Spec = {
+    id: 'T',
+    vi: 'Loài T',
+    scientific: 'GenusS0 species',
+    status: 'draft',
+    data: forms({ Tươi: '0302.10' }),
+  };
+  const h = setup([...deck(3), twin]);
+  h.release.internal = true;
+  const { id } = await h.start({ actor: insider });
+  let marked = 0;
+  for (const [i, q] of h.last().qs.entries()) {
+    const score = await h.submit(id, i, { optionId: q.correct }, insider);
+    for (const o of q.options!) {
+      const draft = o.label === '0302.10';
+      assert.equal(score.optionUses[o.id].endsWith(' (nháp)'), draft);
+      if (draft) assert.equal(score.optionUses[o.id], 'Loài T · Tươi (nháp)');
+    }
+    const explanation = score.explanation as string;
+    if (speciesOf(q) !== 'S0') assert.ok(!explanation.includes('nháp'));
+    else {
+      marked++;
+      assert.ok(explanation.includes('Tươi (nháp) là 0302.10'), explanation);
+      assert.ok(!explanation.includes('đông lạnh (nháp)'), explanation);
+    }
+  }
+  // Two of the three codes are asked, so the draft one is another form at least once.
+  assert.ok(marked >= 1);
+  const lone = setup(deck(3, (i) => ({ status: 'draft', data: forms({ [WHOLE]: `0303.1${i}` }) })));
+  lone.release.internal = true;
+  const s = await lone.start({ actor: insider });
+  const q = lone.last().qs[0];
+  const { explanation } = await lone.submit(s.id, 0, { optionId: q.correct }, insider);
+  assert.equal(explanation, `Mã ${codeOfTarget(q)} dùng cho: ${WHOLE} (nháp).`);
+});
+
+test('a round reads no name aliases', async () => {
+  const h = setup(deck(3));
+  await h.start();
+  const { names } = h.selects.at(-1) as { names: { select: Record<string, boolean> } };
+  assert.equal(names.select.aliases, false);
 });

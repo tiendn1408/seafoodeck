@@ -1,5 +1,6 @@
 /** Pure rules for points, levels, the daily goal and bonus quests over the learning attempt log. */
 import { DAY_MS, dayKey } from './progress-achievements';
+import { codeOf } from './targets';
 
 export const GOALS = [10, 20, 30] as const;
 export const DEFAULT_GOAL = 10;
@@ -28,8 +29,9 @@ const TARGETS: Record<QuestCode, number> = {
 export interface DailyRow {
   sessionId: string;
   questionId: string;
+  targetId: string;
   mode: string;
-  /** 'hs' for HS cases, in rounds and in reviews. */
+  /** 'hs' for HS cases and for HS codes by product form, in rounds and in reviews. */
   skill: string;
   isReview: boolean;
   attemptNumber: number;
@@ -123,7 +125,8 @@ export function questProgress(
       perSession.set(r.sessionId, (perSession.get(r.sessionId) ?? 0) + 1);
     done = Math.max(0, ...perSession.values());
   } else {
-    done = new Set(rows.filter((r) => r.skill === 'hs').map((r) => r.questionId)).size;
+    const cases = rows.filter((r) => r.skill === 'hs' && !codeOf(r.targetId));
+    done = new Set(cases.map((r) => r.questionId)).size;
   }
   return { done: Math.min(done, target), target };
 }

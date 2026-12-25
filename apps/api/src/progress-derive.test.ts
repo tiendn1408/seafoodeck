@@ -119,15 +119,33 @@ test('skillProgress ignores foreign targets and never exceeds totals', () => {
     rv('i1', 'match:en', 1, 1),
     ...['a', 'b', 'c', 'd', 'e', 'f'].map((id) => rv(id, 'hs', 1, 1)),
   ];
-  const p = skillProgress(o, rs);
+  const p = skillProgress(o, rs, new Set());
   assert.deepEqual(
     p.map((x) => x.label),
     ['Tiếng Anh', 'Tiếng Nhật', 'Tên khoa học', 'HS dạng hàng'],
   );
   assert.equal(p.find((x) => x.key === 'en')!.done, 2);
   assert.equal(p.find((x) => x.key === 'hs')!.done, 4);
-  const one = skillProgress(mk(3), [rv('i0', 'name:en', 1, 1), rv('i0', 'match:en', 2, 1)]);
+  const one = skillProgress(
+    mk(3),
+    [rv('i0', 'name:en', 1, 1), rv('i0', 'match:en', 2, 1)],
+    new Set(),
+  );
   assert.equal(one.find((x) => x.key === 'en')!.done, 1);
+});
+
+test('skillProgress: HS counts cases and the codes a round may ask', () => {
+  const codes = new Set(['i0/hs/0303.10', 'i0/hs/0304.10', 'i1/hs/0303.11']);
+  const hs = (rows: ReviewRow[]) => {
+    const { done, total } = skillProgress(mk(2), rows, codes).find((x) => x.key === 'hs')!;
+    return [done, total];
+  };
+  assert.deepEqual(hs([]), [0, 7]);
+  // Six cases for four still in the deck do not eat into the codes.
+  const cases = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => rv(id, 'hs', 1, 1));
+  assert.deepEqual(hs([...cases, rv('i0/hs/0303.10', 'hs', 1, 1)]), [5, 7]);
+  assert.deepEqual(hs([rv('i0/hs/0303.99', 'hs', 3, 1), rv('i1/hs/0303.11', 'hs', 0, 1)]), [0, 7]);
+  assert.deepEqual(hs([...cases, ...[...codes].map((id) => rv(id, 'hs', 1, 1))]), [7, 7]);
 });
 
 test('masteryLevel 0..4 and counts', () => {

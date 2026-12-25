@@ -1,13 +1,17 @@
 import type { Prisma } from './generated/prisma/client';
 
+const PLAYABLE_NAMES = ['vi', 'en', 'ja', 'scientific'];
 /** Revisions of a release that rounds are built from: all four names filled in. */
 export const playableWhere = (releaseId: string) =>
   ({
     releases: { some: { releaseId } },
-    AND: ['vi', 'en', 'ja', 'scientific'].map((kind) => ({
+    AND: PLAYABLE_NAMES.map((kind) => ({
       names: { some: { kind, label: { not: '' } } },
     })),
   }) satisfies Prisma.RevisionWhereInput;
+/** The same rule on names already loaded. */
+export const isPlayable = (names: { kind: string; label: string }[]) =>
+  PLAYABLE_NAMES.every((kind) => names.some((n) => n.kind === kind && n.label !== ''));
 /** HS cases a learner may play among those revisions: approved ones, or all when internal. */
 export const playableCasesWhere = (revisionIds: string[], internal: boolean) =>
   ({

@@ -3598,7 +3598,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "Questions of type `code` only, not skipped: by option id, a species and product form the code is for."
+            "description": "Questions of type `code` only, not skipped: by option id, a species and product form the code is for, ending in \"(nháp)\" when it was not approved."
           },
           "questionId": {
             "type": "string"
@@ -3608,7 +3608,7 @@
           },
           "targetLabel": {
             "type": "string",
-            "description": "The Vietnamese name in a quiz, with the code after it in an hsform round; else the front, the right option or the prompt."
+            "description": "The Vietnamese name in a quiz, with the code after it in a question of type `code` (its prompt when skipped); else the front, the right option or the prompt."
           },
           "skill": {
             "type": "string"
@@ -4269,7 +4269,8 @@
             "description": "Null for HS cases."
           },
           "label": {
-            "type": "string"
+            "type": "string",
+            "description": "For a HS code by product form the species and \"mã HS\"; only a manager reading a learner gets the code there."
           },
           "skill": {
             "type": "string"

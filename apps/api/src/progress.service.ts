@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { AuthSession } from './generated/prisma/client';
 import { Db } from './db';
 import { Catalog } from './catalog';
-import { itemFingerprint, scenarioFingerprint } from './progress-fingerprint';
+import { codeVersion, itemFingerprint, scenarioFingerprint } from './progress-fingerprint';
 import {
   activeRows,
   dueTargets,
@@ -28,7 +28,10 @@ import {
 } from './daily';
 import type { LevelView, QuestCode } from './daily';
 import { quizCount } from './quiz';
-import { playableCasesWhere, playableWhere } from './quiz-media';
+import { codeTargets } from './codes';
+import { isPlayable, playableCasesWhere, playableWhere } from './quiz-media';
+import { codeOf, itemOf } from './targets';
+import { showsTrade } from './trade';
 import { badges, dayKey, figures, recentSessions, streakDays } from './progress-achievements';
 import type { LogRow } from './progress-achievements';
 import { learnerMetrics } from './progress-manager';
@@ -40,8 +43,6 @@ import type { ReviewRow } from './progress-review';
 export const FINGERPRINT_KINDS = ['vi', 'en', 'ja', 'scientific'];
 /** Safety bound on due rows tried when building one server-chosen review session. */
 export const REVIEW_CANDIDATES = 100;
-/** Item id of a target: listening targets carry a `/listening/<kind>` suffix. */
-export const itemOf = (targetId: string) => targetId.split('/listening/')[0];
 /** Progress rows are written only for account students. */
 export const studentId = (actor: AuthSession) =>
   actor.role === 'student' && actor.userId ? actor.userId : null;
@@ -161,7 +162,11 @@ export class ProgressService {
     private catalog: Catalog,
   ) {}
 
-  /** Current content fingerprints of the actor's release: items by Item id, HS by scenario id. */
+  /**
+   * Current content fingerprints of the actor's release: items by Item id, HS cases by scenario
+   * id, HS codes by code target. `codes` are the code targets a round could ask, worked out
+   * when first needed, as many requests need none.
+   */
   private async versions(actor: AuthSession) {
     const release = await this.catalog.current(actor);
     const revisions = await this.db.revision.findMany({
@@ -190,8 +195,20 @@ export class ProgressService {
       cases.set(s.id, scenarioFingerprint(s.data as Parameters<typeof scenarioFingerprint>[0]));
       scenarioRevision.set(s.id, s.revisionId);
     }
-    const versionOf: VersionOf = (id) => items.get(itemOf(id)) ?? cases.get(id);
-    return { release, versionOf, scenarioRevision };
+    const byItem = new Map(revisions.map((r) => [r.itemId, r]));
+    let askable: ReadonlySet<string> | undefined;
+    const codes = () =>
+      (askable ??= new Set(
+        codeTargets(
+          revisions.filter((r) => isPlayable(r.names) && showsTrade(r, release.internal)),
+        ),
+      ));
+    const versionOf: VersionOf = (id) => {
+      const code = codeOf(id);
+      if (!code) return items.get(itemOf(id)) ?? cases.get(id);
+      return codes().has(id) ? codeVersion(byItem.get(code.itemId)!, code.hs6) : undefined;
+    };
+    return { release, versionOf, scenarioRevision, codes };
   }
 
   /**
@@ -199,12 +216,12 @@ export class ProgressService {
    * `forUser` reads another learner (manager views); the catalog scope still follows `actor`.
    */
   async active(actor: AuthSession, forUser?: string) {
-    const { release, versionOf, scenarioRevision } = await this.versions(actor);
+    const { versionOf, ...current } = await this.versions(actor);
     const userId = forUser ?? studentId(actor);
     const all = userId
       ? (await this.db.reviewProgress.findMany({ where: { userId } })).map(toRow)
       : [];
-    return { release, versionOf, scenarioRevision, all, rows: activeRows(all, versionOf) };
+    return { ...current, versionOf, all, rows: activeRows(all, versionOf) };
   }
 
   async context(
@@ -215,11 +232,13 @@ export class ProgressService {
     rows: ReviewRow[];
     versionOf: VersionOf;
     scenarioRevision: Map<string, string>;
+    /** Code targets a round could ask. */
+    codes: () => ReadonlySet<string>;
     releaseId: string;
     internal: boolean;
   }> {
     const o = await this.catalog.overview(actor);
-    const { rows, versionOf, scenarioRevision } = await this.active(actor, userId);
+    const { rows, versionOf, scenarioRevision, codes } = await this.active(actor, userId);
     return {
       overview: {
         items: o.items.map((i) => ({
@@ -236,6 +255,7 @@ export class ProgressService {
       rows,
       versionOf,
       scenarioRevision,
+      codes,
       releaseId: o.releaseId,
       internal: o.internal,
     };
@@ -344,12 +364,16 @@ export class ProgressService {
       haul: pickHaul(c.overview, c.rows, now),
       cast: planCast(c.overview, c.rows, now),
       due: c.rows.filter((r) => Date.parse(effectiveDueAt(r)) <= now).length,
-      skills: skillProgress(c.overview, c.rows),
+      skills: skillProgress(c.overview, c.rows, c.codes()),
       activeSessionId: await this.resumable(actor, now, c.releaseId),
     };
   }
 
-  /** Active rows split into due (effective due <= now) and scheduled, each earliest first. */
+  /**
+   * Active rows split into due (effective due <= now) and scheduled, each earliest first. The label
+   * of a HS code tells the code only to a manager reading another learner (`userId`): the learner
+   * is about to be asked for it.
+   */
   async review(
     actor: AuthSession,
     now = Date.now(),
@@ -363,14 +387,16 @@ export class ProgressService {
     const byRevision = new Map(c.overview.items.map((i) => [i.revisionId, i]));
     const entries = c.rows
       .map((r): ReviewEntry => {
-        const hs = r.skill === 'hs';
+        const code = codeOf(r.targetId);
+        const hs = r.skill === 'hs' && !code;
         const item = hs
           ? byRevision.get(c.scenarioRevision.get(r.targetId) ?? '')
           : byItem.get(itemOf(r.targetId));
+        const name = item?.vi ?? (hs ? 'Hồ sơ HS' : 'Mục học');
         return {
           targetId: r.targetId,
           itemId: hs ? null : itemOf(r.targetId),
-          label: item?.vi ?? (hs ? 'Hồ sơ HS' : 'Mục học'),
+          label: code ? `${name} · ${userId ? code.hs6 : 'mã HS'}` : name,
           skill: r.skill,
           stage: r.stage,
           dueAt: effectiveDueAt(r),
@@ -471,7 +497,7 @@ export class ProgressService {
     const mastery = masteryCounts(c.overview, c.rows);
     const streak = streakDays(log, now);
     return {
-      skills: skillProgress(c.overview, c.rows),
+      skills: skillProgress(c.overview, c.rows, c.codes()),
       mastery,
       sessions: recentSessions(log, 5),
       achievements: {
@@ -501,6 +527,7 @@ export class ProgressService {
         select: {
           sessionId: true,
           questionId: true,
+          targetId: true,
           mode: true,
           skill: true,
           isReview: true,
@@ -633,7 +660,7 @@ export interface Daily {
 
 export interface ReviewEntry {
   targetId: string;
-  /** Catalog item of an item target (listening suffix stripped); null for HS cases. */
+  /** Catalog item of the target; null for HS cases. */
   itemId: string | null;
   label: string;
   skill: string;
@@ -643,8 +670,8 @@ export interface ReviewEntry {
 }
 
 /**
- * Distinct species answered (not skipped, HS cases excluded) and, for badge dating, one instant
- * per species: when it was first answered.
+ * Distinct species answered (not skipped; HS cases and codes excluded, as they ask no name) and,
+ * for badge dating, one instant per species: when it was first answered.
  */
 export function speciesSeen(log: LogRow[]): { species: number; at: string[] } {
   const first = new Map<string, string>();

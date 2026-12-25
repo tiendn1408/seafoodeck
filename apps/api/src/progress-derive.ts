@@ -1,5 +1,6 @@
 import { effectiveDueAt } from './progress-review';
 import type { ReviewRow } from './progress-review';
+import { codeOf } from './targets';
 
 export interface OverviewItem {
   revisionId: string;
@@ -80,9 +81,11 @@ export function planCast(o: OverviewData, rows: ReviewRow[], now: number): CastP
   return fresh ? { kind: 'flashcard', revisionId: fresh.revisionId } : { kind: 'done' };
 }
 
+/** `codes` are the targets a round of HS codes may ask; only those of `rows` count as done. */
 export function skillProgress(
   o: OverviewData,
   rows: ReviewRow[],
+  codes: ReadonlySet<string>,
 ): { key: 'en' | 'ja' | 'scientific' | 'hs'; label: string; done: number; total: number }[] {
   const scoped = rows.filter((r) => r.stage >= 1);
   const itemIds = new Set(o.items.map((i) => i.itemId));
@@ -101,6 +104,8 @@ export function skillProgress(
     ),
     total: o.learnable,
   });
+  const hs = scoped.filter((r) => r.skill === 'hs');
+  const cases = hs.filter((r) => !codeOf(r.targetId)).length;
   return [
     lang('en', 'Tiếng Anh'),
     lang('ja', 'Tiếng Nhật'),
@@ -108,8 +113,8 @@ export function skillProgress(
     {
       key: 'hs',
       label: 'HS dạng hàng',
-      done: Math.min(o.hsCases, scoped.filter((r) => r.skill === 'hs').length),
-      total: o.hsCases,
+      done: Math.min(o.hsCases, cases) + hs.filter((r) => codes.has(r.targetId)).length,
+      total: o.hsCases + codes.size,
     },
   ];
 }

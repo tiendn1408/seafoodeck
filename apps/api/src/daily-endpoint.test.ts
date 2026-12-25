@@ -279,7 +279,7 @@ test('daily only reads, and reads the log with a select', async () => {
   assert.deepEqual(h.marks, []);
   assert.deepEqual(logArgs!.where, { userId: 'u1' });
   assert.ok(logArgs!.select);
-  for (const unused of ['label', 'targetId', 'contentVersion', 'releaseId'])
+  for (const unused of ['label', 'contentVersion', 'releaseId'])
     assert.equal(logArgs!.select[unused], undefined);
 });
 

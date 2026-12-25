@@ -72,7 +72,7 @@ export interface SessionSummary {
 function modeOf(rows: LogRow[]): string {
   if (rows.some((r) => r.isReview)) return 'review';
   // These ask with the skills of other modes, so only the logged mode tells them apart.
-  if (['lookalike', 'quiz'].includes(rows[0]!.mode)) return rows[0]!.mode;
+  if (['lookalike', 'quiz', 'hsform'].includes(rows[0]!.mode)) return rows[0]!.mode;
   const skill = rows[0]!.skill;
   if (skill.startsWith('name:')) return 'flashcard';
   if (skill.startsWith('match:')) return 'match';

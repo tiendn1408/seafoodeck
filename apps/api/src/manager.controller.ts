@@ -44,6 +44,7 @@ import { inLast7Days } from './progress-manager';
 import { AccessGuard, ActorRequest, requireManager } from './security';
 import { buildReport, REPORT_DAYS, windowStart, type ReportDays } from './report';
 import { deviceLabel, sessionStatus } from './session-log';
+import { codeOf } from './targets';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const bool = ({ value }: { value: unknown }) => value === true || value === 'true';
@@ -473,10 +474,15 @@ export class ManagerController {
       now,
       days,
     );
-    // An HS row's stored label is its answer code (or "Chưa đủ thông tin"): name it by the first
-    // line of the case prompt instead, keeping the stored label when the case is gone.
+    // An HS case's stored label is its answer code (or "Chưa đủ thông tin"): name it by the first
+    // line of the case prompt instead, keeping the stored label when the case is gone. The label of
+    // a code by product form names its species already.
     const hsIds = [
-      ...new Set(report.weakest.filter((w) => w.skill === 'hs').map((w) => w.targetId)),
+      ...new Set(
+        report.weakest
+          .filter((w) => w.skill === 'hs' && !codeOf(w.targetId))
+          .map((w) => w.targetId),
+      ),
     ];
     if (hsIds.length) {
       const cases = await this.db.tradeScenario.findMany({ where: { id: { in: hsIds } } });

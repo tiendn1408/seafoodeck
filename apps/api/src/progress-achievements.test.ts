@@ -137,6 +137,20 @@ test('recentSessions reports a lookalike session as lookalike, not image', () =>
   assert.equal(out.find((s) => s.sessionId === 'i1')!.mode, 'image');
 });
 
+test('recentSessions reports a round of HS codes as such, not as HS cases', () => {
+  const targetId = 'item-1/hs/0304.87';
+  const rows = [
+    row({ sessionId: 'c1', skill: 'hs', mode: 'hsform', targetId }),
+    row({ sessionId: 'h1', skill: 'hs', mode: 'hs' }),
+    row({ sessionId: 'r1', skill: 'hs', mode: 'review', isReview: true, targetId }),
+  ];
+  assert.deepEqual(Object.fromEntries(recentSessions(rows).map((s) => [s.sessionId, s.mode])), {
+    c1: 'hsform',
+    h1: 'hs',
+    r1: 'review',
+  });
+});
+
 test('figures follows the Progress screen split', () => {
   const rows = [row(), row({ correct: false }), row({ selfRated: true }), row({ skipped: true })];
   assert.deepEqual(figures(rows), { answered: 2, firstTryPercent: 50, selfRated: 1 });
