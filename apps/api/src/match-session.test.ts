@@ -351,6 +351,19 @@ test('closing a leg: early is a 400, { pairs } is a 400, a second close changes 
   await assert.rejects(() => h.pick(s.id, 0, lefts[0], q.pairs![lefts[0]]), ConflictException);
 });
 
+test('a page from before the boards is told to reload when it closes one with { pairs }', async () => {
+  const h = setup();
+  const s = await h.start();
+  const { pairs } = h.question(0);
+  const stale = { status: 400, message: 'Trang này là bản cũ. Tải lại trang để chơi tiếp.' };
+  await assert.rejects(() => h.submit(s.id, 0, { pairs }), stale);
+  await assert.rejects(() => h.submit(s.id, 0, {}), {
+    status: 400,
+    message: 'Bảng này ghép từng cặp.',
+  });
+  assert.equal(h.logs.length, 0);
+});
+
 test('a board cannot be skipped, before or after a wrong pick; a classic match can', async () => {
   const h = setup();
   const s = await h.start();

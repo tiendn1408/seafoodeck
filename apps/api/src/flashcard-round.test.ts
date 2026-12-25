@@ -64,9 +64,23 @@ test('3 species: 9 cards, every round has all species, each in another language'
     );
   }
   assert.equal(new Set(cards.map((c) => c.join())).size, 9);
-  // Each card reveals its own species' name.
-  for (const q of h.last().qs)
-    assert.ok((q.reveal as { label: string }).label.includes(q.targetId.replace('item-', '')));
+});
+
+test('each card asks for one language and reveals exactly that name of its species', async () => {
+  const h = setup();
+  const s = await h.start(3, { actor: trial });
+  const asked = {
+    'name:en': (id: string) => ['Tên tiếng Anh', `en ${id}`],
+    'name:ja': (id: string) => ['Tên tiếng Nhật', `ja ${id}`],
+    'name:scientific': (id: string) => ['Tên khoa học', `Genus${id} species`],
+  };
+  for (const [i, [id, skill]] of h.cards().entries()) {
+    const [prompt, label] = asked[skill as keyof typeof asked](id);
+    assert.equal(s.questions[i].prompt, prompt);
+    assert.equal(s.questions[i].front, `Loài ${id}`);
+    const reveal = await h.learning.reveal(trial, s.id, `${s.id}-q${i}`);
+    assert.equal(reveal.label, label);
+  }
 });
 
 test('a student gets the study order first, then random species', async () => {

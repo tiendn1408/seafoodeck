@@ -269,6 +269,9 @@ export function grade(q: PrivateQuestion, answer: Record<string, unknown>) {
   if (answer.board === true && !q.board)
     throw new BadRequestException('Câu này không ghép từng cặp.');
   if (q.board) {
+    // A page cached from before the boards shows the old screen and sends all pairs at once.
+    if (answer.pairs !== undefined)
+      throw new BadRequestException('Trang này là bản cũ. Tải lại trang để chơi tiếp.');
     if (answer.board !== true) throw new BadRequestException('Bảng này ghép từng cặp.');
     if (!allSolved(q.pairs!, q.board.picks)) throw new BadRequestException('Cần ghép đủ các cặp.');
     const correct = [...firstPicks(q.board.picks).values()].every(Boolean);

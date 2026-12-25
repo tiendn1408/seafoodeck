@@ -223,6 +223,11 @@ test('answering a review board logs the due species only, by first pick; 5 rows 
     h.logs.map((l) => [l.targetId, l.skill, l.correct]),
     range(0, 5).map((id, i) => [`item-${id}`, 'match:ja', i >= 2]),
   );
+  // The schedule moves for the due species only: not for the decoy or the names picked wrongly.
+  assert.deepEqual(
+    h.progress.map((p) => `${p.targetId} ${p.skill}`).sort(),
+    range(0, 5).map((id) => `item-${id} match:ja`),
+  );
   for (const l of h.logs as (StoredLog & { isReview: boolean; attemptNumber: number })[])
     assert.deepEqual([l.isReview, l.attemptNumber], [true, 1]);
   const mark = h.marks.find((m) => m.code === 'review5')!;
