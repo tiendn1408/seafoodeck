@@ -4,6 +4,8 @@ import type { ApiQuestion, Game, ProgressEntry, Score } from '../../pilot/api';
 import { button, click, mount, unmountAll } from '../testDom';
 import { Summary } from './HaulSummary';
 import { Study } from './Study';
+import { resetRevealsForTests } from './flash/useReveal';
+import { TAP_GUARD_MS } from './quick/quickRound';
 import { disposeAll } from './submitQueues';
 import { getFeedbackContext, setFeedbackContext } from '../feedbackContext';
 
@@ -20,6 +22,7 @@ beforeEach(() => {
   attempts = [];
   stored = undefined;
   localStorage.clear();
+  resetRevealsForTests();
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string, init?: RequestInit) => {
@@ -74,7 +77,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.clear();
 });
-const tick = () => act(async () => void (await new Promise((r) => setTimeout(r, 5))));
+const tick = (ms = 5) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
 
 const card = (id: string, prompt = 'Tên tiếng Anh', result?: Score): ApiQuestion => ({
   id,
@@ -142,9 +145,11 @@ async function pauseAndReturn(host: HTMLElement) {
   expect(host.querySelector('.study, .haul')).toBeNull();
   await click(button(host, 'Ẩn hiện'));
 }
+/** Flips the card and rates it; each side ignores the taps of its first 300 ms. */
 async function rate(host: HTMLElement, label: 'Đã nhớ' | 'Chưa nhớ') {
+  await tick(TAP_GUARD_MS + 10);
   await click(button(host, 'Chạm để lật thẻ'));
-  await tick();
+  await tick(TAP_GUARD_MS + 10);
   await click(button(host, label));
 }
 const saving = (host: HTMLElement) => host.textContent?.includes('Đang lưu…') ?? false;
@@ -156,10 +161,10 @@ describe('Study self-rated cards', () => {
     );
     await tick();
     await rate(host, 'Đã nhớ');
-    // The request is still in flight: the card already shows its feedback and "Tiếp tục".
+    // The request is still in flight: the next card is already there, without "Tiếp tục".
     expect(attempts).toHaveLength(1);
-    expect(host.textContent).toContain('Đã ghi tự đánh giá');
-    expect(button(host, 'Tiếp tục')).toBeTruthy();
+    expect(host.querySelector('.study-count')!.textContent).toBe('Câu 2 / 2');
+    expect(host.textContent).not.toContain('Tiếp tục');
     expect(saving(host)).toBe(true);
     expect(latest.questions[0].result).toMatchObject({ correct: true, selfRated: true });
     expect(latest.questions[0].result?.progress).toBeUndefined();
@@ -176,7 +181,6 @@ describe('Study self-rated cards', () => {
     expect(saving(host)).toBe(false);
     expect(latest.questions[0].result?.progress).toEqual([progress('name:en', 3)]);
     expect(latest.questions[0].result?.provisional).toBeUndefined();
-    expect(host.textContent).toContain('Đã lưu tự đánh giá');
   });
 
   it('the summary waits for the queue, then reads days from the progress rows', async () => {
@@ -185,9 +189,7 @@ describe('Study self-rated cards', () => {
     );
     await tick();
     await rate(host, 'Đã nhớ');
-    await click(button(host, 'Tiếp tục'));
     await rate(host, 'Đã nhớ');
-    await click(button(host, 'Xem tổng kết'));
     // While the last card is provisional there is no title, list or retry: only the status.
     expect(saving(host)).toBe(true);
     expect(host.querySelector('#haul-title')).toBeNull();
@@ -232,7 +234,6 @@ describe('Study self-rated cards', () => {
       ),
     );
     await tick();
-    await click(button(host, 'Tiếp tục'));
     await rate(host, 'Đã nhớ');
     await pauseAndReturn(host);
     await tick();
@@ -288,7 +289,7 @@ describe('Study self-rated cards', () => {
     expect(attempts).toHaveLength(1);
     expect(latest.questions[0].result).toEqual(stored);
     expect(host.querySelector('.pilot-error')).toBeNull();
-    expect(host.textContent).toContain('Đã lưu tự đánh giá');
+    expect(host.querySelector('#haul-title')?.textContent).toBe('0 / 1 loài vào lưới');
   });
 
   it('a trial haul says "Đã vào lưới" and never asks for /summary or /me', async () => {
@@ -299,7 +300,6 @@ describe('Study self-rated cards', () => {
       attempts[0].resolve(json(serverScore('f1', 'name:en', { correct: false }))),
     );
     await tick();
-    await click(button(host, 'Xem tổng kết'));
     await tick();
     expect(host.querySelector('.haul-note')?.textContent).toContain('Sổng lưới');
     expect(calls.filter((c) => c.includes('/summary') || c.includes('/me'))).toEqual([]);
@@ -356,7 +356,6 @@ describe('Study session summary after a reload', () => {
     );
     await tick();
     await rate(host, 'Đã nhớ');
-    await click(button(host, 'Xem tổng kết'));
     await tick();
     expect(calls.filter((c) => c.endsWith('/summary'))).toEqual([]);
     await act(async () =>
@@ -381,7 +380,6 @@ describe('Study session summary after a reload', () => {
     const host = mount(<Host initial={game([card('f1')])} userKind="student" />);
     await tick();
     await rate(host, 'Đã nhớ');
-    await click(button(host, 'Xem tổng kết'));
     await act(async () =>
       attempts[0].resolve(json(serverScore('f1', 'name:en', { progress: [] }))),
     );
@@ -624,14 +622,12 @@ describe('Study feedback context', () => {
     });
     expect(JSON.stringify(getFeedbackContext())).not.toContain('Cá tuyết');
     await rate(host, 'Đã nhớ');
-    await click(button(host, 'Tiếp tục'));
     expect(getFeedbackContext()).toEqual({
       sessionId: 'g1',
       questionId: 'f2',
       targetLabel: 'Tên tiếng Nhật',
     });
     await rate(host, 'Đã nhớ');
-    await click(button(host, 'Xem tổng kết'));
     await tick();
     expect(host.querySelector('.study')).toBeNull();
     expect(getFeedbackContext()).toEqual({});

@@ -318,10 +318,10 @@ describe('RoundGain: loading', () => {
   });
   it('a flashcard round asks only once every rating is saved', async () => {
     const host = await open(game('flashcard', [card('q1', true), card('q2')]));
+    await tick(350);
     await click(button(host, 'Chạm để lật thẻ'));
-    await tick();
+    await tick(350);
     await click(button(host, 'Đã nhớ'));
-    await click(button(host, 'Xem tổng kết'));
     await tick();
     expect(host.textContent).toContain('Đang lưu…');
     expect(asked()).toBe(0);

@@ -1,0 +1,175 @@
+/*
+ * Flashcard: the front picker over the species cover. The whole cover is the tap target. With
+ * the foreign name in front there is no photo: the name takes the dark well of the photo frame.
+ */
+.flash {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.flash-card {
+  min-width: 0;
+}
+.flash[data-side='front'] .flash-card {
+  cursor: pointer;
+}
+.flash .study-answer-face:focus {
+  outline: none;
+}
+
+.flash > .pilot-error {
+  margin: 0;
+}
+
+/* One row of three; long labels take two lines on a narrow phone. */
+.flash-fronts {
+  display: grid;
+  grid-template-columns: 1.15fr 0.8fr 1.15fr;
+  width: 100%;
+  max-width: 30rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--s-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--s-surface);
+}
+.flash-fronts label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 2px var(--space-2);
+  border-radius: calc(var(--radius-md) - 1px);
+  color: var(--s-muted);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  text-wrap: balance;
+  cursor: pointer;
+}
+.flash-fronts label:hover {
+  color: var(--s-ink);
+}
+.flash-fronts label:has(input:checked) {
+  background: var(--deep-ink);
+  color: var(--deep-900);
+}
+.flash-fronts input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.flash-fronts label:has(input:focus-visible) {
+  outline: 3px solid var(--s-focus);
+  outline-offset: 2px;
+}
+
+.flash-question {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.flash-question .study-prompt {
+  margin: 0;
+}
+
+/* Only the flip turns: a name in front is simply there. */
+.flash .study-answer:not([data-flipped]) .study-answer-face {
+  animation: none;
+}
+.flash-ask {
+  margin: var(--space-5) 0 var(--space-2);
+  color: var(--s-ink);
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+.flash-loading {
+  margin: 0;
+  color: var(--s-muted);
+  font-weight: 600;
+}
+.flash[data-front='foreign']:not([data-side='back']) .cover {
+  display: block;
+  max-width: 46rem;
+}
+.study[data-type='flashcard']
+  .flash[data-front='foreign']:not([data-side='back'])
+  .cover
+  .study-answer {
+  display: flex;
+  flex-direction: column;
+  min-height: 20rem;
+  padding: var(--space-5);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: radial-gradient(ellipse at 50% 45%, #24414b 0%, #10272f 55%, var(--deep-950) 100%);
+}
+.flash[data-front='foreign']:not([data-side='back']) .cover-answer {
+  margin-top: 0;
+}
+.flash[data-front='foreign']:not([data-side='back']) .study-answer-face {
+  padding-left: 0;
+}
+.flash[data-front='foreign']:not([data-side='back']) .study-answer-label .cover-code {
+  min-width: 0;
+}
+.flash[data-front='foreign'] .flash-ask {
+  margin-top: auto;
+  padding-top: var(--space-4);
+}
+
+/* Phone: the card fits one screen (see study.css); the picker keeps its height. */
+@media (max-width: 899px) and (min-height: 520px) {
+  .study[data-type='flashcard'] .flash,
+  .study[data-type='flashcard'] .flash-card {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .study[data-type='flashcard'] .flash {
+    gap: var(--space-2);
+  }
+  .flash-fronts {
+    flex: none;
+    max-width: none;
+  }
+}
+@media (max-width: 599px) {
+  .flash-fronts label {
+    padding-inline: var(--space-1);
+    font-size: var(--text-xs);
+  }
+  /* "Giọng máy, tham khảo" above its two buttons, which then stay side by side. */
+  .flash:not([data-side='back']) .pilot-audio > span:first-child {
+    flex-basis: 100%;
+  }
+}
+/* Short phones: a flipped card is past choosing, and its photo needs the row. */
+@media (max-width: 899px) and (min-height: 520px) and (max-height: 720px) {
+  .flash[data-side='back'] .flash-fronts {
+    display: none;
+  }
+  .flash[data-side='back'] .pilot-audio > span:first-child {
+    flex-basis: 100%;
+  }
+  .flash[data-side='back'] .pilot-audio {
+    row-gap: 0;
+  }
+  .study[data-type='flashcard']
+    .flash[data-front='foreign']:not([data-side='back'])
+    .cover
+    .study-answer {
+    min-height: 14rem;
+    padding: var(--space-4);
+  }
+}

@@ -13,8 +13,6 @@ import {
   Check,
   CircleCheck,
   CircleX,
-  Hand,
-  LockKeyhole,
   SkipForward,
   X,
 } from 'lucide-react';
@@ -27,7 +25,6 @@ import {
   writeLocal,
   type ApiQuestion,
   type Game,
-  type Reveal,
   type Score,
   type StepResult,
 } from '../../pilot/api';
@@ -45,13 +42,8 @@ import { HsSteps, HsStepsResult } from './HsSteps';
 import type { GameUpdate } from './submitQueues';
 import { BoardEnd } from './board/LegEnd';
 import { MatchBoard } from './board/MatchBoard';
-
-/** The flashcard prompt names the language being asked; the code and lang follow from it. */
-const answerLanguage: Record<string, { code: string; lang: string; skill: string }> = {
-  'Tên tiếng Anh': { code: 'EN', lang: 'en', skill: 'name:en' },
-  'Tên tiếng Nhật': { code: 'JP', lang: 'ja', skill: 'name:ja' },
-  'Tên khoa học': { code: 'LAT', lang: 'la', skill: 'name:scientific' },
-};
+import { Flashcard } from './flash/Flashcard';
+import { answerLanguage } from './flash/languages';
 
 /**
  * What a self-rating means before the server answers: right for "Đã nhớ", self-rated, never
@@ -80,40 +72,6 @@ export function coverName(q: ApiQuestion): string | undefined {
   if (q.type === 'flashcard') return q.front;
   if (q.type === 'image') return q.result?.targetLabel;
   return undefined;
-}
-
-/**
- * Desktop flashcard front: the species' other cards in this haul as locked rows (code, which
- * question asks it, whether it is done), so the answer column is not one button on a void.
- * Names are never shown here; each card reveals only its own language.
- */
-function LockedCards({ game, q, index }: { game: Game; q: ApiQuestion; index: number }) {
-  const rows = game.questions.flatMap((x, i) =>
-    x.type === 'flashcard' && x.front === q.front && i !== index && answerLanguage[x.prompt]
-      ? [{ i, code: answerLanguage[x.prompt].code, prompt: x.prompt, done: !!x.result }]
-      : [],
-  );
-  if (!rows.length) return null;
-  return (
-    <ul className="study-locked" aria-label="Các thẻ khác của loài này">
-      {rows.map((r) => (
-        <li key={r.i} data-done={r.done ? '' : undefined}>
-          <span className="cover-code" aria-hidden="true">
-            {r.code}
-          </span>
-          <span className="study-locked-name">{r.prompt}</span>
-          <span className="study-locked-state">
-            {r.done ? (
-              <Check size={16} aria-hidden="true" />
-            ) : (
-              <LockKeyhole size={16} aria-hidden="true" />
-            )}
-            {r.done ? `Đã lật ở câu ${r.i + 1}` : `Lật ở câu ${r.i + 1}`}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 /** Where a question's unsent answer is kept between visits. */
@@ -217,7 +175,7 @@ export type QuestionHandle = {
  * One question of a session. Flashcard and image questions sit on the species cover
  * ("Ấn bản loài"); matching, HS and listening sit on a light card on the deep frame.
  * Graded answers wait for the server; self-ratings go through `onQueue` when it is given.
- * Reveal, drafts and idempotency keys are unchanged from the pilot.
+ * Drafts and idempotency keys are unchanged from the pilot.
  */
 export function QuestionView({
   game,
@@ -242,8 +200,9 @@ export function QuestionView({
   speciesSettled: boolean;
   onScore: (s: Score) => void;
   /**
-   * Self-ratings need no grading: when given, a rating shows `provisional` at once and the
-   * job (same idempotency key as an awaited submit) is sent in the background.
+   * Self-ratings need no grading: when given, a rating takes `provisional` as its result and the
+   * job (same idempotency key as an awaited submit) is sent in the background. The parent moves
+   * on to the next question.
    */
   onQueue?: (job: Job, provisional: Score) => void;
   onNext: () => void;
@@ -272,8 +231,7 @@ export function QuestionView({
       stepOptionId?: string;
     }>(draftKey, {}),
   );
-  const [reveal, setReveal] = useState<Reveal | null>(null),
-    [error, setError] = useState(''),
+  const [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
     [left, setLeft] = useState(''),
     [image, setImage] = useState(q.image?.url),
@@ -307,28 +265,6 @@ export function QuestionView({
     if (!stepFocus) return;
     section.current?.querySelector<HTMLElement>('[data-step-focus]')?.focus();
   }, [stepFocus]);
-  async function flip() {
-    try {
-      setReveal(await api<Reveal>(`/learning/sessions/${game.id}/questions/${q.id}/reveal`, {}));
-      update({ ...draft, flipped: true });
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }
-  useEffect(() => {
-    if (!draft.flipped || q.type !== 'flashcard') return;
-    let alive = true;
-    api<Reveal>(`/learning/sessions/${game.id}/questions/${q.id}/reveal`, {})
-      .then((r) => {
-        if (alive) setReveal(r);
-      })
-      .catch((e) => {
-        if (alive) setError(e.message);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [draft.flipped, q.type, q.id, game.id]);
   function update(next: typeof draft) {
     setDraft(next);
     writeLocal(draftKey, next);
@@ -401,9 +337,12 @@ export function QuestionView({
   useEffect(() => {
     if (noImage) onImageSettled?.(q.id);
   }, [noImage, onImageSettled, q.id]);
+  const rated = useRef(false);
   function rate(rating: 'known' | 'again') {
     if (!onQueue) return void submit({ rating });
-    if (busy || q.result) return;
+    // The ref also holds for a second press before this screen has re-rendered.
+    if (busy || q.result || rated.current) return;
+    rated.current = true;
     setError('');
     onQueue(
       { gameId: game.id, questionId: q.id, key: token, answer: { rating } },
@@ -574,88 +513,26 @@ export function QuestionView({
 
   let body: ReactNode;
   if (q.type === 'flashcard') {
-    const language = answerLanguage[q.prompt];
     body = (
-      <SpeciesCover
-        item={catalog.item ?? lightItem(q.front ?? '', species?.group)}
-        reveal={{ names: false }}
-        mode="flashcard"
-        photo={
-          catalog.status === 'loading' ? (
-            <div className="pilot-media-placeholder">Đang tải ảnh…</div>
-          ) : undefined
+      <Flashcard
+        game={game}
+        q={q}
+        index={index}
+        group={species?.group}
+        catalog={catalog}
+        turned={!!draft.flipped}
+        onTurned={() => update({ ...draft, flipped: true })}
+        busy={busy}
+        onRate={rate}
+        outcome={
+          done && (
+            <>
+              {feedback}
+              {next}
+            </>
+          )
         }
-      >
-        <div className="study-answer" data-flipped={reveal ? '' : undefined}>
-          <p className="study-answer-label">
-            {language && (
-              <span className="cover-code" aria-hidden="true">
-                {language.code}
-              </span>
-            )}
-            {q.prompt}
-          </p>
-          {reveal ? (
-            <div className="study-answer-face">
-              <p className="study-answer-name" lang={language?.lang}>
-                {reveal.label}
-              </p>
-              <div className="study-answer-meta">
-                <p className="study-answer-reading">
-                  {reveal.pronunciation || 'Hướng dẫn đọc đang bổ sung.'}
-                </p>
-                {reveal.audio?.url ? (
-                  <Pronunciation
-                    initialUrl={reveal.audio.url}
-                    onRefresh={async () => {
-                      const fresh = await api<Reveal>(
-                        `/learning/sessions/${game.id}/questions/${q.id}/reveal`,
-                        {},
-                      );
-                      return fresh.audio?.url;
-                    }}
-                  />
-                ) : (
-                  <>
-                    <span className="study-chip">Chưa có bản thu</span>
-                    {language && (
-                      <MachineVoice
-                        key={q.id}
-                        kind={
-                          language.lang === 'la' ? 'scientific' : (language.lang as 'en' | 'ja')
-                        }
-                        label={reveal.label}
-                      />
-                    )}
-                  </>
-                )}
-              </div>
-            </div>
-          ) : (
-            <button className="pilot-flip study-flip" onClick={() => void flip()}>
-              <Hand size={20} aria-hidden="true" />
-              Chạm để lật thẻ
-            </button>
-          )}
-        </div>
-        {!reveal && <LockedCards game={game} q={q} index={index} />}
-        {reveal && !done && (
-          <div className="pilot-actions study-actions study-rate">
-            <button className="btn secondary" disabled={busy} onClick={() => rate('again')}>
-              Chưa nhớ
-            </button>
-            <button className="btn primary" disabled={busy} onClick={() => rate('known')}>
-              Đã nhớ
-            </button>
-          </div>
-        )}
-        {done && (
-          <div className="study-done">
-            {feedback}
-            {next}
-          </div>
-        )}
-      </SpeciesCover>
+      />
     );
   } else if (q.type === 'image') {
     const name = coverName(q);

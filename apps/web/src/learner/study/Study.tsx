@@ -8,7 +8,7 @@ import { setFeedbackContext, useFeedbackOpen } from '../feedbackContext';
 import { FloatRope, type RopeFloat } from '../FloatRope';
 import { QuestionView, coverName, type QuestionHandle } from './QuestionView';
 import { SoundControl } from '../sound/SoundControl';
-import { installSoundUnlock } from '../sound/sfx';
+import { installSoundUnlock, playSfx } from '../sound/sfx';
 import { ComboChip } from './ComboChip';
 import { sessionCombo } from './combo';
 import { Summary } from './HaulSummary';
@@ -18,6 +18,8 @@ import { isQuickGame, type ReplayKind } from './quick/quickRound';
 import { QuickStudy } from './quick/QuickStudy';
 import { isMatchRound } from './board/board';
 import { MatchRound } from './board/MatchRound';
+import { useFront } from './flash/frontSetting';
+import { usePrefetchReveal } from './flash/useReveal';
 import { progressOf } from './summary';
 import { usePrefetch } from './usePrefetch';
 import { useSessionSummary } from './useSessionSummary';
@@ -106,7 +108,13 @@ function SessionStudy({ game, userKind, userId, onChange, onRetry, pending }: St
   // focus so keyboard and screen-reader users land on the new question or the summary.
   const advanced = useRef(false);
   const stage = useRef<HTMLDivElement>(null);
-  usePrefetch(game.questions[cursor + 1]);
+  const upcoming = game.questions[cursor + 1];
+  usePrefetch(upcoming);
+  const front = useFront();
+  usePrefetchReveal(
+    game.id,
+    front === 'foreign' && upcoming?.type === 'flashcard' ? upcoming.id : undefined,
+  );
   const combo = sessionCombo(game.questions);
   // Đoán hình session clock (15 s per question for the whole session). It measures recognition:
   // it runs only while the question on screen is open and its image is ready (loaded, failed, or
@@ -280,6 +288,12 @@ function SessionStudy({ game, userKind, userId, onChange, onRetry, pending }: St
     note.scrollIntoView?.({ block: 'center' });
     note.focus({ preventScroll: true });
   });
+  /** The next screen; the effect above gives it the focus. */
+  const moveTo = (index: number) => {
+    stopAudio();
+    advanced.current = true;
+    setCursor(index);
+  };
   const lookup = (vi: string | undefined) => findSpecies(speciesIndex, game.releaseId, vi);
   const floats: RopeFloat[] = game.questions.flatMap((x, i) =>
     x.result
@@ -406,6 +420,9 @@ function SessionStudy({ game, userKind, userId, onChange, onRetry, pending }: St
           onQueue={(job, provisional) => {
             onChange((g) => withResult(g, game.id, q.id, provisional));
             queue.enqueue(job);
+            const next = game.questions.findIndex((x, i) => i > cursor && !x.result);
+            moveTo(next < 0 ? game.questions.length : next);
+            playSfx('neutral');
           }}
           onNext={() => {
             // Time is up: no new question. Retry the closing (questions already being sent are
@@ -415,9 +432,7 @@ function SessionStudy({ game, userKind, userId, onChange, onRetry, pending }: St
               void closeAll().catch(noop);
               return;
             }
-            stopAudio();
-            advanced.current = true;
-            setCursor(cursor + 1);
+            moveTo(cursor + 1);
           }}
           onRefresh={async () => {
             const fresh = await api<Game>('/learning/sessions/' + game.id);

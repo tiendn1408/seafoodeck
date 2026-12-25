@@ -39,6 +39,9 @@ function Row({ code, label, children }: { code: string; label: string; children:
  *   also hides the Vietnamese name, the group/family and the credit, leaving only the photo.
  * - `reveal.rows=false` reveals the name but keeps the three rows hidden (a study question
  *   whose species could not be resolved to a full catalogue entry).
+ * - `reveal.vi=false` hides the Vietnamese name and all that could give it away (group, family,
+ *   credit) but shows the photo: a flashcard front that asks for the species.
+ * - `photo={null}` leaves the photo frame out.
  * - `photo` / `credit` replace the catalogue photo and its credit: a study question shows its
  *   own signed image, credited from the answer. The credit is hidden while masked.
  * - `rope` sits above the cover (session progress); `children` is the answer area under the
@@ -54,7 +57,7 @@ export function SpeciesCover({
   children,
 }: {
   item: CatalogItem;
-  reveal: { names: boolean; rows?: boolean };
+  reveal: { names: boolean; rows?: boolean; vi?: boolean };
   mode: CoverMode;
   rope?: ReactNode;
   photo?: ReactNode;
@@ -64,7 +67,7 @@ export function SpeciesCover({
   const tone = groupTone(item.taxonomicGroup);
   const photo = coverPhoto(item);
   const vi = nameOf(item, 'vi') || item.sku;
-  const masked = mode === 'image' && !reveal.names;
+  const masked = (mode === 'image' && !reveal.names) || reveal.vi === false;
   const rows = reveal.names && reveal.rows !== false;
   const caption = masked
     ? null
@@ -93,18 +96,20 @@ export function SpeciesCover({
       }
     >
       {rope && <div className="cover-rope">{rope}</div>}
-      <figure className="cover-frame">
-        <div className="cover-photo">
-          {photoSlot !== undefined ? (
-            photoSlot
-          ) : photo ? (
-            <SignedImage id={photo.id} alt={masked ? 'Ảnh loài cần đoán' : vi} />
-          ) : (
-            <MissingPhoto />
-          )}
-        </div>
-        {caption && <figcaption className="cover-credit">{caption}</figcaption>}
-      </figure>
+      {photoSlot !== null && (
+        <figure className="cover-frame">
+          <div className="cover-photo">
+            {photoSlot !== undefined ? (
+              photoSlot
+            ) : photo ? (
+              <SignedImage id={photo.id} alt={masked ? 'Ảnh loài cần đoán' : vi} />
+            ) : (
+              <MissingPhoto />
+            )}
+          </div>
+          {caption && <figcaption className="cover-credit">{caption}</figcaption>}
+        </figure>
+      )}
       <div className="cover-text">
         {!masked && (
           <p className="cover-tags">

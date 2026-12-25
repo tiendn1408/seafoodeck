@@ -144,6 +144,8 @@ describe('QuestionView machine voice', () => {
     localStorage.clear();
   });
   const flip = async (host: HTMLElement) => {
+    // A new card ignores the taps of its first 300 ms.
+    await act(async () => void (await new Promise((r) => setTimeout(r, 310))));
     await click(button(host, 'Chạm để lật thẻ'));
     await act(async () => void (await new Promise((r) => setTimeout(r, 5))));
   };
