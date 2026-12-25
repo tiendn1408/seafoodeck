@@ -263,6 +263,12 @@ export class ScoreResponse {
   @ApiProperty() at!: string;
   @ApiProperty() explanation!: string;
   @ApiProperty({ required: false }) source?: string;
+  @ApiProperty({
+    required: false,
+    description:
+      'Questions of type `code` with a photo, not skipped: credit of the photo (`source` is that of the code).',
+  })
+  photoSource?: string;
   @ApiProperty({ required: false }) correctOption?: string;
   @ApiProperty({ required: false, type: Object }) correctPairs?: Record<string, string>;
   @ApiProperty({

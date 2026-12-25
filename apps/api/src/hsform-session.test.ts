@@ -118,7 +118,7 @@ test('the view before the answer has the right code among the options only', asy
       const json = JSON.stringify(rest);
       assert.ok(!json.includes(codeOfTarget(q)), json);
       assert.ok(!json.includes(q.correct!), json);
-      assert.ok(!/correct|others|optionUses|explanation|target|skill|source/.test(json), json);
+      assert.ok(!/correct|others|optionUses|explanation|target|skill|source/i.test(json), json);
     }
   }
 });
@@ -144,6 +144,21 @@ test('a species shows its photo when it has a usable one, and no photo field oth
     assert.equal('image' in shown[i], !!photo);
     if (photo) assert.equal(shown[i].image!.url, `https://media.test/${photo}`);
   });
+});
+
+test('the photo is credited once answered, beside the source of the code', async () => {
+  const h = setup(deck(4, (i) => ({ image: i < 2 })));
+  const { id } = await h.start();
+  const { qs } = h.last();
+  const pictured = qs.findIndex((q) => q.assetId);
+  assert.ok(!('photoSource' in (await h.submit(id, pictured, { skip: true }))));
+  for (const [i, q] of qs.entries()) {
+    if (i === pictured) continue;
+    const score = await h.submit(id, i, { optionId: q.correct });
+    assert.equal(score.photoSource, q.assetId ? 'c · r\ns' : undefined);
+    assert.equal('photoSource' in score, !!q.assetId);
+    assert.match(score.source as string, /^HS 2022, /);
+  }
 });
 
 test('a photo revoked during the round is dropped and the question stays', async () => {

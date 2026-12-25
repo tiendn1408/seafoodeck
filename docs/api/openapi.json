@@ -3625,6 +3625,10 @@
           "source": {
             "type": "string"
           },
+          "photoSource": {
+            "type": "string",
+            "description": "Questions of type `code` with a photo, not skipped: credit of the photo (`source` is that of the code)."
+          },
           "correctOption": {
             "type": "string"
           },

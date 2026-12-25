@@ -170,6 +170,8 @@ export interface PrivateQuestion {
   goods?: { vi: string; scientific: string; form: string; reviewed: boolean };
   /** A species and product form for the code of each option; shown only once answered. */
   optionUses?: Record<string, string>;
+  /** Credit of a code question's photo; its `source` is that of the code. */
+  photoSource?: string;
   /** Language of the options of a mixed round's question. */
   answerLang?: 'vi' | Lang;
   /** What the learner chose for this round, so that it can be played again after a reload. */
@@ -519,7 +521,7 @@ function codeQuestion(
       ? `Cùng loài này: ${named.join('; ')}.`
       : `Mã ${hs6} dùng cho: ${form}.`,
     source: hsFormsOf(target.data).find((f) => f.form === form && f.hs6 === hs6)?.source,
-    ...(photo ? { assetId: photo.id } : {}),
+    ...(photo ? { assetId: photo.id, photoSource: photoSource(photo) } : {}),
   };
 }
 /** Whether a question cannot be answered without its photo or sound. */
@@ -1512,6 +1514,7 @@ export class Learning {
           }
         : {}),
       ...(q.optionUses && !scored.skipped ? { optionUses: q.optionUses } : {}),
+      ...(q.photoSource && !scored.skipped ? { photoSource: q.photoSource } : {}),
       ...(q.steps?.length && !scored.skipped
         ? { steps: q.steps.map((st) => ({ prompt: st.prompt, ...stepFeedback(st) })) }
         : {}),
