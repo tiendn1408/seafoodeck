@@ -100,28 +100,60 @@ Mode mới `hsform`. Trang chủ và lúc mở lượt dùng chung một bộ h�
 - Mã trong dữ liệu được sửa thì mục cũ tự rời lịch ôn, mã mới tính từ đầu.
 - Thanh "HS" đếm cả hồ sơ và cặp loài + mã; tổng cũng vậy, đơn vị đổi thành "mục". Con số trên thanh vì thế có thể giảm tỷ lệ sau khi thêm dữ liệu.
 - Danh sách ôn, tổng kết, Studio và báo cáo lớp hiện tên dạng "Cá ngừ vây vàng · 0304.87". Trước khi trả lời, danh sách ôn chỉ hiện "Cá ngừ vây vàng · mã HS" để không lộ đáp án.
+- Nhiệm vụ ngày "Làm 3 hồ sơ HS" và điều kiện hiện nó vẫn chỉ đếm hồ sơ, không đếm câu đoán mã.
 - Không đếm vào huy hiệu số loài đã học, vì đoán mã không phải nhớ tên loài.
 - "Chơi lại" giữ nhóm đã chọn.
 
 ## Studio
 
 - Form sửa loài thêm: bảng dạng hàng + mã + nguồn (thêm, xóa dòng, gợi ý dạng hàng đã dùng ở loài khác), phần CITES và ô tên thương mại Nhật.
-- **Sửa lỗi có sẵn:** "Lưu revision nháp mới" đang tạo bản không có ảnh và hồ sơ HS. Studio sẽ gửi kèm `fromRevisionId`, API chép ảnh, audio và hồ sơ HS của bản gốc sang, trong cùng một giao dịch. Bản gốc phải thuộc đúng loài đó. Hồ sơ HS chép sang ở trạng thái nháp, giống nút "Tạo nháp mới". Lưu mà không đổi gì thì trả lại bản cũ như hiện nay. Nhập CSV không đổi.
+- **Sửa lỗi có sẵn:** "Lưu revision nháp mới" đang tạo bản không có ảnh và hồ sơ HS. Studio sẽ gửi kèm `fromRevisionId`; API chép ảnh, bản thu và hồ sơ HS của bản gốc trong cùng một giao dịch.
+  - Bản gốc phải thuộc đúng loài đó và là bản mới nhất. Đã có bản mới hơn thì trả 409, mời mở bản mới nhất.
+  - Không chép bản thu của ngôn ngữ có tên vừa đổi, không chép ảnh nhận diện khi tên khoa học đổi, vì đó có thể là đáp án sai. API trả danh sách bị bỏ và Studio nói rõ.
+  - Hồ sơ HS chép sang ở trạng thái nháp, giống nút "Tạo nháp mới", nên phải duyệt lại trước khi vào bộ chính thức.
+  - Không đổi gì so với bản gốc (so nội dung, không phụ thuộc thứ tự khóa) thì trả lại chính bản gốc, không tạo bản mới.
+  - Nhập CSV và gọi API không có `fromRevisionId` giữ như hiện nay.
+- **Hệ quả cần biết:** hồ sơ HS chép sang có id mới, nên tiến độ của hồ sơ đó tính lại từ đầu sau khi xuất bản. Nút "Tạo nháp mới" hiện đã như vậy. Trên máy này chỉ 3 hồ sơ của cá ngừ vây vàng bị ảnh hưởng. Giữ tiến độ cần đổi cấu trúc dữ liệu, không làm trong đợt này.
 
 ## Nội dung nháp
 
 File `docs/content/trade-draft.json`, khớp loài theo **tên khoa học** (kể cả tên cũ) vì mã loài trên VPS khác trên máy này:
 
-- Mã HS 6 số cho 21 loài, chỉ Chương 03, các dạng: tươi/ướp lạnh, nguyên con đông lạnh, phi lê đông lạnh, và dạng tương ứng cho tôm, mực, bạch tuộc, nghêu, vẹm. Nguồn: danh mục HS 2022 của WCO, Chương 3. Loài không được nêu tên trong danh mục mà rơi vào "Other" thì ghi rõ điều đó.
+- Mã HS 6 số, chỉ Chương 03, đọc từ [văn bản HS 2022 của WCO](https://www.wcoomd.org/-/media/wco/public/global/pdf/topics/nomenclature/instruments-and-tools/hs-nomenclature-2022/2022/0103_2022e.pdf). `source` của từng dòng ghi lời văn của mã; mã "Other" thì ghi rõ là "Other". Đây vẫn là bản nháp chờ chuyên gia:
+
+  | Loài                                                                                                               | Tươi, ướp lạnh | Đông lạnh | Phi lê tươi | Phi lê đông lạnh |
+  | ------------------------------------------------------------------------------------------------------------------ | -------------- | --------- | ----------- | ---------------- |
+  | _Gadus morhua_                                                                                                     | 0302.51        | 0303.63   | 0304.44     | 0304.71          |
+  | _Thunnus albacares_                                                                                                | 0302.32        | 0303.42   | 0304.49     | 0304.87          |
+  | _Oncorhynchus nerka_                                                                                               | 0302.13        | 0303.11   | 0304.41     | 0304.81          |
+  | _O. keta_, _O. gorbuscha_                                                                                          | 0302.13        | 0303.12   | 0304.41     | 0304.81          |
+  | _Salmo salar_                                                                                                      | 0302.14        | 0303.13   | 0304.41     | 0304.81          |
+  | _Trachurus japonicus_                                                                                              | 0302.45        | 0303.55   | 0304.49     | 0304.89          |
+  | _Trachinotus blochii_, _Parastromateus niger_, _Seriola quinqueradiata_, _S. dumerili_                             | để trống       | để trống  | 0304.49     | 0304.89          |
+  | _Penaeus monodon_, _P. vannamei_                                                                                   | 0306.36        | 0306.17   |             |                  |
+  | _Uroteuthis chinensis_, _Dosidicus gigas_, _Todarodes pacificus_, _Illex argentinus_, _Sthenoteuthis oualaniensis_ | 0307.42        | 0307.43   |             |                  |
+  | _Octopus sinensis_                                                                                                 | 0307.51        | 0307.52   |             |                  |
+  | _Perna viridis_                                                                                                    | 0307.31        | 0307.32   |             |                  |
+  | _Meretrix lyrata_                                                                                                  | 0307.71        | 0307.72   |             |                  |
+
+  Bốn loài để trống: lời văn "jacks, crevalles (Caranx spp.)" không nói rõ có gồm chúng không, nên mã nguyên con có thể là 0303.59 hoặc 0303.89. Chuyên gia chốt.
+
 - CITES cho 21 loài: không có loài, chi, họ hay bộ nào của chúng trong phụ lục của Quy định (EU) 2026/1383. Ghi đúng nguồn này; chưa đọc được trang của CITES.
 - Thêm 2 loài thuộc CITES Phụ lục II, chưa có ảnh: cá chình châu Âu (_Anguilla anguilla_) và cá tầm Siberia (_Acipenser baerii_).
 - Tên thương mại Nhật chỉ điền khi ghi chú hiện có đã nêu.
 
-Script `scripts/apply-trade-draft.mjs` nhập file này qua API: có `--dry-run`, chạy lại không trùng, không tự duyệt, không tự xuất bản, từ chối máy chủ không phải máy này trừ khi có `--allow-nonlocal`. Đưa nội dung lên VPS là việc chủ dự án quyết riêng.
+Script `scripts/apply-trade-draft.mjs` nhập file này qua API, có `--dry-run`:
+
+- Cập nhật mọi mục trong bộ đang mở có tên khoa học khớp. Chỉ tạo loài mới khi cả kho chưa có tên khoa học đó.
+- Dựng trên bản mới nhất. Bản mới nhất khác bản đang mở thì bỏ qua và báo lại.
+- Không bao giờ ghi đè `hsForms`, `cites` hay `jaTrade` đã có, nên chạy lại an toàn.
+- Không tự duyệt, không tự xuất bản. Từ chối máy chủ không phải máy này trừ khi có `--allow-nonlocal`.
+
+Đưa nội dung lên VPS là việc chủ dự án quyết riêng.
 
 ## Triển khai
 
-API trước, chờ healthy, rồi web học viên và Studio. Trang đang mở cần tải lại. Quay lại: web trước, API sau, không phục hồi DB; lượt "Đoán mã HS" đang mở dở có thể không chơi tiếp được.
+API trước, chờ healthy, rồi web học viên và Studio. Trang đang mở cần tải lại. Quay lại: web trước, API sau, không phục hồi DB. Mục ôn mã HS bị API cũ bỏ qua, không làm hỏng "Thả lưới". Lượt "Đoán mã HS" đang mở dở có thể không chơi tiếp được, và câu trả lời lúc đó không vào tiến độ. Trang Studio cũ không duyệt được loài có mã HS cho tới khi tải lại.
 
 ## Kiểm
 
