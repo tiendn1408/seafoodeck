@@ -38,6 +38,7 @@ const QA_ACCOUNTS = {
   haul: { role: 'student' },
   gain: { role: 'student' },
   board: { role: 'student' },
+  replay: { role: 'student' },
   must: { role: 'student', must: true },
 };
 let users: Record<keyof typeof QA_ACCOUNTS, QaUser>;
@@ -688,6 +689,53 @@ test('a match round: a miss, a reload mid-leg, three legs, the table and the poi
   await expect(page.getByRole('heading', { name: 'Tổng kết lượt học' })).toBeVisible();
   await expect(page.locator('.name-table, .name-blocks')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Chơi lại', exact: true })).toHaveCount(0);
+});
+
+test('a pair the network lost is kept and sent again; "Chơi lại" opens a new match round', async ({
+  page,
+}) => {
+  await login(page, users.replay);
+  const game = await start(page, 'Ghép tên thương mại');
+  const [en, ...rest] = game.questions;
+  await onLeg(page, 1);
+  const [first, ...others] = en.left!;
+  let blocked = 0;
+  await page.route('**/questions/*/pairs', (r) => {
+    blocked++;
+    return r.abort();
+  });
+  await cell(page, first.id).click();
+  await cell(page, rightOf(en, first.label).id).click();
+  await expect(page.getByRole('alert')).toContainText('Không kết nối được máy chủ');
+  // One quiet resend came first; the pair stays where the learner put it.
+  expect(blocked).toBe(2);
+  await expect(cell(page, first.id)).toHaveAttribute('data-state', 'pending');
+  await page.unroute('**/questions/*/pairs');
+  await page.getByRole('button', { name: 'Gửi lại', exact: true }).click();
+  await expect(cell(page, first.id)).toHaveAttribute('data-state', 'solved');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.locator('.board-points')).toHaveText('10 điểm');
+  for (const left of others) await solve(page, en, left);
+  for (const [i, leg] of rest.entries()) {
+    await onLeg(page, (i + 2) as 2 | 3);
+    for (const left of leg.left!) await solve(page, leg, left);
+  }
+  await expect(page.getByRole('heading', { name: '5 / 5 loài vào lưới' })).toBeVisible();
+  await expect(page.locator('.haul-points')).toHaveText('150 điểm');
+
+  const opened = page.waitForResponse(
+    (r) => r.url().endsWith('/api/v1/learning/sessions') && r.request().method() === 'POST',
+  );
+  await page.getByRole('button', { name: 'Chơi lại', exact: true }).click();
+  const response = await opened;
+  // No species is sent: the server picks new ones.
+  expect(response.request().postDataJSON()).toEqual({ mode: 'match', board: true });
+  const again = (await response.json()) as Game;
+  expect(again.id).not.toBe(game.id);
+  await onLeg(page, 1);
+  await expect(page.locator('.board-points')).toHaveText('0 điểm');
+  await expect(page.locator('.board-cell[data-state]')).toHaveCount(0);
+  await solve(page, again.questions[0], again.questions[0].left![0]);
 });
 
 test('three flashcard fronts: a tap anywhere flips, the hidden name is nowhere, the choice stays', async ({
