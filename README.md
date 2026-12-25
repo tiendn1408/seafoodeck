@@ -2,7 +2,7 @@
 
 Bản demo học viên đã lên VPS ngày 20/11/2026: tài khoản, đổi mật khẩu lần đầu, học, tổng kết và tiến độ server. Xem [bản phát hành và biên bản VPS](docs/DEPLOY_LEARNER_DEMO_20261120.md). **Ngày 26/11/2026 VPS đã lên 2.5e**: màn quản lý học viên, quản trị người dùng và app Studio riêng cho nhân sự ở host `seafoodeckstudio.tiendn.io.vn`, tầng web tách ba container (xem [DEPLOY_STUDIO_HOST.md](docs/DEPLOY_STUDIO_HOST.md) và [DELIVERY_25E.md](docs/DELIVERY_25E.md)). Giọng máy trên thiết bị (nút "Nghe" với nhãn "Giọng máy, tham khảo") đã vào `main` nhưng **chưa lên VPS**; sẽ đưa lên một lần cùng phần còn lại của giai đoạn 3. Nội dung public khách còn chờ hoàn thiện.
 
-Ứng dụng học tên và nghiệp vụ thủy hải sản cho người mới vào ngành và nhân viên kinh doanh quốc tế. Bản 0.6 online gồm React/Vite trong `apps/web`, NestJS/Prisma trong `apps/api`, PostgreSQL và S3 riêng. Người học dùng tài khoản hoặc mã mời học thử; quản trị đăng nhập, biên tập → duyệt → xuất bản revision. Các chế độ: Flashcard, Ghép tên (3–5 cặp), Đoán hình (3–5 câu), Dễ nhầm (3–5 câu, đáp án đều là loài họ hàng), HS; tổng kết, ôn lỗi và lịch ôn 1/3/7/14/30/60 ngày.
+Ứng dụng học tên và nghiệp vụ thủy hải sản cho người mới vào ngành và nhân viên kinh doanh quốc tế. Bản 0.6 online gồm React/Vite trong `apps/web`, NestJS/Prisma trong `apps/api`, PostgreSQL và S3 riêng. Người học dùng tài khoản hoặc mã mời học thử; quản trị đăng nhập, biên tập → duyệt → xuất bản revision. Các chế độ: Flashcard (3 loài, 9 thẻ), Ghép tên (5 loài qua 3 chặng), Đoán hình (3–5 câu), Dễ nhầm (3–5 câu, đáp án đều là loài họ hàng), HS; tổng kết, ôn lỗi và lịch ôn 1/3/7/14/30/60 ngày.
 
 ## Chạy nội bộ
 
@@ -68,11 +68,11 @@ Khi bật: màn học có bốn âm ngắn (dưới 0,5 giây) do trình duyệt
 
 ## Combo
 
-Màn học có **combo** chỉ để hiển thị, không ảnh hưởng điểm số hay lịch ôn. Thanh học hiện một chip combo khi có từ 2 câu đúng liên tiếp; màn tổng kết có dòng "Combo cao nhất". Ở kết quả Ghép tên, các cặp đúng liên tiếp hiện huy hiệu ×2, ×3 (theo thứ tự hiển thị, chỉ sau khi đã nộp, không có gì thêm cho cặp sai). Câu bỏ qua và thẻ tự đánh giá không làm tăng cũng không làm đứt chuỗi; câu chấm tự động sai thì chuỗi kết thúc và chip biến mất, không có thông báo nào. Ghép tên chỉ có một bộ 3–5 cặp mỗi phiên nên combo của phiên chủ yếu hiện ở các chế độ có nhiều câu hỏi. Hiệu ứng xuất hiện tắt khi thiết bị bật "giảm chuyển động".
+Màn học có **combo** chỉ để hiển thị, không ảnh hưởng điểm số hay lịch ôn. Thanh học hiện một chip combo khi có từ 2 câu đúng liên tiếp; màn tổng kết có dòng "Combo cao nhất". Ở Ghép tên, combo đếm từng cặp và chạy xuyên cả ba chặng. Câu bỏ qua và thẻ tự đánh giá không làm tăng cũng không làm đứt chuỗi; câu chấm tự động sai thì chuỗi kết thúc và chip biến mất, không có thông báo nào. Hiệu ứng xuất hiện tắt khi thiết bị bật "giảm chuyển động".
 
 ## Lượt chơi nhanh: Đoán hình, Dễ nhầm, Nghe
 
-Ba chế độ này chơi theo lượt tối đa 10 câu (ít nhất 3), mỗi câu 4 lựa chọn (3 khi thiếu dữ liệu). **Chạm một lựa chọn là nộp.** Đúng thì tự sang câu sau 1,2 giây; sai thì hiện đáp án, ghi chú nhận diện và chờ "Tiếp". Flashcard, Ghép tên, HS, Ôn tập và Toàn bộ không đổi.
+Ba chế độ này chơi theo lượt tối đa 10 câu (ít nhất 3), mỗi câu 4 lựa chọn (3 khi thiếu dữ liệu). **Chạm một lựa chọn là nộp.** Đúng thì tự sang câu sau 1,2 giây; sai thì hiện đáp án, ghi chú nhận diện và chờ "Tiếp".
 
 - **Đồng hồ:** mỗi câu có **10 giây riêng**, do server giữ. Giờ chỉ chạy khi ảnh đã hiện hoặc giọng đọc/bản thu bắt đầu phát; ảnh hay giọng không phát được thì câu đó không tính giờ. Server cho thêm 2 giây bù mạng. Tải lại trang hoặc rời màn giữa câu không dừng đồng hồ của câu đó; câu chưa mở thì chưa mất giờ. Hết giờ thì câu tính sai, hiện đáp án và tự sang câu sau 2,5 giây; hết giờ hai câu liên tiếp thì chờ "Tiếp".
 - **Công tắc "Tính giờ"** trên thanh học lưu theo máy, mặc định bật, áp dụng cho lượt mở sau đó. Tắt thì lượt không có đồng hồ và không có điểm tốc độ.
@@ -81,6 +81,20 @@ Ba chế độ này chơi theo lượt tối đa 10 câu (ít nhất 3), mỗi c
 - **Tổng kết:** tổng điểm, tỷ lệ đúng lần đầu, combo cao nhất, và "Xem lại từng câu" có đáp án, ghi chú, nguồn ảnh. Câu sai được lên lịch ôn; câu chỉ bị hết giờ ghi "Hết giờ · chưa lên lịch ôn". "Chơi lại" mở lượt mới cùng chế độ và cùng loại tên.
 
 **Phiên mở trước khi cập nhật** (sống tối đa 120 phút) giữ màn cũ và quỹ giờ chung cho cả phiên: 15 giây mỗi câu gộp lại, hiện dạng `mm:ss`; hết quỹ thì các câu chưa làm tính là chưa chính xác.
+
+## Ghép tên và Flashcard
+
+**Ghép tên:** một lượt là 5 loài (4 hoặc 3 khi bộ học ít loài) qua 3 chặng: tiếng Anh, tiếng Nhật, tên khoa học. Chọn một tên Việt và một tên bên phải là chấm ngay. Cột phải có thêm một tên thừa nên cặp cuối không tự đúng.
+
+- **Lần chọn đầu mới tính** điểm (10 mỗi cặp, tối đa 150 một lượt) và lịch ôn. Chọn sai thì không hiện đáp án, chọn lại đến khi đúng.
+- **Hết chặng:** đúng hết ngay lần đầu thì tự sang chặng sau; có cặp sai thì hiện lại các cặp đó và chờ "Tiếp".
+- **Tải lại trang** hoặc "Tiếp tục phiên học" giữ các cặp đã ghép, điểm và combo. Bỏ ngang giữa chặng thì chặng đó chưa được ghi.
+- **Tổng kết** có bảng 4 tên của các loài trong lượt, "Chơi lại" và "Ôn lỗi" (chỉ hỏi lại các cặp đã sai).
+- **Trong Ôn tập**, các mục ghép tên đến hạn cùng ngôn ngữ gom vào một bảng tối đa 5 loài; "Ôn N mục" vẫn đếm theo mục.
+
+**Flashcard:** mở từ Trang chủ là 3 loài × 3 tên = 9 thẻ, xen kẽ loài; mở từ trang một loài là 3 thẻ của loài đó. Chạm đâu trên thẻ cũng lật, chấm "Chưa nhớ" hoặc "Đã nhớ" là sang thẻ kế ngay. Mặt trước chọn được ngay trên màn học và lưu theo máy: "Tên Việt và ảnh" (mặc định), "Chỉ ảnh" (loài chưa có ảnh thì hiện tên Việt), "Tên nước ngoài". Cả ba dùng chung điểm và lịch ôn.
+
+Phiên Ghép tên mở trước khi cập nhật (sống tối đa 120 phút) giữ màn cũ: ghép hết rồi nộp một lần.
 
 ## Điểm, cấp, mục tiêu ngày và thưởng thêm
 

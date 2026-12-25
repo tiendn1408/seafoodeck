@@ -180,6 +180,16 @@ Bản này có migration `202612250001_daily_goal`, chỉ cộng thêm: cột đ
 
 **Quay lại:** chỉ trả ảnh web học viên rồi ảnh API về digest cũ. Không gỡ migration và không phục hồi DB: API cũ chạy bình thường trên schema mới. Khi lên lại bản mới, câu trả lời lưu trong lúc chạy API cũ vẫn có điểm cơ bản nhưng không có điểm tốc độ. Nhiệm vụ hoặc mục tiêu đạt được trong lúc chạy API cũ chỉ được ghi nhận nếu người học trả lời thêm trên bản mới ngay trong ngày đó; qua ngày thì không trao bù.
 
+## Bản Ghép tên ba chặng và Flashcard nhanh (không có migration)
+
+Bản này **không có migration**: dữ liệu mới nằm trong JSON của câu hỏi. Đổi ảnh API và web học viên; Studio không đổi, nếu phát hành ảnh Studio cùng đợt thì đổi như thường lệ.
+
+1. Backup DB và object như mục "Những lần nâng cấp tiếp theo".
+2. Lên API **trước**, chờ healthy, rồi mới lên web học viên. API cũ từ chối các trường mới mà web mới gửi khi mở lượt, nên lên web trước thì Ghép tên, Flashcard và Ôn tập không mở được.
+3. Web cũ còn trong bộ nhớ đệm và phiên mở trước khi triển khai vẫn chơi theo kiểu cũ trên API mới, tới khi phiên hết hạn (tối đa 120 phút).
+
+**Quay lại:** trả ảnh web học viên về digest cũ **trước**, rồi mới trả ảnh API. Không phục hồi DB. Các chặng đã xong vẫn giữ kết quả, điểm và lịch ôn. Chặng đang mở dở chơi tiếp theo màn cũ: ghép lại đủ các cặp rồi nộp một lần. Trong lúc web đã trả về mà API chưa, chặng dở nộp sẽ báo lỗi, nên làm hai bước liền nhau.
+
 ## Backup và phục hồi
 
 Script backup xuất SQL, manifest object và bytes kèm SHA-256, image refs. Secrets/config phải lưu riêng cùng snapshot, vì dump không chứa khóa S3 hay env. Phục hồi vào project/volume mới: khởi động db/storage; `psql` SQL vào DB trống trước khi chạy migration; chạy `node dist/objects.js restore` trong API image với `BACKUP_DIR` trỏ thư mục backup đã bind mount; migrate, bootstrap nếu cần, up API/web. So sánh item count/release, manifest SHA-256, đọc ảnh qua signed URL và chơi thử. Không mở bản backup ra internet.

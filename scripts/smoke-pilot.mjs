@@ -41,6 +41,23 @@ const retry=await learner.ok('/learning/sessions',{mode:'review',reviewOf:match.
 const rr=await learner.ok(`/learning/sessions/${retry.id}/questions/${retry.questions[0].id}/attempts`,{key:randomUUID(),answer:{pairs}});assert.equal(rr.correct,true);
 const due=await learner.ok('/learning/sessions',{mode:'review',reviewTargets:[{targetId:mr.items[0].targetId,skill:'match:en'}]});assert.equal(due.questions.length,1);
 pass('matching per-species scoring, independent retry and due-review reconstruction');
+// The pair-by-pair round of the current web; the check above stays for sessions and pages opened before it.
+const round=await learner.ok('/learning/sessions',{mode:'match',board:true});assert.deepEqual(round.questions.map(q=>q.board.kind),['en','ja','scientific']);
+assert.ok(round.questions.every(q=>q.left.length===5&&q.right.length===6));
+assert.ok(!/"(pairs|targets|targetId|explanation|decoys?)":/.test(JSON.stringify(round)),'the key stays on the server');
+const leg=round.questions[0],legUrl=`/learning/sessions/${round.id}/questions/${leg.id}`;
+const nameOf=(vi,kind)=>pack.names.find(n=>n.kind===kind&&n.speciesId===pack.names.find(v=>v.kind==='vi'&&v.label===vi).speciesId).label;
+const solution=leg.left.map(l=>({left:l.id,right:leg.right.find(r=>r.label===nameOf(l.label,'en')).id}));
+const missed=await learner.ok(legUrl+'/pairs',{left:solution[0].left,right:solution[1].right});assert.equal(missed.correct,false);assert.ok(!JSON.stringify(missed).includes(solution[0].right),'a miss does not name the right answer');
+const close={key:randomUUID(),answer:{board:true}};
+assert.equal((await learner.req(legUrl+'/attempts',close)).status,400);
+for(const pair of solution){const r=await learner.ok(legUrl+'/pairs',pair);assert.equal(r.correct,true);}
+const resent=await learner.ok(legUrl+'/pairs',solution[0]);assert.equal(resent.allSolved,true);assert.equal(resent.board.picks.length,6,'a resent pair is not a new pick');
+const closed=await learner.ok(legUrl+'/attempts',close);assert.equal(closed.correct,false);assert.equal(closed.items.length,5);
+assert.deepEqual(closed.items.filter(i=>!i.correct).map(i=>i.label),[leg.left[0].label]);
+const kept=await learner.ok('/learning/sessions/'+round.id);assert.deepEqual(kept.questions[0].board.picks[0],{left:solution[0].left,correct:false});
+const redo=await learner.ok('/learning/sessions',{mode:'review',reviewOf:round.id,board:true});assert.deepEqual(redo.questions.map(q=>q.left.map(l=>l.label)),[[leg.left[0].label]]);
+pass('match board: first pick kept, early close refused, key absent, retry asks the miss only');
 const images=await learner.ok('/learning/sessions',{mode:'image'});assert.ok(images.questions.length>=3&&images.questions.length<=10);assert.ok(images.questions.every(q=>q.quick&&q.options.length>=3&&q.options.length<=4));assert.equal(new Set(images.questions.map(q=>new URL(q.image.url).pathname)).size,images.questions.length);assert.ok(!/"(correct|correctOption|targetId|source|explanation|assetId)":/.test(JSON.stringify(images)));
 for(const q of images.questions){assert.equal((await fetch(q.image.url)).status,200);const skipped=await learner.ok(`/learning/sessions/${images.id}/questions/${q.id}/attempts`,{key:randomUUID(),answer:{skip:true}});assert.equal(skipped.answered,false);assert.equal(skipped.skipped,true);}
 pass('distinct opaque quiz images, no answer key before submit, skip not answered');

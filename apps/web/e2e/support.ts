@@ -9,7 +9,8 @@ import {
 } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import type { Game } from '../src/pilot/api';
+import type { ApiQuestion, Game, MatchKind } from '../src/pilot/api';
+import { TAP_GUARD_MS } from '../src/learner/study/quick/quickRound';
 
 const originOfUrl = (url: string) => new URL(url).origin;
 /** Learner app origin (cookies ignore ports, so the two origins must differ by host). */
@@ -195,24 +196,71 @@ export async function start(page: Page, name: string) {
   );
   await page.getByRole('button', { name: new RegExp(name) }).click();
   const game = (await (await response).json()) as Game;
-  // Đoán hình, Dễ nhầm and Nghe have the quick question screen.
-  await expect(page.locator('.pilot-question, .quick-question')).toBeVisible();
+  // Đoán hình, Dễ nhầm and Nghe have the quick question screen, Ghép tên the board.
+  await expect(page.locator('.pilot-question, .quick-question, .board-round')).toBeVisible();
   return game;
 }
-/** Rates every remaining flashcard "Đã nhớ" and opens the summary. */
+/**
+ * A question, card side or leg that just came up ignores the first taps (they were meant for what
+ * was there before). Nothing on the page tells when that ends, so once the new screen is seen this
+ * waits it out. The only fixed wait for the guard.
+ */
+export const pastGuard = (page: Page) => page.waitForTimeout(TAP_GUARD_MS + 100);
+
+export const flipButton = (page: Page) => page.getByRole('button', { name: 'Chạm để lật thẻ' });
+/** Flips the card on screen; the rating buttons are there afterwards. */
+export async function flip(page: Page) {
+  await expect(flipButton(page)).toBeVisible();
+  await pastGuard(page);
+  await flipButton(page).click();
+  await expect(page.getByRole('button', { name: 'Đã nhớ', exact: true })).toBeVisible();
+}
+/** Rates the flipped card, which goes straight to the next one. */
+export async function rate(page: Page, rating: 'Đã nhớ' | 'Chưa nhớ' = 'Đã nhớ') {
+  const button = page.getByRole('button', { name: rating, exact: true });
+  await expect(button).toBeVisible();
+  await pastGuard(page);
+  await button.click();
+  await expect(button).toHaveCount(0);
+}
+/** Flips and rates every remaining flashcard "Đã nhớ"; the last one opens the summary. */
 export async function rateAll(page: Page) {
-  for (;;) {
-    await page.getByRole('button', { name: 'Chạm để lật thẻ' }).click();
-    await page.getByRole('button', { name: 'Đã nhớ', exact: true }).click();
-    const last = page.getByRole('button', { name: 'Xem tổng kết', exact: true });
-    await expect(
-      last.or(page.getByRole('button', { name: 'Tiếp tục', exact: true })),
-    ).toBeVisible();
-    if (await last.isVisible()) {
-      await last.click();
-      break;
-    }
-    await next(page);
+  const summary = page.getByRole('heading', { name: 'Tổng kết lượt học' });
+  do {
+    await flip(page);
+    await rate(page);
+    await expect(summary.or(flipButton(page))).toBeVisible();
+  } while (!(await summary.isVisible()));
+}
+
+/** The name of a species, given by its Vietnamese name: the answer key is never in the game. */
+export function nameOf(vi: string, kind: MatchKind) {
+  const species = pack.names.find((n) => n.kind === 'vi' && n.label === vi)!.speciesId;
+  return pack.names.find((n) => n.speciesId === species && n.kind === kind)!.label;
+}
+/** One cell of a match board, by the id of its option. */
+export const cell = (page: Page, id: string) => page.locator(`[data-cell="${id}"]`);
+export const rightOf = (leg: ApiQuestion, vi: string) =>
+  leg.right!.find((o) => o.label === nameOf(vi, leg.board!.kind))!;
+/** Matches one species with its right name. */
+export async function solve(page: Page, leg: ApiQuestion, left: { id: string; label: string }) {
+  await cell(page, left.id).click();
+  await cell(page, rightOf(leg, left.label).id).click();
+  await expect(cell(page, left.id)).toHaveAttribute('data-state', 'solved');
+}
+/** The line on top of a match round, once `leg` is on screen and takes taps. */
+export async function onLeg(page: Page, leg: 1 | 2 | 3) {
+  const name = ['Tiếng Anh', 'Tiếng Nhật', 'Tên khoa học'][leg - 1];
+  await expect(
+    page.getByRole('heading', { level: 1, name: `Chặng ${leg}/3 · ${name}`, exact: true }),
+  ).toBeVisible();
+  await pastGuard(page);
+}
+/** Plays a whole match round without a miss: every leg moves on by itself. */
+export async function matchAll(page: Page, game: Game) {
+  for (const [i, leg] of game.questions.entries()) {
+    await onLeg(page, (i + 1) as 1 | 2 | 3);
+    for (const left of leg.left!) await solve(page, leg, left);
   }
   await expect(page.getByRole('heading', { name: 'Tổng kết lượt học' })).toBeVisible();
 }
