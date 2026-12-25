@@ -117,8 +117,8 @@ Sau lượt Ghép tên, "Ôn lỗi" chỉ hỏi lại các loài đã chọn sai
 ## Trang chủ
 
 - Thẻ Ghép tên: "Nối đủ 4 tên của 5 loài.", "3 chặng". Thẻ Flashcard: "3 loài, 9 thẻ".
-- Ô "Loài học tên" có thêm mục đầu "Theo lịch học", là mặc định. Hiện ô này luôn chọn sẵn loài đầu danh mục, khiến lượt nào cũng có cùng một loài.
-- Ô "Hướng ghép tên" đổi thành "Ngôn ngữ nghe" (Anh, Nhật, khoa học), vì chỉ Nghe còn dùng.
+- Ô "Loài học tên" đổi thành "Học loài nào?", có thêm mục đầu "Để app chọn", là mặc định. Hiện ô này luôn chọn sẵn loài đầu danh mục, khiến lượt nào cũng có cùng một loài.
+- Ô "Hướng ghép tên" đổi thành "Bài Nghe đọc tiếng gì?" với "Tiếng Anh", "Tiếng Nhật", "Tên khoa học", vì chỉ Nghe còn dùng. Chủ dự án chê cả tên cũ lẫn "Ngôn ngữ nghe" là khó hiểu.
 
 ## Ràng buộc
 
@@ -137,13 +137,13 @@ Sau lượt Ghép tên, "Ôn lỗi" chỉ hỏi lại các loài đã chọn sai
 
 Với Flashcard, mặt trước do trình duyệt lo (thẻ tự chấm nên không cần giấu đáp án khỏi máy khách); máy chủ chỉ thêm số loài mỗi lượt.
 
-## Đề xuất cần chủ dự án xem
+## Đề xuất đã được chủ dự án duyệt ngày 25/12
 
 1. Cột phải có thêm một tên thừa.
 2. Một lượt Ghép tên là 15 câu, đủ đạt mục tiêu ngày 10 câu.
 3. Hết chặng có cặp sai thì dừng cho xem lại, không tự sang.
 4. "Chỉ ảnh" ở loài chưa có ảnh thì hiện tên Việt.
-5. Trang chủ: ô "Hướng ghép tên" thành "Ngôn ngữ nghe"; ô chọn loài mặc định "Theo lịch học".
+5. Trang chủ: "Bài Nghe đọc tiếng gì?" và "Học loài nào?" (mặc định "Để app chọn").
 6. Ôn tập gom các mục ghép tên cùng ngôn ngữ vào một bảng, chỉ gồm loài đến hạn.
 
 ## Để người làm quyết
