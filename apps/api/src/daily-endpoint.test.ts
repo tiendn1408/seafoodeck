@@ -169,6 +169,8 @@ test('round: what the session gave, the day it ran in and the current goal', asy
   assert.deepEqual(r.round, {
     points: 90,
     goalReached: true,
+    goalDay: TODAY,
+    goalIsToday: true,
     quests: [{ code: 'goodRound', label: 'Đúng 8 câu trong một lượt', points: 30 }],
     levelUp: 'Thuyền viên',
     day: TODAY,
@@ -209,6 +211,39 @@ test('round: finished just before midnight, read after it, is not today', async 
     r.quests.every((q) => q.done === 0 && !q.completed),
     true,
   );
+});
+
+test('round: a goal reached before midnight keeps its own day', async () => {
+  const h = setup();
+  await h.play(2);
+  // The 10th answer of the 25th is at 23:59:59, then two after midnight.
+  h.clock.now = Date.parse('2026-12-25T16:59:51.000Z');
+  const id = await h.play(10);
+  const { round } = await h.daily(id);
+  assert.equal(round!.day, '2026-12-26');
+  assert.equal(round!.isToday, true);
+  assert.equal(round!.answered, 2);
+  assert.equal(round!.goalReached, true);
+  assert.equal(round!.goalDay, TODAY);
+  assert.equal(round!.goalIsToday, false);
+});
+
+test('a day holding only the goal mark still shows the provisional quests', async () => {
+  const h = setup();
+  h.add();
+  const before = await h.daily();
+  h.marks.push({
+    userId: 'u1',
+    day: TODAY,
+    code: 'goal',
+    doneAt: new Date(T0),
+    sessionId: 'old',
+    points: 0,
+  });
+  const after = await h.daily();
+  assert.equal(after.quests.length, 3);
+  assert.deepEqual(after.quests, before.quests);
+  assert.equal(after.points, before.points);
 });
 
 test('daily only reads, and reads the log with a select', async () => {

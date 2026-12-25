@@ -1,6 +1,8 @@
+import { useEffect } from 'react';
 import { CircleCheck, Flame } from 'lucide-react';
 import type { MeDaily, MeProgress } from '../../pilot/api';
-import { useMe } from '../meStore';
+import { refreshMe, useMe } from '../meStore';
+import { vnToday } from './day';
 import { GoalBar } from './GoalBar';
 import { QuestList } from './QuestList';
 import './daily.css';
@@ -12,6 +14,18 @@ import './daily.css';
 export function Today({ userId }: { userId: string | undefined }) {
   const streak = useMe<MeProgress>('/me/progress', userId).data?.achievements.streak;
   const daily = useMe<MeDaily>('/me/daily', userId).data;
+  // Left open overnight: when seen again on another Vietnam day, "Hôm nay" is read anew.
+  const shownDay = daily?.days.at(-1)?.day;
+  useEffect(() => {
+    if (!shownDay) return;
+    const seen = () => {
+      if (document.visibilityState !== 'visible' || vnToday() === shownDay) return;
+      refreshMe('/me/daily');
+      refreshMe('/me/progress');
+    };
+    document.addEventListener('visibilitychange', seen);
+    return () => document.removeEventListener('visibilitychange', seen);
+  }, [shownDay]);
   if (!streak && !daily) return null;
   const left = daily ? daily.goal - daily.answeredToday : 0;
   return (

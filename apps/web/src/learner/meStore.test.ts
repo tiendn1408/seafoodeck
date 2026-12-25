@@ -2,7 +2,7 @@ import { act, createElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, api, setAuthRequiredHandler } from '../pilot/api';
-import { clearMe, refreshMe, useMe } from './meStore';
+import { clearMe, meWriter, refreshMe, useMe } from './meStore';
 
 const reply = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status }));
@@ -206,5 +206,44 @@ describe('useMe', () => {
     fetchMock.mockImplementation(() => reply({}));
     await api('/me/password', { a: 1 }, undefined, 'PATCH');
     expect(fetchMock.mock.calls[0]![1].method).toBe('PATCH');
+  });
+});
+
+describe('meWriter', () => {
+  const later = () => {
+    let resolve!: (r: Response) => void;
+    const promise = new Promise<Response>((r) => (resolve = r));
+    fetchMock.mockImplementationOnce(() => promise);
+    return async (body: unknown) =>
+      act(async () => {
+        resolve(new Response(JSON.stringify(body)));
+        await new Promise((r) => setTimeout(r, 5));
+      });
+  };
+  it('fills one user’s entry; an older answer still on its way does not replace it', async () => {
+    const answer = later();
+    const { result } = renderHook(() => useMe<{ n: number }>('/me/daily', 'u1'));
+    const write = meWriter<{ n: number }>('/me/daily', 'u1');
+    act(() => write({ n: 2 }));
+    expect(result.current.data).toEqual({ n: 2 });
+    await answer({ n: 1 });
+    expect(result.current.data).toEqual({ n: 2 });
+    fetchMock.mockImplementation(() => new Promise(() => {}));
+    expect(renderHook(() => useMe('/me/daily', 'u2')).result.current.data).toBeNull();
+  });
+  it('does not replace the answer of a request started after it', async () => {
+    const write = meWriter<{ n: number }>('/me/daily', 'u1');
+    fetchMock.mockImplementationOnce(() => reply({ n: 3 }));
+    const { result } = renderHook(() => useMe<{ n: number }>('/me/daily', 'u1'));
+    await waitFor(() => expect(result.current.data).toEqual({ n: 3 }));
+    act(() => write({ n: 2 }));
+    expect(result.current.data).toEqual({ n: 3 });
+  });
+  it('writes nothing once the cache was cleared (signed out meanwhile)', () => {
+    const write = meWriter('/me/daily', 'u1');
+    clearMe();
+    write({ n: 1 });
+    fetchMock.mockImplementation(() => new Promise(() => {}));
+    expect(renderHook(() => useMe('/me/daily', 'u1')).result.current.data).toBeNull();
   });
 });

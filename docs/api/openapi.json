@@ -4070,6 +4070,14 @@
             "type": "boolean",
             "description": "This round reached the goal of a day it touched."
           },
+          "goalDay": {
+            "type": "string",
+            "nullable": true,
+            "description": "Vietnam day of that goal, YYYY-MM-DD; the latest of two. Can be earlier than `day`."
+          },
+          "goalIsToday": {
+            "type": "boolean"
+          },
           "quests": {
             "description": "Quests this round completed.",
             "type": "array",
@@ -4106,6 +4114,8 @@
         "required": [
           "points",
           "goalReached",
+          "goalDay",
+          "goalIsToday",
           "quests",
           "levelUp",
           "day",

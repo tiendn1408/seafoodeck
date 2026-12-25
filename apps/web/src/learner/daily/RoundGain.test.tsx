@@ -6,6 +6,8 @@ import { resolve } from 'node:path';
 import type { ApiQuestion, Game, MeDaily, Score } from '../../pilot/api';
 import { Study } from '../study/Study';
 import { disposeAll } from '../study/submitQueues';
+import { RoundGain } from './RoundGain';
+import { clearMe, useMe } from '../meStore';
 import { button, click, mount, unmountAll } from '../testDom';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -13,6 +15,8 @@ type Round = NonNullable<MeDaily['round']>;
 const round = (extra: Partial<Round> = {}): Round => ({
   points: 139,
   goalReached: false,
+  goalDay: null,
+  goalIsToday: false,
   quests: [],
   levelUp: null,
   day: '2026-12-25',
@@ -32,6 +36,8 @@ const daily = (r: MeDaily['round'] = round()): MeDaily => ({
 });
 const everything = round({
   goalReached: true,
+  goalDay: '2026-12-25',
+  goalIsToday: true,
   answered: 10,
   quests: [
     { code: 'review5', label: 'Ôn tập 5 câu', points: 30 },
@@ -91,6 +97,7 @@ let reply: () => Promise<Response>;
 let attempts: ((r: Response) => void)[];
 const asked = () => calls.filter((c) => c.includes('/me')).length;
 beforeEach(() => {
+  clearMe();
   calls = [];
   attempts = [];
   reply = () => Promise.resolve(json(daily()));
@@ -126,6 +133,7 @@ function Host({ initial, kind }: { initial: Game; kind: 'student' | 'trial' }) {
     <Study
       game={g}
       userKind={kind}
+      userId={kind === 'student' ? 'u1' : undefined}
       onChange={setG}
       onRetry={() => {}}
       onReplay={() => void replays++}
@@ -185,11 +193,19 @@ describe('RoundGain: achievements', () => {
     expect(host.querySelectorAll('.round-gain [data-level]')).toHaveLength(1);
   });
   it('a round of another day is labelled by its date, whatever the device time zone', async () => {
-    reply = () => Promise.resolve(json(daily({ ...everything, isToday: false })));
+    reply = () =>
+      Promise.resolve(json(daily({ ...everything, isToday: false, goalIsToday: false })));
     const host = await open(doneCards());
     expect(host.querySelector('.goal-bar')!.textContent).toBe('Ngày 25/12 10/10 câu');
     expect(lines(host)[0]).toBe('Đạt mục tiêu ngày 25/12');
     expect(gain(host)!.textContent!.toLowerCase()).not.toContain('hôm nay');
+  });
+  it('a goal reached before midnight is dated, beside the new day’s bar', async () => {
+    const mix = { ...everything, day: '2026-12-26', answered: 2, goalIsToday: false };
+    reply = () => Promise.resolve(json(daily(mix)));
+    const host = await open(doneQuick());
+    expect(host.querySelector('.goal-bar')!.textContent).toBe('Hôm nay 2/10 câu');
+    expect(lines(host)[0]).toBe('Đạt mục tiêu ngày 25/12');
   });
   it('the level effect lasts at most a second and is off under reduced motion', () => {
     const css = readFileSync(resolve(__dirname, 'daily.css'), 'utf8');
@@ -211,7 +227,7 @@ describe('RoundGain: loading', () => {
     await tick();
     expect(calls.filter((c) => c.includes('/me'))).toEqual([PATH]);
   });
-  it('holds the space while loading, keeps it afterwards, and never blocks "Chơi lại"', async () => {
+  it('holds the space while loading and never blocks "Chơi lại"', async () => {
     let release!: (r: Response) => void;
     reply = () => new Promise((r) => (release = r));
     const host = await open(doneQuick());
@@ -226,8 +242,44 @@ describe('RoundGain: loading', () => {
     await tick();
     // The same live region, filled once.
     expect(gain(host)).toBe(box);
-    expect(box.hasAttribute('data-reserved')).toBe(true);
     expect(box.textContent).toContain('+139 điểm');
+  });
+  describe('with fake timers', () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+    const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    it.each([
+      ['takes its real height when the answer comes within a second', 990, false],
+      ['keeps the reserved height when it comes later', 1010, true],
+    ])('%s', async (_, ms, kept) => {
+      function Late() {
+        const [here, setHere] = useState(false);
+        return (
+          <>
+            <button onClick={() => setHere(true)}>đến</button>
+            <RoundGain gain={here ? daily() : 'loading'} />
+          </>
+        );
+      }
+      const host = mount(<Late />);
+      const late = gain(host)!;
+      expect(late.hasAttribute('data-reserved')).toBe(true);
+      await pass(ms);
+      act(() => button(host, 'đến').click());
+      expect(late.textContent).toContain('+139 điểm');
+      expect(late.hasAttribute('data-reserved')).toBe(kept);
+      await pass(3000);
+      expect(late.hasAttribute('data-reserved')).toBe(kept);
+    });
+    it('reveals an answer that was already there only after the region exists', async () => {
+      const host = mount(<RoundGain gain={daily()} />);
+      const body = host.querySelector('.round-gain-body')!;
+      expect(body.hasAttribute('data-live')).toBe(false);
+      await pass(99);
+      expect(body.hasAttribute('data-live')).toBe(false);
+      await pass(1);
+      expect(body.hasAttribute('data-live')).toBe(true);
+    });
   });
   it.each([
     ['a failure', () => Promise.resolve(json({ message: 'Lỗi' }, 500))],
@@ -277,5 +329,23 @@ describe('RoundGain: loading', () => {
     await tick();
     expect(asked()).toBe(1);
     expect(gain(host)!.textContent).toContain('+139 điểm');
+  });
+});
+
+describe('RoundGain: the shared /me/daily figures', () => {
+  function Total({ userId }: { userId: string }) {
+    const { data } = useMe<MeDaily>('/me/daily', userId);
+    return <output>{JSON.stringify(data)}</output>;
+  }
+  const seen = (host: HTMLElement) => JSON.parse(host.querySelector('output')!.textContent!);
+  it('Home starts from the summary’s total, without `round`, for that student only', async () => {
+    await open(doneQuick());
+    unmountAll();
+    // Home's own request has not answered yet: 404 here, so only the cache can speak.
+    const mine = mount(<Total userId="u1" />);
+    const own = daily();
+    delete own.round;
+    expect(seen(mine)).toEqual(own);
+    expect(seen(mount(<Total userId="u2" />))).toBeNull();
   });
 });

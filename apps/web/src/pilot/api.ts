@@ -181,6 +181,9 @@ export interface MeDaily {
   round?: null | {
     points: number;
     goalReached: boolean;
+    /** The day that goal belongs to; a round across midnight can end on a later `day`. */
+    goalDay: string | null;
+    goalIsToday: boolean;
     quests: { code: string; label: string; points: number }[];
     levelUp: string | null;
     day: string;

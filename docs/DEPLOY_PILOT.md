@@ -178,7 +178,7 @@ Bản này có migration `202612250001_daily_goal`, chỉ cộng thêm: cột đ
 2. Chạy `migrate` **trước** khi lên API mới và chờ thoát mã 0. Dừng lại nếu lỗi: API mới đọc các cột này ở mọi câu trả lời, nên không chạy được trên DB chưa migrate.
 3. Lên API, chờ healthy, rồi lên web học viên. Web mới gặp API cũ thì chỉ ẩn các phần điểm và mục tiêu.
 
-**Quay lại:** chỉ trả ảnh web học viên rồi ảnh API về digest cũ. Không gỡ migration và không phục hồi DB: API cũ chạy bình thường trên schema mới. Câu trả lời lưu trong lúc chạy API cũ vẫn có điểm cơ bản khi lên lại bản mới, chỉ thiếu điểm tốc độ.
+**Quay lại:** chỉ trả ảnh web học viên rồi ảnh API về digest cũ. Không gỡ migration và không phục hồi DB: API cũ chạy bình thường trên schema mới. Khi lên lại bản mới, câu trả lời lưu trong lúc chạy API cũ vẫn có điểm cơ bản nhưng không có điểm tốc độ. Ngày nào học hoàn toàn trên API cũ thì điểm nhiệm vụ và lần đạt mục tiêu của ngày đó không được trao bù.
 
 ## Backup và phục hồi
 

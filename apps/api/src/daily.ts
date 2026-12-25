@@ -136,6 +136,8 @@ export function roundView(
 ): {
   points: number;
   goalReached: boolean;
+  /** Day of that goal, the latest when the round reached two; not always `day`. */
+  goalDay: string | null;
   quests: { code: QuestCode; points: number }[];
   levelUp: string | null;
   day: string;
@@ -148,26 +150,37 @@ export function roundView(
   const counted = own.filter((r) => !r.skipped);
   const dayRow = counted.length ? counted.reduce((a, b) => (t(b.at) >= t(a.at) ? b : a)) : lastRow;
 
-  // A done quest mark of this session always counts; other sessions' marks are cut at the last row.
-  const upTo = (m: MarkRow) =>
-    isQuestMark(m) && (m.sessionId === sessionId || t(m.doneAt!) <= last);
-  const ownRows = own.reduce((s, r) => s + rowPoints(r), 0);
-  const ownMarks = marks.filter((m) => m.sessionId === sessionId && upTo(m));
-  const ownMarkPoints = ownMarks.reduce((s, m) => s + m.points, 0);
-  const after =
-    rows.filter((r) => t(r.at) <= last).reduce((s, r) => s + rowPoints(r), 0) +
-    marks.filter(upTo).reduce((s, m) => s + m.points, 0);
-  const before = after - ownRows - ownMarkPoints;
-  const was = levelOf(before).name;
-  const now = levelOf(after).name;
+  const ownMarks = marks.filter((m) => m.sessionId === sessionId && isQuestMark(m));
+
+  // Points of every round in time order (an answer before the quest it completes): the round whose
+  // answer or quest crosses a threshold gets the level, also when rounds interleave.
+  const events = [
+    ...rows.map((r) => ({ at: t(r.at), sessionId: r.sessionId, points: rowPoints(r) })),
+    ...marks.filter(isQuestMark).map((m) => ({
+      at: t(m.doneAt!),
+      sessionId: m.sessionId,
+      points: m.points,
+    })),
+  ].sort((a, b) => a.at - b.at);
+  let total = 0;
+  let levelUp: string | null = null;
+  for (const e of events) {
+    const was = levelOf(total).name;
+    const now = levelOf((total += e.points)).name;
+    if (now !== was && e.sessionId === sessionId) levelUp = now;
+  }
+
+  const goalDays = marks
+    .filter((m) => m.code === GOAL_MARK && m.doneAt !== null && m.sessionId === sessionId)
+    .map((m) => m.day)
+    .sort();
 
   return {
-    points: ownRows,
-    goalReached: marks.some(
-      (m) => m.code === GOAL_MARK && m.doneAt !== null && m.sessionId === sessionId,
-    ),
+    points: own.reduce((s, r) => s + rowPoints(r), 0),
+    goalReached: goalDays.length > 0,
+    goalDay: goalDays.at(-1) ?? null,
     quests: ownMarks.map((m) => ({ code: m.code as QuestCode, points: m.points })),
-    levelUp: now !== was ? now : null,
+    levelUp,
     day: dayKey(dayRow.at),
   };
 }

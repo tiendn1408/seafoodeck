@@ -193,7 +193,7 @@
   color: var(--ice-ink);
 }
 /* Still loading when the summary opened: points, bar and the most lines a round can earn (goal,
-   three quests, level). Kept once loaded, so the actions below never move. */
+   three quests, level). Kept when the answer took over a second (RoundGain). */
 .round-gain[data-reserved] {
   min-height: calc(1.75rem + var(--space-2) + 26px + var(--space-3) + 5 * var(--line));
 }

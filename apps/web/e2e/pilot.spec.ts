@@ -495,6 +495,7 @@ test('a round shows what it earned; Home and Progress then agree with it', async
   const cards = game.questions.length,
     points = 5 * cards;
   const gain = page.locator('.round-gain');
+  await expect(gain.locator('.round-gain-points')).toBeVisible();
   await expect(gain.locator('.round-gain-points')).toHaveText(`+${points} điểm · tổng ${points}`);
   await expect(gain.locator('.goal-bar')).toContainText(`Hôm nay ${cards}/10 câu`);
   await page.reload();

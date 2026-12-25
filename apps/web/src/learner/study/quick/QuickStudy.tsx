@@ -45,6 +45,7 @@ const MILESTONES = [3, 5];
 export function QuickStudy({
   game,
   userKind,
+  userId,
   onChange,
   onRetry,
   onReplay,
@@ -99,7 +100,7 @@ export function QuickStudy({
   // Results restored after a reload carry no review rows: a student's summary asks for the days.
   const restored = questions.some((x) => x.result && !x.result.progress?.length);
   const server = useSessionSummary(game.id, userKind === 'student' && restored && !q && !retrying);
-  const gain = useRoundGain(game, userKind === 'student');
+  const gain = useRoundGain(game, userKind === 'student', userId);
 
   async function refresh(id: string) {
     const view = await api<Game>('/learning/sessions/' + game.id);

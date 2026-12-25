@@ -433,6 +433,14 @@ export class DailyRoundResponse {
   @ApiProperty({ description: 'Answer points of the round, without quests.' }) points!: number;
   @ApiProperty({ description: 'This round reached the goal of a day it touched.' })
   goalReached!: boolean;
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description:
+      'Vietnam day of that goal, YYYY-MM-DD; the latest of two. Can be earlier than `day`.',
+  })
+  goalDay!: string | null;
+  @ApiProperty() goalIsToday!: boolean;
   @ApiProperty({ type: [QuestRewardResponse], description: 'Quests this round completed.' })
   quests!: QuestRewardResponse[];
   @ApiProperty({ nullable: true, type: String, description: 'Name of the level reached.' })

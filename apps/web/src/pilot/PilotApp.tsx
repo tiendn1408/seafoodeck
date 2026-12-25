@@ -480,6 +480,7 @@ export default function PilotApp() {
                   key={game.id}
                   game={game}
                   userKind={student ? 'student' : 'trial'}
+                  userId={student ? auth.userId : undefined}
                   onChange={changeGame}
                   onRetry={() => start('review', undefined, 'en', game.id)}
                   onReplay={(kind) =>

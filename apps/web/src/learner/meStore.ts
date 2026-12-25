@@ -9,6 +9,14 @@ const listeners = new Set<() => void>();
 const inflight = new Map<string, number>();
 const refetchers = new Set<{ path: string; run: () => void }>();
 let epoch = 0;
+/** Order in which requests started; an entry never gives way to the answer of an older one. */
+let clock = 0;
+const stamps = new Map<string, number>();
+function store(key: string, stamp: number, data: unknown) {
+  if ((stamps.get(key) ?? 0) > stamp) return;
+  stamps.set(key, stamp);
+  cache.set(key, data);
+}
 const notify = () => listeners.forEach((l) => l());
 
 /** Empties the cache. Mounted hooks show no data until their key changes or `refresh()` is called; nothing refetches. */
@@ -16,6 +24,21 @@ export function clearMe(): void {
   epoch++;
   cache.clear();
   notify();
+}
+
+/**
+ * For an answer that carries the same data as `path` but came from another request. Call it when
+ * that request starts; the returned function puts the answer in this user's entry, unless a later
+ * request already answered or the cache was cleared meanwhile.
+ */
+export function meWriter<T>(path: string, userId: string): (data: T) => void {
+  const stamp = ++clock;
+  const started = epoch;
+  return (data) => {
+    if (started !== epoch) return;
+    store(`${userId}:${path}`, stamp, data);
+    notify();
+  };
 }
 
 /** Refetch active `useMe` hooks (all, or those on `path`), e.g. after a study session. */
@@ -55,13 +78,14 @@ export function useMe<T>(path: string, userId: string | undefined) {
     if (key === null) return;
     const c = new AbortController();
     const started = epoch;
+    const stamp = ++clock;
     inflight.set(key, (inflight.get(key) ?? 0) + 1);
     notify();
     api<T>(path, undefined, c.signal)
       .then((data) => {
         if (c.signal.aborted) return;
         if (started !== epoch) return;
-        cache.set(key, data);
+        store(key, stamp, data);
         setFailure(null);
         notify();
       })

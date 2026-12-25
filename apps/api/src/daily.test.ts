@@ -236,6 +236,7 @@ test('roundView reports the round, its quest and a level up', () => {
   assert.deepEqual(view, {
     points: 139,
     goalReached: false,
+    goalDay: null,
     quests: [{ code: 'correct15', points: 30 }],
     levelUp: 'Thủy thủ trưởng',
     day: '2026-06-01',
@@ -278,7 +279,45 @@ test('roundView across midnight keeps the goal mark of the first day', () => {
   ];
   const v = roundView('s1', rows, marks)!;
   assert.equal(v.goalReached, true);
+  assert.equal(v.goalDay, '2026-06-01');
   assert.equal(v.day, '2026-06-02');
+});
+
+test('roundView names the latest day whose goal the round reached, and only its own', () => {
+  const rows = [
+    row({ questionId: 'a', at: '2026-06-01T16:59:00Z' }),
+    row({ questionId: 'b', at: '2026-06-01T17:01:00Z' }),
+  ];
+  const goal = (day: string, doneAt: string | null, sessionId: string | null = 's1') =>
+    mark({ code: 'goal', day, doneAt, sessionId, points: 0 });
+  const second = goal('2026-06-02', '2026-06-01T17:01:00Z');
+  const first = goal('2026-06-01', '2026-06-01T16:59:00Z');
+  assert.equal(roundView('s1', rows, [second, first])!.goalDay, '2026-06-02');
+  const others = [goal('2026-06-02', '2026-06-01T17:01:00Z', 'o'), first];
+  assert.equal(roundView('s1', rows, others)!.goalDay, '2026-06-01');
+});
+
+test('roundView credits a level to the round whose answer or quest crossed it', () => {
+  // 495 points before: 49 correct answers and one card.
+  const old = [
+    ...many(49, (i) => ({ sessionId: 'old', questionId: `e${i}`, at: '2026-05-30T03:00:00Z' })),
+    row({ sessionId: 'old', questionId: 'card', selfRated: true, at: '2026-05-30T03:00:00Z' }),
+  ];
+  const at = (s: number) => `2026-06-01T03:00:0${s}Z`;
+  const own = (sessionId: string, s: number) =>
+    row({ sessionId, questionId: sessionId + s, at: at(s) });
+  const up = (rows: DailyRow[], marks: MarkRow[] = []) =>
+    ['A', 'B'].map((s) => roundView(s, [...old, ...rows], marks)!.levelUp);
+  // A +10 (505), B +100, A +10: A crossed first although B also ends past 500.
+  const b = many(10, (i) => ({ sessionId: 'B', questionId: `b${i}`, at: at(2) }));
+  assert.deepEqual(up([own('A', 1), ...b, own('A', 3)]), ['Thuyền viên', null]);
+  // Small steps (the rules have none this small, so they are bare marks): only B crosses 500.
+  const step = (sessionId: string, s: number, points: number) =>
+    mark({ sessionId, code: 'q' + s, doneAt: at(s), points });
+  const wrong = (sessionId: string, s: number) => ({ ...own(sessionId, s), correct: false });
+  const rows = [wrong('A', 1), wrong('B', 2), wrong('A', 3)];
+  const marks = [step('A', 3, 2), step('B', 2, 4), step('A', 1, 2)];
+  assert.deepEqual(up(rows, marks), [null, 'Thuyền viên']);
 });
 
 test('roundView day skips skipped rows unless all are skipped', () => {

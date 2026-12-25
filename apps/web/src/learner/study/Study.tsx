@@ -46,6 +46,8 @@ const noop = () => {};
 export type StudyProps = {
   game: Game;
   userKind: UserKind;
+  /** The signed-in student; trial learners have none. */
+  userId?: string;
   onChange: GameUpdate;
   onRetry: () => void;
   pending: boolean;
@@ -65,7 +67,7 @@ export function Study(props: StudyProps) {
  * question, then the haul summary once every question is answered. Self-rated cards move on
  * at once and are sent in the background; graded questions wait for the server.
  */
-function SessionStudy({ game, userKind, onChange, onRetry, pending }: StudyProps) {
+function SessionStudy({ game, userKind, userId, onChange, onRetry, pending }: StudyProps) {
   const [cursor, setCursor] = useState(() =>
     game.questions.findIndex((q) => !q.result) < 0
       ? game.questions.length
@@ -253,7 +255,7 @@ function SessionStudy({ game, userKind, onChange, onRetry, pending }: StudyProps
     game.id,
     userKind === 'student' && restored && !q && !saving && !failures.length,
   );
-  const gain = useRoundGain(game, userKind === 'student');
+  const gain = useRoundGain(game, userKind === 'student', userId);
   const timeNotice =
     timedOut || game.questions.some((x) => x.result?.explanation?.startsWith('Hết giờ'));
 

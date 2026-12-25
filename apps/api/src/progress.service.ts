@@ -554,6 +554,7 @@ export class ProgressService {
         ...round,
         quests: round.quests.map((q) => ({ ...q, label: QUEST_LABELS[q.code] })),
         isToday: round.day === today,
+        goalIsToday: round.goalDay === today,
         answered: rows.filter((r) => !r.skipped && dayKey(r.at) === round.day).length,
         goal,
       },
@@ -608,6 +609,8 @@ export interface Daily {
   round?: {
     points: number;
     goalReached: boolean;
+    goalDay: string | null;
+    goalIsToday: boolean;
     quests: { code: string; label: string; points: number }[];
     levelUp: string | null;
     day: string;

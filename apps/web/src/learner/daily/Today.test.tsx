@@ -161,6 +161,56 @@ describe('Today: bonus quests', () => {
   });
 });
 
+describe('Today: left open overnight', () => {
+  const week = (last: string) => daily({ days: [{ day: last, answered: 7 }] });
+  const reads = () => vi.mocked(fetch).mock.calls.map((c) => String(c[0]).replace('/api/v1', ''));
+  let visibility: DocumentVisibilityState;
+  const turn = async (to: DocumentVisibilityState) => {
+    visibility = to;
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    await tick();
+  };
+  beforeEach(() => {
+    visibility = 'visible';
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+    // 23:59 in Vietnam on the 25th.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-25T16:59:00Z') });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+  it('refreshes both parts when seen again on a new Vietnam day, quests left open', async () => {
+    const host = await today(week('2026-12-25'));
+    act(() => void (host.querySelector('details')!.open = true));
+    await turn('hidden');
+    vi.setSystemTime(Date.parse('2026-12-25T17:00:00Z'));
+    routes['GET /me/daily'] = () =>
+      json(daily({ answeredToday: 0, days: [{ day: '2026-12-26', answered: 0 }] }));
+    vi.mocked(fetch).mockClear();
+    await turn('visible');
+    expect(reads().sort()).toEqual(['/me/daily', '/me/progress']);
+    expect(text(host, '.goal-bar')).toContain('0/10 câu');
+    expect(host.querySelector('details')!.open).toBe(true);
+    // Now up to date: seen again, nothing more to ask.
+    await turn('visible');
+    expect(reads()).toHaveLength(2);
+  });
+  it('asks nothing on the same day, while hidden, or after Home closed', async () => {
+    await today(week('2026-12-25'));
+    vi.mocked(fetch).mockClear();
+    await turn('hidden');
+    await turn('visible');
+    vi.setSystemTime(Date.parse('2026-12-25T17:00:00Z'));
+    await turn('hidden');
+    const removed = vi.spyOn(document, 'removeEventListener');
+    unmountAll();
+    expect(removed.mock.calls.map((c) => c[0])).toContain('visibilitychange');
+    await turn('visible');
+    expect(reads()).toEqual([]);
+  });
+});
+
 describe('Today: partial data and other users', () => {
   it('without /me/daily only the streak is shown', async () => {
     routes['GET /me/daily'] = () => json({ message: 'Lỗi' }, 500);

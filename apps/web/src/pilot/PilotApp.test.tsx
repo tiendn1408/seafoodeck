@@ -684,6 +684,49 @@ describe('PilotApp role-aware routes', () => {
     expect(reads()).toBe(2);
   });
 
+  it('Home opens on the total the finished round showed, before its own request answers', async () => {
+    location.hash = '#study';
+    const done = studyGame('s1');
+    const result = {
+      answered: true,
+      skipped: false,
+      correct: true,
+      selfRated: true,
+      questionId: 'q1',
+      targetId: 'i1',
+      targetLabel: 'Vẹm xanh',
+      skill: 'name:en',
+      contentVersion: 'rel1',
+      explanation: '',
+    };
+    routes['GET /auth/me'] = () => json(view('student'));
+    routes['GET /me/home'] = () => json(meHome('s1'));
+    routes['GET /catalog/overview'] = () => json(overview);
+    routes['GET /learning/sessions/s1'] = () =>
+      json({ ...done, questions: [{ ...done.questions[0], result }] });
+    routes['GET /me/daily'] = () => new Promise(() => {});
+    routes['GET /me/daily?session=s1'] = () =>
+      json({
+        goal: 10,
+        answeredToday: 1,
+        points: 505,
+        level: { name: 'Thuyền viên', from: 500, next: { name: 'Thủy thủ trưởng', from: 2000 } },
+        days: [{ day: '2026-12-25', answered: 1 }],
+        quests: [],
+        round: null,
+      });
+    const host = mount(<PilotApp />);
+    await tick();
+    await tick();
+    expect(calls).toContain('GET /me/daily?session=s1');
+    await act(async () => {
+      location.hash = '#home';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    await tick();
+    expect(host.querySelector('.today-level')?.textContent).toBe('Thuyền viên · 505 điểm');
+  });
+
   it('a trial reload on #study reopens the tab session and never calls /me', async () => {
     location.hash = '#study';
     sessionStorage.setItem(TRIAL_SESSION_KEY, JSON.stringify('t5'));
