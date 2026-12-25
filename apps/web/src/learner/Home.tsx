@@ -425,25 +425,34 @@ export function Home({
             <h2 id="practice-title">Luyện nghiệp vụ</h2>
             {overview && overview.items.length > 0 && (
               <div className="home-pickers">
-                <label>
-                  <span>Học loài nào?</span>
-                  <select value={revision} onChange={(e) => setRevision(e.target.value)}>
-                    <option value="">Để app chọn</option>
-                    {overview.items.map((i) => (
-                      <option key={i.revisionId} value={i.revisionId}>
-                        {i.vi}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <span>Bài Nghe đọc tiếng gì?</span>
-                  <select value={kind} onChange={(e) => setKind(e.target.value)}>
-                    <option value="en">Tiếng Anh</option>
-                    <option value="ja">Tiếng Nhật</option>
-                    <option value="scientific">Tên khoa học</option>
-                  </select>
-                </label>
+                <div className="home-picker">
+                  <label>
+                    <span>Học loài nào?</span>
+                    <select
+                      value={revision}
+                      aria-describedby="species-hint"
+                      onChange={(e) => setRevision(e.target.value)}
+                    >
+                      <option value="">Để app chọn</option>
+                      {overview.items.map((i) => (
+                        <option key={i.revisionId} value={i.revisionId}>
+                          {i.vi}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <p id="species-hint">Dùng cho Ghép tên và Flashcard.</p>
+                </div>
+                <div className="home-picker">
+                  <label>
+                    <span>Bài Nghe đọc tiếng gì?</span>
+                    <select value={kind} onChange={(e) => setKind(e.target.value)}>
+                      <option value="en">Tiếng Anh</option>
+                      <option value="ja">Tiếng Nhật</option>
+                      <option value="scientific">Tên khoa học</option>
+                    </select>
+                  </label>
+                </div>
               </div>
             )}
           </div>

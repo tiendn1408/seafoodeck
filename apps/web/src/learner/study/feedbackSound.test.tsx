@@ -145,6 +145,7 @@ describe('Summary and Study', () => {
   const summary = (
     <Summary
       game={gameOf([flashcard('q1', score('q1'))])}
+      userKind="student"
       progress={[]}
       server={null}
       saving={false}
@@ -168,6 +169,7 @@ describe('Summary and Study', () => {
           <StrictMode>
             <Summary
               game={gameOf([flashcard('q1', score('q1'))])}
+              userKind="student"
               progress={[]}
               server={null}
               saving={saving}

@@ -499,6 +499,17 @@ describe('Home pickers', () => {
     expect(texts).toEqual(['Tiếng Anh', 'Tiếng Nhật', 'Tên khoa học']);
   });
 
+  it('say which modes the species is for, as a description of that select only', async () => {
+    const { host } = await ready();
+    const species = picker(host, 'Học loài nào?');
+    const hint = host.querySelector('#' + species.getAttribute('aria-describedby'))!;
+    expect(hint.textContent).toBe('Dùng cho Ghép tên và Flashcard.');
+    // Not part of the select's name.
+    expect(hint.closest('label')).toBeNull();
+    const language = picker(host, 'Bài Nghe đọc tiếng gì?');
+    expect(language.hasAttribute('aria-describedby')).toBe(false);
+  });
+
   it('send no species in any mode until one is chosen', async () => {
     const { host, onStart } = await ready();
     await startAll(host);

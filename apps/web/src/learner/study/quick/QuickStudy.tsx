@@ -136,6 +136,7 @@ export function QuickStudy({
       <div ref={stage}>
         <Summary
           game={game}
+          userKind={userKind}
           progress={progressOf(game)}
           server={server}
           saving={false}

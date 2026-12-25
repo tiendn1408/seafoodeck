@@ -9,6 +9,8 @@ export const TAP_GUARD_MS = 300;
 
 /** Quiet resends of an answer the network lost, before the learner is told. */
 export const ANSWER_RETRY_MS = [500, 1500];
+/** The same for a pair of a board or the name of a card: one resend. */
+export const QUIET_RETRY_MS = ANSWER_RETRY_MS.slice(0, 1);
 
 /** A quick round: every question carries its own `quick` marker (older sessions have none). */
 export function isQuickGame(game: Game): boolean {
@@ -87,14 +89,24 @@ export function shuffled<T>(list: T[]): T[] {
   return out;
 }
 
-/** Fresh signed URLs from the server; answers this tab already holds stay. */
+/**
+ * A question from a session reply, with the board of whoever has more picks: they only ever grow,
+ * so a reply with fewer was overtaken by a pair graded meanwhile.
+ */
+export function keepBoard(fresh: ApiQuestion, mine: ApiQuestion | undefined): ApiQuestion {
+  const newer = mine?.board && fresh.board && mine.board.picks.length > fresh.board.picks.length;
+  return newer ? { ...fresh, board: mine.board } : fresh;
+}
+
+/** Fresh signed URLs from the server; answers and picks this tab already holds stay. */
 export function mergeFresh(g: Game, fresh: Game): Game {
   if (g.id !== fresh.id) return g;
   return {
     ...fresh,
     questions: fresh.questions.map((q) => {
-      const mine = g.questions.find((x) => x.id === q.id)?.result;
-      return mine ? { ...q, result: mine } : q;
+      const mine = g.questions.find((x) => x.id === q.id);
+      const kept = keepBoard(q, mine);
+      return mine?.result ? { ...kept, result: mine.result } : kept;
     }),
   };
 }

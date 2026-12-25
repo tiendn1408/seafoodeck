@@ -31,6 +31,7 @@ export function BoardTable({ legs, notes }: { legs: ApiQuestion[]; notes: Map<st
   // Every leg lists the same species in the same order.
   const rows = (legs[0].left ?? []).map((o) => ({
     id: o.id,
+    // Notes are joined by the Vietnamese label: it is unique within a round, and left ids are not item ids.
     head: (
       <>
         <strong>{o.label}</strong> <small className="name-note">{notes.get(o.label)}</small>

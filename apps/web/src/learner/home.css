@@ -466,13 +466,22 @@
 .home-pickers {
   display: flex;
   flex-wrap: wrap;
+  /* The hint below one select must not move the other. */
+  align-items: flex-start;
   gap: var(--space-3);
+}
+.home-picker {
+  min-width: 0;
+  flex: 1 1 170px;
 }
 .home-pickers label {
   display: grid;
   gap: var(--space-1);
-  min-width: 0;
-  flex: 1 1 170px;
+}
+.home-picker p {
+  margin: var(--space-1) 0 0;
+  color: var(--deep-muted);
+  font-size: var(--text-xs);
 }
 .home-pickers span {
   color: var(--deep-muted);

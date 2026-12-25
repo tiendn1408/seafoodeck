@@ -81,13 +81,14 @@ let fresh: Game | null;
 let latest: Game;
 let replays: string[];
 let retries: number;
-function Host({ initial, pending = false }: { initial: Game; pending?: boolean }) {
+type HostProps = { initial: Game; pending?: boolean; userKind?: 'student' | 'trial' };
+function Host({ initial, pending = false, userKind = 'trial' }: HostProps) {
   const [g, setG] = useState(initial);
   useEffect(() => void (latest = g), [g]);
   return (
     <Study
       game={g}
-      userKind="trial"
+      userKind={userKind}
       onChange={setG}
       onRetry={() => void retries++}
       onReplay={(kind) => void replays.push(kind)}
@@ -96,8 +97,8 @@ function Host({ initial, pending = false }: { initial: Game; pending?: boolean }
   );
 }
 const tick = (ms = 0) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
-async function open(g: Game, pending = false) {
-  const host = mount(<Host initial={g} pending={pending} />);
+async function open(g: Game, pending = false, userKind?: 'student' | 'trial') {
+  const host = mount(<Host initial={g} pending={pending} userKind={userKind} />);
   await tick();
   return host;
 }
@@ -390,7 +391,7 @@ describe('summary', () => {
     expect(rows(host)[2].querySelector('a, .quick-names')).toBeNull();
   });
   it('a timeout is not promised a review; a wrong answer is', async () => {
-    const host = await open(round('right', 'late', 'wrong'));
+    const host = await open(round('right', 'late', 'wrong'), false, 'student');
     const lede = host.querySelector('.haul-lede')!.textContent;
     expect(lede).toBe('1 loài sổng lưới, ôn lại vào ngày mai. 1 loài hết giờ, chưa lên lịch ôn.');
     const notes = [...host.querySelectorAll('[data-state=missed] .haul-note')];
@@ -401,8 +402,14 @@ describe('summary', () => {
     // The pooled clock's sentence does not hold here: every question was asked.
     expect(host.textContent).not.toContain('các câu chưa làm');
     unmountAll();
-    const late = await open(round('right', 'late'));
+    const late = await open(round('right', 'late'), false, 'student');
     expect(late.querySelector('.haul-lede')!.textContent).not.toContain('ngày mai');
+  });
+  it('a trial learner, who has no review schedule, is promised no date', async () => {
+    const host = await open(round('right', 'wrong'));
+    expect(host.querySelector('.haul-lede')!.textContent).toBe('1 loài sổng lưới.');
+    expect(host.querySelector('[data-state=missed] .haul-note')!.textContent).toBe('Sổng lưới');
+    expect(host.textContent).not.toContain('ôn lại');
   });
   it('"Chơi lại" replays with the same names and replaces "Ôn lỗi và câu bỏ qua"', async () => {
     const g = gameOf([question('q1', 'wrong', true)], 'listening');

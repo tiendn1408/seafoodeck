@@ -395,6 +395,18 @@ describe('Study session summary after a reload', () => {
     expect(calls.filter((c) => c.includes('/summary') || c.includes('/me'))).toEqual([]);
     expect(host.querySelector('.haul-note')?.textContent).toContain('Đã vào lưới');
   });
+  it.each([
+    ['student', 'Sổng lưới · ôn lại ngày mai', '1 loài sổng lưới, ôn lại vào ngày mai.'],
+    ['trial', 'Sổng lưới', '1 loài sổng lưới.'],
+  ] as const)('a missed card: what a %s is told', async (kind, note, lede) => {
+    const missed = serverScore('f1', 'name:en', { correct: false });
+    const host = mount(
+      <Host initial={game([card('f1', 'Tên tiếng Anh', missed)])} userKind={kind} />,
+    );
+    await tick();
+    expect(host.querySelector('.haul-note')!.textContent).toBe(note);
+    expect(host.querySelector('.haul-lede')!.textContent).toBe(lede);
+  });
 });
 
 describe('Study prefetch', () => {
@@ -555,6 +567,7 @@ describe('Summary best combo line', () => {
   const summaryWith = (bestCombo?: number) => (
     <Summary
       game={game([card('f1', 'Tên tiếng Anh', serverScore('f1', 'name:en'))])}
+      userKind="student"
       progress={[]}
       server={null}
       saving={false}

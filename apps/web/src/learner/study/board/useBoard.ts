@@ -1,18 +1,10 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { randomUuid } from '../../../domain/uuid';
-import {
-  readLocal,
-  writeLocal,
-  type ApiError,
-  type ApiQuestion,
-  type Game,
-  type PairResult,
-  type Score,
-} from '../../../pilot/api';
+import type { ApiError, ApiQuestion, Game, PairResult, Score } from '../../../pilot/api';
 import { buzz } from '../../sound/haptics';
 import { playSfx } from '../../sound/sfx';
-import { mergeFresh } from '../quick/quickRound';
-import { apiInTime, sendAnswer, type GameUpdate } from '../submitQueues';
+import { mergeFresh, QUIET_RETRY_MS } from '../quick/quickRound';
+import { apiInTime, resendLost, sendAnswer, sleep, type GameUpdate } from '../submitQueues';
 import { allSolved, withBoard } from './board';
 
 /** How long a verdict stays on its two cells. */
@@ -25,6 +17,8 @@ export type Verdict = Pair & {
   /** Right at the first pick of this species: it earns points. */
   first: boolean;
 };
+/** A verdict on its two cells; a side tapped meanwhile shows that tap instead. */
+type Flash = Omit<Verdict, Side> & { [S in Side]?: string };
 type State = {
   chosen: { left?: string; right?: string };
   /** Pairs to grade, oldest first; the head is the one on its way. */
@@ -32,7 +26,7 @@ type State = {
   /** Number of the last pair made. */
   made: number;
   /** Verdicts still showing on their cells. */
-  flashes: Verdict[];
+  flashes: Flash[];
   /** The last verdict, for the live region. */
   last: Verdict | null;
   /** Why the head of the queue could not be sent; it waits for "Gửi lại". */
@@ -53,11 +47,15 @@ function reduce(s: State, a: Action): State {
   switch (a.type) {
     case 'tap': {
       if (s.queue.some((p) => p[a.side] === a.id)) return s;
-      const chosen = { ...s.chosen, [a.side]: s.chosen[a.side] === a.id ? undefined : a.id };
+      // The red of a miss hides that its species is still chosen: a tap there keeps it.
+      const red = (v: Flash) => !v.correct && v[a.side] === a.id;
+      const off = s.chosen[a.side] === a.id && !s.flashes.some(red);
+      const flashes = s.flashes.map((v) => (red(v) ? { ...v, [a.side]: undefined } : v));
+      const chosen = { ...s.chosen, [a.side]: off ? undefined : a.id };
       const { left, right } = chosen;
-      if (!left || !right) return { ...s, chosen };
+      if (!left || !right) return { ...s, chosen, flashes };
       const pair = { left, right, n: s.made + 1 };
-      return { ...s, chosen: {}, queue: [...s.queue, pair], made: pair.n };
+      return { ...s, chosen: {}, flashes, queue: [...s.queue, pair], made: pair.n };
     }
     case 'graded': {
       const v = a.verdict;
@@ -120,9 +118,15 @@ export function useBoard(
   async function grade(pair: Pair) {
     try {
       const { left, right } = pair;
-      const r = await apiInTime<PairResult>(
-        `/learning/sessions/${game.id}/questions/${q.id}/pairs`,
-        { left, right },
+      // Safe to send twice: the server treats the same pair as a repeat.
+      const r = await resendLost(
+        () =>
+          apiInTime<PairResult>(`/learning/sessions/${game.id}/questions/${q.id}/pairs`, {
+            left,
+            right,
+          }),
+        QUIET_RETRY_MS,
+        (ms) => sleep(ms).then(() => alive.current),
       );
       const first = r.correct && r.board.picks.filter((p) => p.left === left).length === 1;
       onGame((g) => withBoard(g, game.id, q.id, r.board));
@@ -144,9 +148,8 @@ export function useBoard(
     }
   }
 
-  const tokenKey = `seafood-deck:board:${game.id}:${q.id}:key`;
-  const [token] = useState(() => readLocal(tokenKey, '') || randomUuid());
-  useEffect(() => void writeLocal(tokenKey, token), [token, tokenKey]);
+  // Not stored: after a reload a second close is refused with a 409, which reads the result back.
+  const [token] = useState(randomUuid);
   async function close() {
     try {
       onScore(

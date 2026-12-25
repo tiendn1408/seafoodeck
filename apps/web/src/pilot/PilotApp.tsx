@@ -29,6 +29,7 @@ import { useMe } from '../learner/meStore';
 import type { MeMastery } from './api';
 import { ignoreVersion } from '../learner/useOverview';
 import { Study, type GameUpdate } from '../learner/study/Study';
+import { keepBoard } from '../learner/study/quick/quickRound';
 import { getTimerOn } from '../learner/study/timerSetting';
 import { adoptingTotal, disposeAll, flushAll, pendingTotal } from '../learner/study/submitQueues';
 /**
@@ -146,14 +147,16 @@ export default function PilotApp() {
   // Only students have server-side progress. Every kind keeps the tab's session id (see above).
   const student = kind === 'student';
   function opened(g: Game) {
-    // Reopening the session this tab already holds keeps answers whose save is still queued.
+    // Reopening the session this tab already holds keeps answers whose save is still queued,
+    // and pairs graded after the server wrote this reply.
     setGame((current) =>
       current?.id === g.id
         ? {
             ...g,
             questions: g.questions.map((q) => {
-              const mine = current.questions.find((x) => x.id === q.id)?.result;
-              return !q.result && mine ? { ...q, result: mine } : q;
+              const mine = current.questions.find((x) => x.id === q.id);
+              const kept = keepBoard(q, mine);
+              return !q.result && mine?.result ? { ...kept, result: mine.result } : kept;
             }),
           }
         : g,

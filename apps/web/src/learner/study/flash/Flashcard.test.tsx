@@ -78,7 +78,7 @@ const scoreOf = (id: string, correct: boolean): Score => ({
 let reveals: string[];
 let attempts: { id: string; body: { key: string; answer: unknown } }[];
 /** Replies of the reveal endpoint: 'hold' keeps the request open until `release`. */
-let revealPlan: Record<string, 'ok' | 'fail' | 'hold'>;
+let revealPlan: Record<string, 'ok' | 'fail' | 'hold' | 'lost'>;
 let held: Record<string, () => void>;
 let saveStatus: number;
 /** Set to keep the next saves open; call it to let them go. */
@@ -128,6 +128,7 @@ beforeEach(() => {
       if (path.endsWith('/reveal')) {
         reveals.push(id);
         const plan = revealPlan[id] ?? 'ok';
+        if (plan === 'lost') throw new TypeError('offline');
         if (plan === 'fail') return json({ message: 'Mất kết nối.' }, 503);
         const reply = () =>
           json({
@@ -298,6 +299,33 @@ describe('flipping', () => {
     await press(button(host, 'Thử lại'));
     expect(flipped(host)).toBe(true);
     expect(host.querySelector('[role=alert]')).toBeNull();
+  });
+
+  it('asks once more by itself when the network lost the request', async () => {
+    revealPlan.q1 = 'lost';
+    const host = await open();
+    await press(button(host, 'Chạm để lật thẻ'));
+    expect(host.querySelector('[role=alert]')).toBeNull();
+    revealPlan.q1 = 'ok';
+    await tick(500);
+    expect(reveals).toEqual(['q1', 'q1']);
+    expect(flipped(host)).toBe(true);
+  });
+
+  it('reports a request lost twice, and never repeats an error answer', async () => {
+    revealPlan.q1 = 'lost';
+    let host = await open();
+    await press(button(host, 'Chạm để lật thẻ'));
+    await tick(500);
+    expect(button(host, 'Thử lại')).toBeTruthy();
+    await tick(3000);
+    expect(reveals).toEqual(['q1', 'q1']);
+    unmountAll();
+    revealPlan.q1 = 'fail';
+    host = await open();
+    await press(button(host, 'Chạm để lật thẻ'));
+    await tick(3000);
+    expect(reveals).toEqual(['q1', 'q1', 'q1']);
   });
 
   it('a flipped card whose name failed after a reload asks again on another front', async () => {

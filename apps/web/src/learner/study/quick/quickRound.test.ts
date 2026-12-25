@@ -91,6 +91,19 @@ describe('quickRound', () => {
     const other = { ...mine, id: 'other' };
     expect(mergeFresh(other, fresh)).toBe(other);
   });
+  it('a refreshed view never takes picks back from a board, and brings new ones', () => {
+    const board = (picks: number): ApiQuestion['board'] => ({
+      kind: 'en',
+      solved: {},
+      picks: Array.from({ length: picks }, () => ({ left: 'a', correct: false })),
+    });
+    const view = (...picks: number[]) =>
+      game(picks.map((n, i) => ({ ...q('q' + i), board: board(n) })));
+    const merged = mergeFresh(view(2, 1, 0), view(1, 1, 3));
+    expect(merged.questions.map((x) => x.board!.picks.length)).toEqual([2, 1, 3]);
+    // A server that knows no boards any more: neither does this tab.
+    expect(mergeFresh(view(2), game([q('q0')])).questions[0].board).toBeUndefined();
+  });
   it('retries what was wrong or timed out, not what was skipped or withdrawn', () => {
     const gone = { ...q('e', {}), unavailable: true };
     const qs = [q('a', right), q('b', late), q('c', {}), q('d', { skipped: true }), gone, q('f')];

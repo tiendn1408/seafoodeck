@@ -15,7 +15,7 @@ import { ErrorNote } from '../../ErrorNote';
 import { setFeedbackContext, useFeedbackOpen } from '../../feedbackContext';
 import { draftStorageKey, ListeningVoice } from '../QuestionView';
 import { timeoutKey } from '../sessionTimer';
-import { sendAnswer, SUBMIT_TIMEOUT_MS } from '../submitQueues';
+import { resendLost, sendAnswer } from '../submitQueues';
 import { FeedbackSheet } from './FeedbackSheet';
 import { OtherNames } from './OtherNames';
 import { QuickPhoto } from './QuickPhoto';
@@ -25,27 +25,6 @@ import { ANSWER_RETRY_MS, optionColumns, TAP_GUARD_MS } from './quickRound';
 const SHEET_GAP = 10;
 
 type Sent = { answer: Record<string, unknown>; key: string };
-
-/**
- * Sends one answer, again quietly when the network fails fast. A request that hung until it was
- * aborted has kept the learner waiting long enough: it is reported instead.
- */
-async function deliver(
-  job: Parameters<typeof sendAnswer>[0],
-  wait: (ms: number) => Promise<boolean>,
-): Promise<Score> {
-  const startedAt = Date.now();
-  for (let tries = 0; ; tries++) {
-    try {
-      return await sendAnswer(job);
-    } catch (e) {
-      const lost = (e as ApiError).status === 0;
-      const hung = Date.now() - startedAt >= SUBMIT_TIMEOUT_MS;
-      if (!lost || hung || tries >= ANSWER_RETRY_MS.length) throw e;
-      if (!(await wait(ANSWER_RETRY_MS[tries]))) throw e;
-    }
-  }
-}
 
 /**
  * One question of a quick round: a tap on an option is the answer. Exactly one answer is on its
@@ -141,7 +120,8 @@ export function QuickQuestion({
     // The voice must not talk over the result sound (nor start the clock any more).
     stopAudio();
     try {
-      onScore(await deliver({ gameId: game.id, questionId: q.id, ...sent }, waitToResend));
+      const job = { gameId: game.id, questionId: q.id, ...sent };
+      onScore(await resendLost(() => sendAnswer(job), ANSWER_RETRY_MS, waitToResend));
     } catch (e) {
       const { status, remainingMs, message } = e as ApiError;
       if (status === 409 && remainingMs !== undefined) {

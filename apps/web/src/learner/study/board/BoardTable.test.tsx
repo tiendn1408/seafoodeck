@@ -210,6 +210,19 @@ describe('the four-name table', () => {
       'Sổng lưới · ôn lại ngày mai',
     ]);
   });
+
+  it('promises a trial learner no date', async () => {
+    const host = await open(thirteen(false), 'trial');
+    expect([...host.querySelectorAll('.name-note')].map((x) => x.textContent)).toEqual([
+      'Đã vào lưới',
+      'Sổng lưới',
+      'Đã vào lưới',
+      'Đã vào lưới',
+      'Sổng lưới',
+    ]);
+    expect(host.querySelector('.haul-lede')!.textContent).toBe('2 loài sổng lưới.');
+    expect(host.textContent).not.toContain('ôn lại');
+  });
 });
 
 describe('the summary of a match round', () => {

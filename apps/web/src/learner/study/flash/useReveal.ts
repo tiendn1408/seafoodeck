@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Reveal } from '../../../pilot/api';
-import { apiInTime } from '../submitQueues';
+import { QUIET_RETRY_MS } from '../quick/quickRound';
+import { apiInTime, resendLost, sleep } from '../submitQueues';
 
 /** The names of the cards of one session, kept so a card loaded ahead shows its name at once. */
 let session = '';
@@ -17,9 +18,12 @@ export function loadReveal(gameId: string, questionId: string): Promise<Reveal> 
   }
   const running = pending.get(questionId);
   if (running) return running;
-  const request: Promise<Reveal> = apiInTime<Reveal>(
-    `/learning/sessions/${gameId}/questions/${questionId}/reveal`,
-    {},
+  const path = `/learning/sessions/${gameId}/questions/${questionId}/reveal`;
+  const request: Promise<Reveal> = resendLost(
+    () => apiInTime<Reveal>(path, {}),
+    QUIET_RETRY_MS,
+    // Not once another session has started.
+    (ms) => sleep(ms).then(() => pending.get(questionId) === request),
   )
     .then((reveal) => {
       if (pending.get(questionId) === request) {

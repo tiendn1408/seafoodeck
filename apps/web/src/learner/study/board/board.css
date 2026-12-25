@@ -324,13 +324,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .board .pilot-option.board-cell,
-  .board-gain {
-    animation: none;
-  }
-}
-
 /* The four-name table at the end of a round, on the summary's ice sheet. A missed name gets a flag
    and a warm tint; the mix keeps the flag readable in both themes. */
 .name-cell {

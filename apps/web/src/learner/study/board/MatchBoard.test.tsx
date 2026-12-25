@@ -96,16 +96,23 @@ function close(qid: string): Score {
 let latest: Game;
 function Host({ initial }: { initial: Game }) {
   const [g, setG] = useState(initial);
+  // Leaving the screen and coming back: the app keeps the game meanwhile.
+  const [shown, setShown] = useState(true);
   useEffect(() => void (latest = g), [g]);
   return (
-    <Study
-      game={g}
-      userKind="trial"
-      onChange={setG}
-      onRetry={() => {}}
-      onReplay={() => {}}
-      pending={false}
-    />
+    <>
+      <button onClick={() => setShown(!shown)}>Ẩn hiện</button>
+      {shown && (
+        <Study
+          game={g}
+          userKind="trial"
+          onChange={setG}
+          onRetry={() => {}}
+          onReplay={() => {}}
+          pending={false}
+        />
+      )}
+    </>
   );
 }
 const tick = (ms = 0) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
@@ -133,6 +140,10 @@ const tap = async (host: HTMLElement, ...ids: string[]) => {
 };
 const release = async () => {
   act(() => held.shift()!());
+  await tick();
+};
+const press = async (host: HTMLElement, name: string) => {
+  act(() => button(host, name).click());
   await tick();
 };
 const said = (host: HTMLElement) => host.querySelector('.board-said')!.textContent!;
@@ -238,6 +249,20 @@ describe('choosing and grading', () => {
     expect(state(host, 'a')).toBe('chosen');
   });
 
+  it('a tap on the missed species while its verdict shows keeps it chosen, and says so', async () => {
+    const host = await open(round());
+    await tap(host, 'a', 'q1-z', 'a');
+    expect(state(host, 'a')).toBe('chosen');
+    expect(cell(host, 'a').getAttribute('aria-pressed')).toBe('true');
+    expect(state(host, 'q1-z')).toBe('wrong');
+    await tap(host, 'q1-a');
+    expect(pairs).toEqual(['a>q1-z', 'a>q1-a']);
+    // Shown as chosen, the next tap clears it like any other.
+    await tap(host, 'b', 'q1-z', 'b', 'b');
+    expect(state(host, 'b')).toBeUndefined();
+    expect(cell(host, 'b').getAttribute('aria-pressed')).toBe('false');
+  });
+
   it('shows the pair as sent at once and sends a double tap only once', async () => {
     hold = true;
     const host = await open(round());
@@ -338,6 +363,35 @@ describe('when a request fails', () => {
     expect(state(host, 'b')).toBe('solved');
   });
 
+  it('sends the pair queued behind a 409 once the session is read again', async () => {
+    const host = await open(round());
+    pick('q1', 'a', 'q1-a');
+    plan = ['conflict'];
+    hold = true;
+    await tap(host, 'a', 'q1-b', 'c', 'q1-c');
+    expect(pairs).toEqual(['a>q1-b']);
+    hold = false;
+    await release();
+    expect(gets).toBe(1);
+    expect(pairs).toEqual(['a>q1-b', 'c>q1-c']);
+    expect(state(host, 'a')).toBe('solved');
+    expect(state(host, 'c')).toBe('solved');
+    expect(state(host, 'q1-b')).toBeUndefined();
+  });
+
+  it('drops a queued pair the server had solved already', async () => {
+    const host = await open(round());
+    pick('q1', 'a', 'q1-a');
+    pick('q1', 'c', 'q1-c');
+    plan = ['conflict'];
+    hold = true;
+    await tap(host, 'a', 'q1-b', 'c', 'q1-c');
+    hold = false;
+    await release();
+    expect(pairs).toEqual(['a>q1-b']);
+    expect(state(host, 'c')).toBe('solved');
+  });
+
   it('takes the result when another tab closed the leg', async () => {
     const host = await open(round());
     for (const l of ['a', 'b', 'c']) pick('q1', l, 'q1-' + l);
@@ -350,21 +404,80 @@ describe('when a request fails', () => {
 
   it('keeps the pair and the ones behind it, and "Gửi lại" sends the same pair', async () => {
     const host = await open(round());
-    plan = ['network'];
+    plan = ['network', 'network'];
     await tap(host, 'a', 'q1-a');
+    await tick(500);
     const note = host.querySelector<HTMLElement>('[role="alert"]')!;
     expect(note.textContent).toContain('Không kết nối được máy chủ');
     expect(document.activeElement).toBe(note);
     expect(state(host, 'a')).toBe('pending');
     await tap(host, 'b', 'q1-b');
-    expect(pairs).toEqual(['a>q1-a']);
+    expect(pairs).toEqual(['a>q1-a', 'a>q1-a']);
     act(() => button(host, 'Gửi lại').click());
     await tick();
     await tick();
-    expect(pairs).toEqual(['a>q1-a', 'a>q1-a', 'b>q1-b']);
+    expect(pairs).toEqual(['a>q1-a', 'a>q1-a', 'a>q1-a', 'b>q1-b']);
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(document.activeElement).toBe(cell(host, 'a'));
     expect(state(host, 'b')).toBe('solved');
+  });
+
+  it('sends a pair the network lost once more by itself', async () => {
+    const host = await open(round());
+    plan = ['network'];
+    await tap(host, 'a', 'q1-a');
+    expect(state(host, 'a')).toBe('pending');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    await tick(500);
+    expect(pairs).toEqual(['a>q1-a', 'a>q1-a']);
+    expect(state(host, 'a')).toBe('solved');
+    expect(latest.questions[0].board!.picks).toHaveLength(1);
+    expect(playSfx).toHaveBeenCalledExactlyOnceWith('correct');
+  });
+
+  it('does not resend by itself after an error answer', async () => {
+    const host = await open(round());
+    vi.mocked(fetch).mockImplementationOnce(async () => json({ message: 'Lỗi máy chủ.' }, 500));
+    await tap(host, 'a', 'q1-a');
+    expect(host.querySelector('[role="alert"]')!.textContent).toContain('Lỗi máy chủ.');
+    await tick(3000);
+    expect(pairs).toEqual([]);
+  });
+
+  it('gives up the quiet resend when the learner has left', async () => {
+    const host = await open(round());
+    plan = ['network'];
+    await tap(host, 'a', 'q1-a');
+    await press(host, 'Ẩn hiện');
+    await tick(3000);
+    expect(pairs).toEqual(['a>q1-a']);
+  });
+
+  it('keeps a verdict that arrives after the learner has left', async () => {
+    hold = true;
+    const host = await open(round());
+    await tap(host, 'a', 'q1-a');
+    await press(host, 'Ẩn hiện');
+    await release();
+    expect(playSfx).not.toHaveBeenCalled();
+    await press(host, 'Ẩn hiện');
+    expect(state(host, 'a')).toBe('solved');
+    expect(host.querySelector('.board-points')!.textContent).toBe('10 điểm');
+    hold = false;
+    await tap(host, 'b', 'q1-b');
+    expect(pairs).toEqual(['a>q1-a', 'b>q1-b']);
+  });
+
+  it('takes a verdict that arrives after the learner has come back', async () => {
+    hold = true;
+    const host = await open(round());
+    await tap(host, 'a', 'q1-a');
+    await press(host, 'Ẩn hiện');
+    await press(host, 'Ẩn hiện');
+    expect(state(host, 'a')).toBeUndefined();
+    await release();
+    expect(state(host, 'a')).toBe('solved');
+    expect(pairs).toEqual(['a>q1-a']);
   });
 
   it('reports a request that never answers', async () => {
@@ -378,8 +491,10 @@ describe('when a request fails', () => {
         ),
     );
     await tap(host, 'a', 'q1-a');
-    await tick(16_000);
+    await tick(15_000);
     expect(button(host, 'Gửi lại')).toBeTruthy();
+    await tick(3000);
+    expect(pairs).toEqual([]);
   });
 });
 
@@ -476,6 +591,7 @@ describe('legs', () => {
     await tick();
     expect(closes).toHaveLength(2);
     expect(closes[1].key).toBe(closes[0].key);
+    expect(Object.keys(localStorage).filter((k) => k.includes('board'))).toEqual([]);
     expect(sheet(host)).toContain('Xong chặng Anh');
   });
 
@@ -518,6 +634,27 @@ describe('outside a match round', () => {
     act(() => button(host, 'Xem tổng kết').click());
     await tick();
     expect(host.textContent).toContain('1 / 2 loài vào lưới');
+  });
+
+  it('an older session reply does not take a board back', async () => {
+    const g = review();
+    server = g;
+    pick('q1', 'a', 'q1-a');
+    close('q1');
+    g.questions[1] = {
+      id: 'q2',
+      type: 'image',
+      prompt: 'Nhìn hình, chọn đúng loài',
+      image: { url: 'https://example.invalid/old.jpg', expiresIn: 120 },
+      options: [{ id: 'o1', label: 'Tôm sú' }],
+      unavailable: false,
+    };
+    const host = await open(g);
+    server.questions[0] = board('q1', 'ja', ['a']);
+    act(() => void host.querySelector('.study img')!.dispatchEvent(new Event('error')));
+    await tick();
+    expect(gets).toBe(1);
+    expect(latest.questions[0].board!.picks).toHaveLength(1);
   });
 
   it('keeps the old screen for match questions without a board', async () => {

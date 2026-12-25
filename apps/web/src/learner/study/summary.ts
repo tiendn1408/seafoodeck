@@ -34,6 +34,8 @@ export type HaulSummary = {
 };
 
 export const MISSED_NOTE = 'Sổng lưới · ôn lại ngày mai';
+/** For trial learners, who have no review schedule. */
+export const MISSED_NO_DATE_NOTE = 'Sổng lưới';
 export const TIMED_OUT_NOTE = 'Hết giờ · chưa lên lịch ôn';
 export const SKIPPED_NOTE = 'Bỏ qua · không lên lịch ôn';
 export const SKIPPED_MATCH_LABEL = 'Ghép tên · bỏ qua';
@@ -61,9 +63,14 @@ const caughtNote = (days: number | null) => (days ? `ôn lại sau ${days} ngày
 /**
  * The haul of a finished session: which species made it into the net and which slipped.
  * Pure: reads the game's results and the `progress` rows the server returned with them
- * (none for trial learners), never the clock or browser storage.
+ * (none for trial learners), never the clock or browser storage. `scheduled`: the learner has a
+ * review schedule, so a missed species comes back tomorrow.
  */
-export function summarizeHaul(game: Game, progress: ProgressEntry[]): HaulSummary {
+export function summarizeHaul(
+  game: Game,
+  progress: ProgressEntry[],
+  scheduled = true,
+): HaulSummary {
   const quick = isQuickGame(game);
   // A provisional self-rating has no real target id yet; when another card of the same species
   // already has one, count it under that target so the species is not listed twice. Only when
@@ -159,7 +166,9 @@ export function summarizeHaul(game: Game, progress: ProgressEntry[]): HaulSummar
         : timedOut
           ? TIMED_OUT_NOTE
           : wrong
-            ? MISSED_NOTE
+            ? scheduled
+              ? MISSED_NOTE
+              : MISSED_NO_DATE_NOTE
             : SKIPPED_NOTE,
     };
   });

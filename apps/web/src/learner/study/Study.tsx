@@ -14,7 +14,7 @@ import { sessionCombo } from './combo';
 import { Summary } from './HaulSummary';
 import { findSpecies, useSpeciesIndex } from './species';
 import { sessionQueue, withResult, type GameUpdate } from './submitQueues';
-import { isQuickGame, type ReplayKind } from './quick/quickRound';
+import { isQuickGame, mergeFresh, type ReplayKind } from './quick/quickRound';
 import { QuickStudy } from './quick/QuickStudy';
 import { isMatchRound } from './board/board';
 import { MatchRound } from './board/MatchRound';
@@ -322,6 +322,7 @@ function SessionStudy({ game, userKind, userId, onChange, onRetry, pending }: St
         <div ref={stage}>
           <Summary
             game={game}
+            userKind={userKind}
             progress={progress}
             server={server}
             saving={saving}
@@ -438,17 +439,7 @@ function SessionStudy({ game, userKind, userId, onChange, onRetry, pending }: St
           onRefresh={async () => {
             const fresh = await api<Game>('/learning/sessions/' + game.id);
             // Fresh signed URLs, but answers this tab already holds (some not yet saved) stay.
-            onChange((g) =>
-              g.id !== fresh.id
-                ? g
-                : {
-                    ...fresh,
-                    questions: fresh.questions.map((fq) => {
-                      const mine = g.questions.find((x) => x.id === fq.id)?.result;
-                      return mine ? { ...fq, result: mine } : fq;
-                    }),
-                  },
-            );
+            onChange((g) => mergeFresh(g, fresh));
             return fresh.questions.find((x) => x.id === q.id);
           }}
         />

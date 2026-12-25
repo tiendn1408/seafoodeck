@@ -10,6 +10,7 @@ import { coverPhoto } from '../SpeciesCover';
 import { groupTone } from '../groups';
 import { summarizeHaul, withServerDays, type HaulEntry } from './summary';
 import { useCatalogItem, type SpeciesRef } from './species';
+import type { UserKind } from './Study';
 import { isMatchRound } from './board/board';
 import { BoardTable } from './board/BoardTable';
 
@@ -73,6 +74,7 @@ function CatchRow({ entry, species }: { entry: HaulEntry; species: SpeciesRef | 
  */
 export function Summary({
   game,
+  userKind,
   progress,
   server,
   saving,
@@ -87,6 +89,8 @@ export function Summary({
   round,
 }: {
   game: Game;
+  /** Trial learners have no review schedule: no text here promises them a date. */
+  userKind: UserKind;
   /** Review rows returned with this session's answers (empty for trial learners). */
   progress: ProgressEntry[];
   /** The server's summary, only fetched for a student's session re-opened after a reload. */
@@ -137,7 +141,8 @@ export function Summary({
         {saveError && <div className="haul-sheet">{saveError}</div>}
       </section>
     );
-  const haul = withServerDays(summarizeHaul(game, progress), server);
+  const scheduled = userKind === 'student';
+  const haul = withServerDays(summarizeHaul(game, progress, scheduled), server);
   const entries = [...haul.caught, ...haul.missed];
   const match = isMatchRound(game);
   const scores = game.questions.flatMap((q) => (q.result ? [q.result] : [])),
@@ -157,7 +162,7 @@ export function Summary({
     : !haul.missed.length
       ? 'Cả mẻ đã vào lưới.'
       : [
-          slipped && `${slipped} loài sổng lưới, ôn lại vào ngày mai.`,
+          slipped && `${slipped} loài sổng lưới${scheduled ? ', ôn lại vào ngày mai' : ''}.`,
           late && `${late} loài hết giờ, chưa lên lịch ôn.`,
           passed && `${passed} mục bỏ qua, không lên lịch ôn.`,
         ]

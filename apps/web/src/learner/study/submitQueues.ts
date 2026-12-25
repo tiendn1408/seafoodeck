@@ -34,6 +34,31 @@ export async function apiInTime<T>(path: string, body?: unknown): Promise<T> {
   }
 }
 
+/**
+ * Sends again quietly, after each of `delays`, when the network fails fast. A request that hung
+ * until it was aborted has kept the learner waiting long enough: it is reported instead, and so is
+ * any answer of the server. `wait` answers false once nobody waits for the reply any more.
+ */
+export async function resendLost<T>(
+  send: () => Promise<T>,
+  delays: number[],
+  wait: (ms: number) => Promise<boolean>,
+): Promise<T> {
+  const startedAt = Date.now();
+  for (let tries = 0; ; tries++) {
+    try {
+      return await send();
+    } catch (e) {
+      const lost = (e as ApiError).status === 0;
+      const hung = Date.now() - startedAt >= SUBMIT_TIMEOUT_MS;
+      if (!lost || hung || tries >= delays.length) throw e;
+      if (!(await wait(delays[tries]))) throw e;
+    }
+  }
+}
+
+export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
 /** Posts one answer. */
 export const sendAnswer = (job: Job): Promise<Score> =>
   apiInTime<Score>(`/learning/sessions/${job.gameId}/questions/${job.questionId}/attempts`, {

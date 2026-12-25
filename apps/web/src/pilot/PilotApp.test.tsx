@@ -899,6 +899,47 @@ describe('PilotApp role-aware routes', () => {
     expect(document.activeElement).toBe(host.querySelector('.board-play'));
   });
 
+  it('resuming with an older reply keeps the pairs this tab has matched', async () => {
+    location.hash = '#study';
+    sessionStorage.setItem(TRIAL_SESSION_KEY, JSON.stringify('m1'));
+    const leg = {
+      id: 'q1',
+      type: 'match',
+      prompt: 'Ghép tên',
+      left: ['a', 'b'].map((id) => ({ id, label: 'Loài ' + id })),
+      right: ['a', 'b'].map((id) => ({ id: 'r' + id, label: 'Name ' + id })),
+      unavailable: false,
+      board: { kind: 'en', solved: {}, picks: [] },
+    };
+    routes['GET /auth/me'] = () => json(view('student'));
+    routes['GET /me/home'] = () => json(meHome('m1'));
+    routes['GET /learning/sessions/m1'] = () =>
+      json({ ...studyGame('m1'), mode: 'match', questions: [leg] });
+    routes['POST /learning/sessions/m1/questions/q1/pairs'] = () =>
+      json({
+        left: 'a',
+        right: 'ra',
+        correct: true,
+        board: { kind: 'en', solved: { a: 'ra' }, picks: [{ left: 'a', correct: true }] },
+        allSolved: false,
+      });
+    vi.stubGlobal('scrollTo', vi.fn());
+    const host = mount(<PilotApp />);
+    await tick();
+    await tick();
+    const solved = () => host.querySelector<HTMLElement>('[data-cell="a"]')?.dataset.state;
+    await click(host.querySelector('[data-cell="a"]')!);
+    await click(host.querySelector('[data-cell="ra"]')!);
+    await tick();
+    expect(solved()).toBe('solved');
+    location.hash = '#home';
+    await tick();
+    await tick();
+    await click(button(host, 'Tiếp tục phiên học'));
+    await tick();
+    expect(solved()).toBe('solved');
+  });
+
   it('image, lookalike and listening starts ask for a timed session when "Tính giờ" is on; other modes never do', async () => {
     vi.stubGlobal('speechSynthesis', {
       getVoices: () => [{ name: 'Samantha', lang: 'en-US' }],
