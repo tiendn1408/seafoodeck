@@ -226,7 +226,7 @@ describe('Home streak line (/me/progress)', () => {
     ({
       achievements: { streak: { current, longest: current, studiedToday }, badges: [] },
     }) as unknown as MeProgress;
-  const line = (host: HTMLElement) => host.querySelector('.home-streak');
+  const line = (host: HTMLElement) => host.querySelector('.today-streak');
 
   it('shows the streak and that today has not been studied yet', async () => {
     routes['GET /me/progress'] = () => json(progress(3, false));
@@ -256,6 +256,15 @@ describe('Home streak line (/me/progress)', () => {
     expect(host.querySelector('#home-title')?.textContent).toContain('3 loài');
   });
 
+  it('sits after the hero, so loading it never moves the main button', async () => {
+    routes['GET /me/progress'] = () => json(progress(3, true));
+    const host = await student(meHome());
+    expect(calls).toContain('GET /me/daily');
+    expect(host.querySelector('.today')!.previousElementSibling).toBe(
+      host.querySelector('.home-hero'),
+    );
+  });
+
   it('is hidden for trial learners, who never call /me/*', async () => {
     const host = mount(
       <Home
@@ -267,7 +276,7 @@ describe('Home streak line (/me/progress)', () => {
       />,
     );
     await tick();
-    expect(line(host)).toBeNull();
+    expect(host.querySelector('.today')).toBeNull();
     expect(meCalls()).toEqual([]);
   });
 });

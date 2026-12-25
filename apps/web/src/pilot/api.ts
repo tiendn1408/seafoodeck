@@ -158,6 +158,37 @@ export interface MeProgress {
   };
   figures: { answered: number; firstTryPercent: number | null; selfRated: number };
 }
+export type DailyGoal = 10 | 20 | 30;
+/** `GET /me/daily`: today's goal and quests, lifetime points and the last 7 days. */
+export interface MeDaily {
+  goal: DailyGoal;
+  answeredToday: number;
+  /** Lifetime total, quests included. */
+  points: number;
+  level: { name: string; from: number; next: { name: string; from: number } | null };
+  /** 7 days, oldest first; the last one is today. */
+  days: { day: string; answered: number }[];
+  quests: {
+    code: string;
+    label: string;
+    done: number;
+    target: number;
+    points: number;
+    /** The only sign that a quest is done; the numbers alone do not say so. */
+    completed: boolean;
+  }[];
+  /** Only with `?session=`: what that round earned; null when unknown or not the caller's. */
+  round?: null | {
+    points: number;
+    goalReached: boolean;
+    quests: { code: string; label: string; points: number }[];
+    levelUp: string | null;
+    day: string;
+    isToday: boolean;
+    answered: number;
+    goal: number;
+  };
+}
 export type MeMastery = Record<string, { status: 'new' | 'due' | 'learning'; level: MasteryLevel }>;
 export interface SessionSummaryResponse {
   total: number;

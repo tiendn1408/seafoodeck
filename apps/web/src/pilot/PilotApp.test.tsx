@@ -410,6 +410,7 @@ describe('PilotApp role-aware routes', () => {
       'GET /me/review',
       'GET /me/progress',
       'GET /me/mastery',
+      'GET /me/daily',
     ];
     for (const c of flat('student')) expect(own, c).toContain(c);
     expect(meCalls.student.account).toContain('GET /me');
@@ -665,6 +666,22 @@ describe('PilotApp role-aware routes', () => {
     await tick();
     expect(calls.filter((c) => c.startsWith('GET /learning/'))).toEqual([]);
     expect(host.textContent).toContain('Mở lượt mới từ trang Học.');
+  });
+
+  it('starting a session refreshes the daily figures on the mounted Home', async () => {
+    location.hash = '#home';
+    routes['GET /auth/me'] = () => json(view('student'));
+    routes['GET /me/home'] = () => json(meHome(null));
+    routes['GET /catalog/overview'] = () => json(overview);
+    routes['POST /learning/sessions'] = () => json(studyGame('s1'));
+    const host = mount(<PilotApp />);
+    await tick();
+    await tick();
+    const reads = () => calls.filter((c) => c === 'GET /me/daily').length;
+    expect(reads()).toBe(1);
+    await click(host.querySelector<HTMLButtonElement>('.home-mode')!);
+    await tick();
+    expect(reads()).toBe(2);
   });
 
   it('a trial reload on #study reopens the tab session and never calls /me', async () => {

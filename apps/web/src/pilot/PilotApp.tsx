@@ -55,7 +55,8 @@ function rememberedSession(): string | null {
 }
 /** After a session starts or finishes, refetch the learner's /me views that are mounted. */
 function refreshProgress() {
-  for (const path of ['/me/home', '/me/review', '/me/progress', '/me/mastery']) refreshMe(path);
+  for (const path of ['/me/home', '/me/review', '/me/progress', '/me/mastery', '/me/daily'])
+    refreshMe(path);
 }
 /** Library with server mastery for students; other kinds pass an idle id, so no /me request is made. */
 function LibraryRoute({

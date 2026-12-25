@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { KeyRound, LogOut } from 'lucide-react';
-import { api, type AuthView } from '../pilot/api';
+import { api, csrfToken, type AuthView, type DailyGoal, type MeDaily } from '../pilot/api';
 import { ChangePassword } from './ChangePassword';
 import { ErrorNote } from './ErrorNote';
 import { useMe } from './meStore';
@@ -14,7 +14,11 @@ export interface MeAccount {
   displayName: string | null;
   role: string;
   mustChangePassword: boolean;
+  /** Students only. */
+  dailyGoal?: DailyGoal;
 }
+
+const GOALS: DailyGoal[] = [10, 20, 30];
 
 type Props = {
   /** The signed-in role, which sets the minimum password length (students 8, others 16). */
@@ -27,9 +31,86 @@ type Props = {
   onPasswordChanged?: (session: AuthView) => void;
 };
 
-/** The signed-in account's own settings: display name, password change and sign-out. Deep, photo-less, short. */
+/** The student's daily goal, saved as soon as it is chosen; apart from the name form in every way. */
+function GoalSetting({
+  current,
+  onSaved,
+}: {
+  /** The goal on the server; undefined while it loads. */
+  current: DailyGoal | undefined;
+  onSaved: () => void;
+}) {
+  const [choice, setChoice] = useState<DailyGoal | null>(null),
+    [error, setError] = useState(''),
+    [status, setStatus] = useState('');
+  const wanted = useRef<DailyGoal | null>(null),
+    saved = useRef<DailyGoal | null>(null),
+    saving = useRef(false),
+    mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => void (mounted.current = false);
+  }, []);
+
+  async function choose(goal: DailyGoal) {
+    setChoice(goal);
+    setError('');
+    setStatus('');
+    wanted.current = goal;
+    // One request at a time, so an older choice can never land after a newer one.
+    if (saving.current) return;
+    saving.current = true;
+    const session = csrfToken();
+    for (let sent: DailyGoal | null = null; sent !== wanted.current;) {
+      // Signed out meanwhile: a choice still waiting must not reach the next user's account.
+      if (!mounted.current && csrfToken() !== session) break;
+      sent = wanted.current;
+      try {
+        await api<MeAccount>('/me', { dailyGoal: sent }, undefined, 'PATCH');
+        saved.current = sent;
+        if (sent !== wanted.current) continue;
+        setStatus('Đã lưu mục tiêu.');
+        onSaved();
+      } catch (e) {
+        if (sent !== wanted.current) continue;
+        setChoice(saved.current);
+        setError((e as Error).message);
+      }
+    }
+    saving.current = false;
+  }
+
+  return (
+    <div className="account-goal">
+      <fieldset disabled={current === undefined}>
+        <legend>Mục tiêu mỗi ngày</legend>
+        {GOALS.map((goal) => (
+          <label key={goal}>
+            <input
+              type="radio"
+              name="daily-goal"
+              value={goal}
+              checked={(choice ?? current) === goal}
+              onChange={() => void choose(goal)}
+            />
+            {goal} câu
+          </label>
+        ))}
+      </fieldset>
+      {error && <ErrorNote message={error} />}
+      <p className="account-status" role="status">
+        {status}
+      </p>
+    </div>
+  );
+}
+
+/** The signed-in account's own settings: display name, daily goal (students), password change and sign-out. Deep, photo-less, short. */
 export function Account({ role, userId, onLogout, onSaved, onPasswordChanged }: Props) {
   const me = useMe<MeAccount>('/me', userId);
+  const student = role === 'student';
+  // Held here only so a saved goal refreshes what Home shows next.
+  const daily = useMe<MeDaily>('/me/daily', student ? userId : undefined);
   const [draft, setDraft] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
@@ -111,6 +192,15 @@ export function Account({ role, userId, onLogout, onSaved, onPasswordChanged }: 
       <p className="account-status" role="status">
         {status}
       </p>
+      {student && (!me.data || me.data.dailyGoal !== undefined) && (
+        <GoalSetting
+          current={me.data?.dailyGoal}
+          onSaved={() => {
+            me.refresh();
+            daily.refresh();
+          }}
+        />
+      )}
       <div className="account-actions">
         <button type="button" className="account-link" onClick={() => setChanging(true)}>
           <KeyRound size={18} aria-hidden="true" /> Đổi mật khẩu

@@ -1,0 +1,187 @@
+/*
+ * Daily goal, level and bonus quests.
+ * `.goal-bar` is shared with the round summary (ice): it uses inherited colour and tokens that
+ * hold on both surfaces. `.today` and `.quests` live on Home's deep water only.
+ */
+
+/* ---------- Goal bar: a short rope with a buoy, like the skill gauges ---------- */
+.goal-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  margin: 0;
+  color: inherit;
+}
+.goal-bar strong {
+  font-weight: 700;
+}
+.goal-bar-count {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.goal-bar-gauge {
+  position: relative;
+  flex: 1 1 96px;
+  height: 24px;
+  margin-inline: 11px;
+}
+.goal-bar-gauge::before,
+.goal-bar-gauge i {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  border-radius: 4px;
+  translate: 0 -50%;
+}
+.goal-bar-gauge::before {
+  right: 0;
+  height: 4px;
+  background: repeating-linear-gradient(90deg, currentColor 0 6px, transparent 6px 9px);
+  opacity: 0.35;
+}
+.goal-bar-gauge i {
+  width: calc(var(--fill, 0) * 100%);
+  height: 6px;
+  background: var(--action);
+}
+.goal-bar-gauge b {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--fill, 0) * 100%);
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  translate: -50% -50%;
+  background: linear-gradient(180deg, var(--ice-cap) 0 42%, var(--action) 42% 100%);
+  box-shadow: var(--shadow-buoy);
+}
+
+/* ---------- Home block ---------- */
+.today {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 1240px;
+  margin: var(--space-6) auto 0;
+  color: var(--deep-ink);
+  font-size: 0.9375rem;
+}
+/* Streak left, level right; when they do not fit side by side the level takes its own line. */
+.today-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-6);
+}
+.today p {
+  margin: 0;
+}
+.today-streak {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  color: var(--deep-muted);
+}
+.today-streak svg {
+  flex: none;
+  color: var(--action);
+}
+.today-streak strong,
+.today-level strong {
+  color: var(--deep-ink);
+  font-weight: 700;
+}
+.today-level {
+  color: var(--deep-muted);
+  font-variant-numeric: tabular-nums;
+}
+.today-level strong,
+.today-level span {
+  white-space: nowrap;
+}
+.today-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--deep-muted);
+}
+.today-note svg {
+  flex: none;
+  color: var(--deep-accent);
+}
+
+/* Bonus quests: a quiet text row, clearly below the goal and the main button. */
+.quests {
+  color: var(--deep-muted);
+  font-size: var(--text-sm);
+}
+.quests summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding-right: var(--space-2);
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.quests summary::-webkit-details-marker {
+  display: none;
+}
+.quests summary:hover {
+  color: var(--deep-ink);
+}
+.quests summary:focus-visible {
+  outline: 3px solid var(--deep-accent);
+  outline-offset: 2px;
+}
+.quests-mark {
+  flex: none;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.quests[open] .quests-mark {
+  transform: rotate(90deg);
+}
+.quests-count,
+.quests-state,
+.quests-points {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.quests ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.quests li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 2.5rem;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--deep-line);
+}
+.quests-label {
+  color: var(--deep-ink);
+}
+.quests-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.quests-state svg {
+  color: var(--deep-accent);
+}
+.quests-points {
+  text-align: right;
+}
+
+/* On wide screens the block keeps to a readable column at the left edge of the page. */
+.today > * {
+  max-width: 36rem;
+}

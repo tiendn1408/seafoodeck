@@ -4,7 +4,7 @@ import { Account } from './Account';
 import { TrialNudge } from './TrialNudge';
 import { clearMe } from './meStore';
 import PilotApp from '../pilot/PilotApp';
-import { setAuthRequiredHandler } from '../pilot/api';
+import { setAuthRequiredHandler, setCsrf } from '../pilot/api';
 import { disposeAll, sessionQueue } from './study/submitQueues';
 import { button, click, field, mount, setValue, submit, unmountAll } from './testDom';
 
@@ -225,6 +225,138 @@ describe('Account', () => {
     await tick();
     expect(clearMe).toHaveBeenCalled();
     expect(host.textContent).toContain('Học thử bằng mã mời');
+  });
+});
+
+describe('Account: daily goal', () => {
+  const LABELS = ['10 câu', '20 câu', '30 câu'];
+  const me = (extra: object = {}) => ({
+    username: 'lan.nguyen',
+    displayName: 'Lan',
+    role: 'student',
+    mustChangePassword: false,
+    dailyGoal: 10,
+    ...extra,
+  });
+  const chosen = (host: HTMLElement) => LABELS.filter((l) => field(host, l).checked);
+  const goals = () => patches().map((c) => JSON.parse(c.body!));
+  const dailyReads = () => calls.filter((c) => c.key === 'GET /me/daily').length;
+  /** PATCH answers held until released, one by one. */
+  function heldPatches() {
+    const held: ((r: Response) => void)[] = [];
+    routes['PATCH /me'] = () => new Promise<Response>((r) => held.push(r));
+    return async (status = 200, body: unknown = me()) => {
+      held.shift()!(new Response(JSON.stringify(body), { status }));
+      await tick();
+    };
+  }
+  beforeEach(() => {
+    let saved = 10;
+    routes['GET /me'] = () => json(me({ dailyGoal: saved }));
+    routes['PATCH /me'] = (init) => {
+      const body = JSON.parse(init!.body as string) as { dailyGoal?: number };
+      saved = body.dailyGoal ?? saved;
+      return json(me({ dailyGoal: saved }));
+    };
+  });
+
+  it('offers 10, 20 and 30 as one named radio group with the saved goal chosen', async () => {
+    const host = await account();
+    const group = host.querySelector('fieldset')!;
+    expect(group.querySelector('legend')?.textContent).toBe('Mục tiêu mỗi ngày');
+    const radios = [...group.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+    expect(radios.map((r) => r.closest('label')!.textContent)).toEqual(LABELS);
+    expect(new Set(radios.map((r) => r.name)).size).toBe(1);
+    expect(chosen(host)).toEqual(['10 câu']);
+  });
+
+  it('saves on change, confirms, and refreshes /me/daily', async () => {
+    const host = await account();
+    const before = dailyReads();
+    await click(field(host, '20 câu'));
+    await tick();
+    expect(goals()).toEqual([{ dailyGoal: 20 }]);
+    expect(chosen(host)).toEqual(['20 câu']);
+    expect(host.textContent).toContain('Đã lưu mục tiêu.');
+    expect(dailyReads()).toBe(before + 1);
+  });
+
+  it('a failed save brings the previous choice back with the error note', async () => {
+    const host = await account();
+    await click(field(host, '20 câu'));
+    await tick();
+    routes['PATCH /me'] = () => json({ message: 'Mất kết nối' }, 500);
+    await click(field(host, '30 câu'));
+    await tick();
+    expect(chosen(host)).toEqual(['20 câu']);
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Mất kết nối');
+    expect(host.textContent).not.toContain('Đã lưu mục tiêu.');
+  });
+
+  it('quick changes are sent one at a time and end on the last choice', async () => {
+    const release = heldPatches();
+    const host = await account();
+    await click(field(host, '20 câu'));
+    await click(field(host, '30 câu'));
+    await click(field(host, '10 câu'));
+    expect(goals()).toEqual([{ dailyGoal: 20 }]);
+    await release();
+    expect(host.textContent).not.toContain('Đã lưu mục tiêu.');
+    expect(goals()).toEqual([{ dailyGoal: 20 }, { dailyGoal: 10 }]);
+    expect(chosen(host)).toEqual(['10 câu']);
+    await release();
+    expect(goals()).toHaveLength(2);
+    expect(chosen(host)).toEqual(['10 câu']);
+    expect(host.textContent).toContain('Đã lưu mục tiêu.');
+  });
+
+  it('a failure of an overtaken change does not undo the newer one', async () => {
+    const release = heldPatches();
+    const host = await account();
+    await click(field(host, '20 câu'));
+    await click(field(host, '30 câu'));
+    await release(500, { message: 'Mất kết nối' });
+    expect(chosen(host)).toEqual(['30 câu']);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    await release();
+    expect(goals().at(-1)).toEqual({ dailyGoal: 30 });
+    expect(chosen(host)).toEqual(['30 câu']);
+  });
+
+  it('a choice still waiting is never sent with the next user’s session', async () => {
+    const release = heldPatches();
+    const host = await account();
+    await click(field(host, '20 câu'));
+    await click(field(host, '30 câu'));
+    unmountAll();
+    setCsrf('next-user');
+    await release();
+    expect(goals()).toEqual([{ dailyGoal: 20 }]);
+    setCsrf('');
+  });
+
+  it('keeps an unsaved name through a goal save, and the goal through a name save', async () => {
+    const host = await account();
+    setValue(field(host, 'Tên hiển thị'), 'Lan chưa lưu');
+    await click(field(host, '30 câu'));
+    await tick();
+    expect(field(host, 'Tên hiển thị').value).toBe('Lan chưa lưu');
+    await submit(host);
+    await tick();
+    expect(goals()).toEqual([{ dailyGoal: 30 }, { displayName: 'Lan chưa lưu' }]);
+    expect(chosen(host)).toEqual(['30 câu']);
+  });
+
+  it('managers and admins see no goal and never read /me/daily', async () => {
+    for (const role of ['manager', 'admin']) {
+      clearMe();
+      routes['GET /me'] = () => json(me({ role, dailyGoal: undefined }));
+      const host = await account({ role });
+      expect(host.querySelector('fieldset, input[type="radio"]')).toBeNull();
+      expect(host.textContent).not.toContain('Mục tiêu');
+      unmountAll();
+    }
+    expect(dailyReads()).toBe(0);
   });
 });
 

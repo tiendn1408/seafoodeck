@@ -117,6 +117,61 @@
   font-weight: 600;
 }
 
+.account-goal {
+  margin-top: var(--space-4);
+}
+.account-goal fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.account-goal legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.account-goal label {
+  display: flex;
+  flex: 1 1 84px; /* three across from 320px, wrapping for large text */
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--deep-line);
+  border-radius: var(--radius-sm);
+  background: var(--deep-surface);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.account-goal label:has(:checked) {
+  border-color: var(--deep-accent);
+}
+.account-goal label:has(:focus-visible) {
+  outline: 3px solid var(--deep-accent);
+  outline-offset: 2px;
+}
+.account-goal fieldset:disabled label {
+  color: var(--deep-muted);
+  cursor: progress;
+}
+.account-goal input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--deep-accent);
+  color-scheme: dark;
+}
+.account-goal .pilot-error {
+  margin: var(--space-3) 0 0;
+}
+
 .account-actions {
   display: flex;
   flex-wrap: wrap;
@@ -194,6 +249,10 @@
 }
 .account-form input:focus-visible {
   outline-offset: 0;
+}
+/* The whole choice carries the ring. */
+.account-goal input:focus-visible {
+  outline: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
