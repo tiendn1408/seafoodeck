@@ -15,6 +15,7 @@ import { EXTERNAL_ID_PATTERN } from './import-state';
 import { practiceOf } from './availability';
 import { imageQuizChoices, playableCasesWhere, playableWhere } from './quiz-media';
 import { buildLookalikeIndex, lookalikeChoices, type LookalikeIndex } from './lookalike';
+import { validateCites, validateHsForms, type Cites, type HsForm } from './trade';
 import { groupTotals, summarizeOverview, toOverviewRow, type GroupTotals } from './overview';
 
 export const kinds = ['vi', 'en', 'ja', 'scientific'] as const;
@@ -63,6 +64,8 @@ export interface ItemData {
   };
   hsHints?: { state: string; labelVi: string; hs6: string }[];
   confusableWith?: string[];
+  hsForms?: HsForm[];
+  cites?: Cites;
   provenance?: Provenance;
 }
 export type Provenance = {
@@ -83,6 +86,8 @@ export const extendedKeys: readonly string[] = [
   'marketPrice',
   'hsHints',
   'confusableWith',
+  'hsForms',
+  'cites',
   'provenance',
 ];
 const rarities = ['common', 'uncommon', 'rare', 'legendary'];
@@ -125,6 +130,8 @@ function validateExtended(row: Record<string, unknown>) {
       ))
   )
     bad('hsHints');
+  if (has('hsForms')) validateHsForms(row.hsForms);
+  if (has('cites')) validateCites(row.cites);
   if (has('confusableWith')) {
     const c = row.confusableWith;
     const ids = Array.isArray(c) ? c.map((v) => (typeof v === 'string' ? v.trim() : '')) : [];
