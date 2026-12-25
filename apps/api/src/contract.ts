@@ -106,6 +106,31 @@ export class StepResultResponse {
   @ApiProperty({ description: 'Every guide step of the case is committed.' })
   allCommitted!: boolean;
 }
+export class BoardPickResponse {
+  @ApiProperty() left!: string;
+  @ApiProperty() correct!: boolean;
+}
+export class BoardResponse {
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: { type: 'string' },
+    description: 'Solved pairs only: left id to right id.',
+  })
+  solved!: Record<string, string>;
+  @ApiProperty({
+    type: [BoardPickResponse],
+    description: 'Every pick in order; the first pick of a left id is the one that counts.',
+  })
+  picks!: BoardPickResponse[];
+}
+export class PairResultResponse {
+  @ApiProperty() left!: string;
+  @ApiProperty() right!: string;
+  @ApiProperty() correct!: boolean;
+  @ApiProperty({ type: BoardResponse }) board!: BoardResponse;
+  @ApiProperty({ description: 'Every left is solved: submit `{ board: true }` to close the leg.' })
+  allSolved!: boolean;
+}
 export class PointsResponse {
   @ApiProperty({ description: '10 for a correct answer, else 0.' }) base!: number;
   @ApiProperty({
@@ -243,6 +268,13 @@ export class QuestionResponse {
       'HS guide steps: committed steps with feedback, then the current step without answers.',
   })
   steps?: StepResponse[];
+  @ApiProperty({
+    type: BoardResponse,
+    required: false,
+    description:
+      'Match questions graded pair by pair. Legs of one round share left ids; a right option may belong to no left.',
+  })
+  board?: BoardResponse;
 }
 export class SessionClockResponse {
   @ApiProperty({

@@ -24,6 +24,9 @@ const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 export interface Spec {
   id: string;
   vi: string;
+  /** Default `en <id>` and `ja <id>`. */
+  en?: string;
+  ja?: string;
   family?: string;
   scientific?: string;
   image?: boolean;
@@ -35,8 +38,8 @@ export interface Spec {
 function row(s: Spec) {
   const names = [
     { kind: 'vi', label: s.vi },
-    { kind: 'en', label: `en ${s.id}` },
-    { kind: 'ja', label: `ja ${s.id}` },
+    { kind: 'en', label: s.en ?? `en ${s.id}` },
+    { kind: 'ja', label: s.ja ?? `ja ${s.id}` },
     { kind: 'scientific', label: s.scientific ?? `Genus${s.id} species` },
   ];
   const audioMedia = s.audio
@@ -148,6 +151,8 @@ export function harness(specs: Spec[], wrong = false) {
   /** How often an answer read the day's log to evaluate marks. */
   const reads = { log: 0 };
   let n = 0;
+  const questionIndex = (id: string, sessionId: string) =>
+    id.startsWith(`${sessionId}-q`) ? Number(id.slice(sessionId.length + 2)) : -1;
   const attempt = {
     create: async ({ data }: { data: StoredAttempt }) => {
       if (attempts.some((a) => a.questionId === data.questionId))
@@ -297,9 +302,9 @@ export function harness(specs: Spec[], wrong = false) {
         });
         return { id };
       },
-      findFirst: async ({ where }: { where: { id: string } }) => {
+      findFirst: async ({ where }: { where: { id: string; actorId?: string } }) => {
         const s = sessions.get(where.id);
-        if (!s) return null;
+        if (!s || (where.actorId && where.actorId !== s.data.actorId)) return null;
         return {
           id: where.id,
           actorId: 'a1',
@@ -328,6 +333,19 @@ export function harness(specs: Spec[], wrong = false) {
       delete: async ({ where }: { where: { id: string } }) => sessions.delete(where.id),
     },
     question: {
+      findFirst: async ({ where }: { where: { id: string; sessionId: string } }) => {
+        const i = questionIndex(where.id, where.sessionId);
+        const q = sessions.get(where.sessionId)?.qs[i];
+        if (!q) return null;
+        const attempt = attempts.find((a) => a.questionId === where.id) ?? null;
+        return { id: where.id, sessionId: where.sessionId, private: clone(q), attempt };
+      },
+      update: async ({ where, data }: { where: { id: string }; data: { private: unknown } }) => {
+        const sessionId = where.id.replace(/-q\d+$/, '');
+        sessions.get(sessionId)!.qs[questionIndex(where.id, sessionId)] = clone(
+          data.private,
+        ) as PrivateQuestion;
+      },
       updateMany: async ({ where }: { where: { id: string; sessionId: string } }) => {
         const s = sessions.get(where.sessionId);
         if (!s || s.shown.has(where.id)) return { count: 0 };

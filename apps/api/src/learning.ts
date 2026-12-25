@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { AuthSession, Prisma } from './generated/prisma/client';
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { Db } from './db';
 import { Catalog, Kind } from './catalog';
 import { Media } from './media';
@@ -43,6 +43,19 @@ import {
   type Clock,
 } from './session-clock';
 import { afterAnswer, clipUserAgent } from './session-log';
+import { shuffled } from './shuffle';
+import {
+  allSolved,
+  applyPick,
+  BOARD_SPECIES,
+  boardQuestion,
+  boardView,
+  firstPicks,
+  LEGS,
+  type BoardView,
+  type PrivateBoard,
+} from './match-board';
+export { shuffled };
 type Option = { id: string; label: string };
 /** A guide step in a question's private JSON; `picked` is the learner's first, final pick. */
 export interface PrivateStep {
@@ -69,6 +82,13 @@ export interface StepResult {
   trap?: string;
   allCommitted: boolean;
 }
+export interface PairResult {
+  left: string;
+  right: string;
+  correct: boolean;
+  board: BoardView;
+  allSolved: boolean;
+}
 export interface PrivateQuestion {
   type: string;
   targetId: string;
@@ -91,18 +111,12 @@ export interface PrivateQuestion {
   followUpRequiredFor?: string;
   catalog?: string;
   steps?: PrivateStep[];
+  /** A match question graded pair by pair; absent on a match answered with all pairs at once. */
+  board?: PrivateBoard;
   /** A learner's own quick round: per-question limit (null = untimed). Absent in review. */
   quick?: { limitMs: number | null };
   /** Secondary names by option id; shown only once the question has a graded result. */
   optionNames?: Record<string, { vi?: string; en?: string; ja?: string }>;
-}
-export function shuffled<T>(rows: T[]) {
-  const result = [...rows];
-  for (let i = result.length - 1; i > 0; i--) {
-    const j = randomInt(i + 1);
-    [result[i], result[j]] = [result[j], result[i]];
-  }
-  return result;
 }
 export function pickPool(ids: string[], focusId: string | undefined, size = 100): string[] {
   const focus = focusId && ids.includes(focusId) ? focusId : undefined;
@@ -253,6 +267,14 @@ export function grade(q: PrivateQuestion, answer: Record<string, unknown>) {
       throw new BadRequestException('Chỉ câu đoán hình có thể hết giờ.');
     return { answered: true, skipped: false, correct: false, selfRated: false };
   }
+  if (answer.board === true && !q.board)
+    throw new BadRequestException('Câu này không ghép từng cặp.');
+  if (q.board) {
+    if (answer.board !== true) throw new BadRequestException('Bảng này ghép từng cặp.');
+    if (!allSolved(q.pairs!, q.board.picks)) throw new BadRequestException('Cần ghép đủ các cặp.');
+    const correct = [...firstPicks(q.board.picks).values()].every(Boolean);
+    return { answered: true, skipped: false, correct, selfRated: false };
+  }
   if (q.type === 'flashcard') {
     if (!['known', 'again'].includes(String(answer.rating)))
       throw new BadRequestException('Cần tự đánh giá thẻ.');
@@ -332,6 +354,22 @@ async function contentVersions(
   }
   return versions;
 }
+/** Pairs of a graded match with their result; a board counts the first pick, in left order. */
+function matchItems(q: PrivateQuestion, answer: Record<string, unknown>) {
+  if (q.board) {
+    const first = firstPicks(q.board.picks);
+    return q.left!.map((l) => ({
+      targetId: q.targets![l.id],
+      label: l.label,
+      correct: first.get(l.id) === true,
+    }));
+  }
+  return Object.entries(q.pairs!).map(([left, right]) => ({
+    targetId: q.targets![left],
+    label: q.left?.find((o) => o.id === left)?.label,
+    correct: (answer.pairs as Record<string, string>)[left] === right,
+  }));
+}
 /** Counts a newly stored attempt in the session's log; sessions started before the log have none. */
 async function logAnswer(
   tx: Prisma.TransactionClient,
@@ -397,7 +435,11 @@ export class Learning {
     limit = 8,
     timed = false,
     userAgent?: string | string[],
+    board = false,
   ) {
+    // Review takes the flag too, but still builds its matches without boards.
+    if (board && mode !== 'match' && mode !== 'review')
+      throw new BadRequestException('Chỉ bài Ghép tên và Ôn tập có bảng ghép từng cặp.');
     const built = await this.build(
       actor,
       mode,
@@ -410,6 +452,7 @@ export class Learning {
       limit,
       timed,
       mode !== 'review' && !reviewOf,
+      board && mode === 'match',
     );
     const userId = studentId(actor);
     if (userId) {
@@ -466,6 +509,7 @@ export class Learning {
     limit: number,
     timed: boolean,
     own: boolean,
+    board = false,
   ): Promise<{ id: string; timeBudgetMs: number | null; questionCount: number }> {
     if (
       !['flashcard', 'match', 'image', 'lookalike', 'hs', 'full', 'review', 'listening'].includes(
@@ -613,7 +657,30 @@ export class Learning {
             explanation: 'Tự đánh giá, không tính vào tỷ lệ chấm tự động.',
           });
         }
-      if (mode === 'match' || mode === 'full') {
+      if (board) {
+        const distinct = distinctNames(
+          [selected, ...shuffled(rows.filter((r) => r.id !== selected.id))],
+          (r) => ['vi', ...LEGS].map((k) => label(r, k)),
+        );
+        const chosen = distinct.slice(0, BOARD_SPECIES);
+        if (chosen.length < ROUND_MIN)
+          throw new BadRequestException('Chưa đủ 3 cặp tên không mơ hồ.');
+        const species = chosen.map((r) => ({
+          itemId: r.itemId,
+          leftId: randomUUID(),
+          vi: label(r, 'vi'),
+          names: {
+            en: label(r, 'en'),
+            ja: label(r, 'ja'),
+            scientific: label(r, 'scientific'),
+          },
+        }));
+        const spare = distinct.slice(BOARD_SPECIES);
+        LEGS.forEach((k, leg) => {
+          const decoys = spare.length ? [label(spare[leg % spare.length], k)] : [];
+          questions.push(boardQuestion(k, species, decoys));
+        });
+      } else if (mode === 'match' || mode === 'full') {
         const chosen = distinctNames(
           [selected, ...shuffled(rows.filter((r) => r.id !== selected.id))],
           (r) => [label(r, 'vi'), label(r, kind)],
@@ -929,6 +996,7 @@ export class Learning {
             unavailable,
             result: row.attempt?.result,
             ...(q.steps?.length ? { steps: viewSteps(q.steps, !!row.attempt) } : {}),
+            ...(q.board ? { board: boardView(q.board.picks) } : {}),
           };
         }),
       ),
@@ -1018,6 +1086,56 @@ export class Learning {
             step: n,
             ...stepFeedback(step),
             allCommitted: q.steps.every((st) => st.picked),
+          };
+        },
+        { isolationLevel: 'Serializable' },
+      ),
+    );
+    await this.touchLog(s.id, this.now());
+    return result;
+  }
+  /**
+   * Grades one pair of a board. Every new pick is kept in order and never changed, so the first
+   * pick of a species stays its result; a resent pair answers the same. A pair that clashes with a
+   * solved one is a 409, and so is any pair once the leg has its attempt.
+   */
+  async pickPair(
+    actor: AuthSession,
+    sessionId: string,
+    questionId: string,
+    left: string,
+    right: string,
+  ): Promise<PairResult> {
+    const s = await this.session(actor, sessionId);
+    if (!s.questions.some((q) => q.id === questionId)) throw new NotFoundException();
+    const result = await withSerializableRetry(() =>
+      this.db.$transaction(
+        async (tx) => {
+          const row = await tx.question.findFirst({
+            where: { id: questionId, sessionId: s.id },
+            include: { attempt: true },
+          });
+          if (!row) throw new NotFoundException();
+          const q = row.private as unknown as PrivateQuestion;
+          if (!q.board) throw new BadRequestException('Câu này không ghép từng cặp.');
+          if (row.attempt) throw new ConflictException('Câu đã nộp; không ghép thêm.');
+          if (!q.left!.some((o) => o.id === left) || !q.right!.some((o) => o.id === right))
+            throw new BadRequestException('Lựa chọn không thuộc câu hỏi.');
+          const pick = applyPick(q.pairs!, q.board.picks, left, right);
+          if (pick.status === 'conflict') throw new ConflictException('Tên này đã được ghép.');
+          if (pick.status === 'recorded') {
+            q.board.picks = pick.picks;
+            await tx.question.update({
+              where: { id: questionId },
+              data: { private: JSON.parse(JSON.stringify(q)) as Prisma.InputJsonValue },
+            });
+          }
+          return {
+            left,
+            right,
+            correct: pick.correct,
+            board: boardView(pick.picks),
+            allSolved: allSolved(q.pairs!, pick.picks),
           };
         },
         { isolationLevel: 'Serializable' },
@@ -1159,15 +1277,7 @@ export class Learning {
         : timedOut
           ? `${TIMEOUT_EXPLANATION} ${q.explanation}`.trim()
           : q.explanation,
-      ...(q.type === 'match' && !scored.skipped
-        ? {
-            items: Object.entries(q.pairs!).map(([left, right]) => ({
-              targetId: q.targets![left],
-              label: q.left?.find((o) => o.id === left)?.label,
-              correct: (answer.pairs as Record<string, string>)[left] === right,
-            })),
-          }
-        : {}),
+      ...(q.type === 'match' && !scored.skipped ? { items: matchItems(q, answer) } : {}),
       ...(!scored.skipped
         ? { source: q.source, correctOption: q.correct, correctPairs: q.pairs, reveal: q.reveal }
         : {}),

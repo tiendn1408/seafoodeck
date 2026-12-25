@@ -47,6 +47,7 @@ import {
   ScoreResponse,
   RevealResponse,
   SessionSummaryResponse,
+  PairResultResponse,
   StepResultResponse,
   SessionClockResponse,
 } from './contract';
@@ -96,6 +97,14 @@ class StartDto {
   @IsOptional()
   @IsBoolean()
   timed?: boolean;
+  @ApiProperty({
+    required: false,
+    description:
+      'Match and review modes only (400 otherwise). Match: three legs (en, ja, scientific) over the same species, graded pair by pair. Review: accepted, no effect yet.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  board?: boolean;
 }
 class AnswerDto {
   @ApiProperty() @IsString() @MaxLength(100) key!: string;
@@ -103,6 +112,10 @@ class AnswerDto {
 }
 class StepDto {
   @ApiProperty() @IsString() @MaxLength(100) optionId!: string;
+}
+class PairDto {
+  @ApiProperty() @IsString() @MaxLength(100) left!: string;
+  @ApiProperty() @IsString() @MaxLength(100) right!: string;
 }
 class PublishDto {
   @ApiProperty({ type: [String] })
@@ -201,6 +214,8 @@ export class LearningController {
       dto.limit,
       dto.timed === true,
       req.headers['user-agent'],
+      // Only sent when asked for: a start without it is the same call as before.
+      ...(dto.board === true ? ([true] as const) : []),
     );
   }
   @ApiOkResponse({ type: GameResponse })
@@ -258,6 +273,19 @@ export class LearningController {
       /^\d{1,2}$/.test(n) ? Number(n) : NaN,
       dto.optionId,
     );
+  }
+  @ApiCreatedResponse({ type: PairResultResponse })
+  @ApiConflictResponse({
+    description: 'The pair clashes with a solved one, or the question was already submitted.',
+  })
+  @Post('sessions/:id/questions/:qid/pairs')
+  pair(
+    @Req() req: ActorRequest,
+    @Param('id') id: string,
+    @Param('qid') qid: string,
+    @Body() dto: PairDto,
+  ) {
+    return this.learning.pickPair(req.actor, id, qid, dto.left, dto.right);
   }
 }
 @ApiTags('Admin')

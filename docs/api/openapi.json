@@ -718,6 +718,62 @@
         ]
       }
     },
+    "/api/v1/learning/sessions/{id}/questions/{qid}/pairs": {
+      "post": {
+        "operationId": "LearningController_pair",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "qid",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairResultResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The pair clashes with a solved one, or the question was already submitted."
+          }
+        },
+        "security": [
+          {
+            "seafoodeck_session": []
+          }
+        ],
+        "tags": [
+          "Learning"
+        ]
+      }
+    },
     "/api/v1/me/home": {
       "get": {
         "operationId": "MeProgressController_home",
@@ -2998,6 +3054,10 @@
           "timed": {
             "type": "boolean",
             "description": "Image, lookalike and listening modes: run the server clock (10 s per question). Ignored for other modes."
+          },
+          "board": {
+            "type": "boolean",
+            "description": "Match and review modes only (400 otherwise). Match: three legs (en, ja, scientific) over the same species, graded pair by pair. Review: accepted, no effect yet."
           }
         },
         "required": [
@@ -3292,6 +3352,44 @@
           "options"
         ]
       },
+      "BoardPickResponse": {
+        "type": "object",
+        "properties": {
+          "left": {
+            "type": "string"
+          },
+          "correct": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "left",
+          "correct"
+        ]
+      },
+      "BoardResponse": {
+        "type": "object",
+        "properties": {
+          "solved": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Solved pairs only: left id to right id."
+          },
+          "picks": {
+            "description": "Every pick in order; the first pick of a left id is the one that counts.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardPickResponse"
+            }
+          }
+        },
+        "required": [
+          "solved",
+          "picks"
+        ]
+      },
       "QuestionResponse": {
         "type": "object",
         "properties": {
@@ -3374,6 +3472,14 @@
             "items": {
               "$ref": "#/components/schemas/StepResponse"
             }
+          },
+          "board": {
+            "description": "Match questions graded pair by pair. Legs of one round share left ids; a right option may belong to no left.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BoardResponse"
+              }
+            ]
           }
         },
         "required": [
@@ -3569,6 +3675,49 @@
           "correct",
           "correctOption",
           "allCommitted"
+        ]
+      },
+      "PairDto": {
+        "type": "object",
+        "properties": {
+          "left": {
+            "type": "string"
+          },
+          "right": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "left",
+          "right"
+        ]
+      },
+      "PairResultResponse": {
+        "type": "object",
+        "properties": {
+          "left": {
+            "type": "string"
+          },
+          "right": {
+            "type": "string"
+          },
+          "correct": {
+            "type": "boolean"
+          },
+          "board": {
+            "$ref": "#/components/schemas/BoardResponse"
+          },
+          "allSolved": {
+            "type": "boolean",
+            "description": "Every left is solved: submit `{ board: true }` to close the leg."
+          }
+        },
+        "required": [
+          "left",
+          "right",
+          "correct",
+          "board",
+          "allSolved"
         ]
       },
       "MeMasteryEntryResponse": {
