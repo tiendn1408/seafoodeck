@@ -80,7 +80,7 @@ test('the deck, then its groups in order; a group without species is not listed'
       species: 14,
       flashcard: 9,
       match: 5,
-      quiz: { mix: 10, photo: 7, name: 10 },
+      quiz: { mix: 10, photo: 7, name: 10, mixPhotos: 5 },
       lookalike: 7,
       hs: 3,
       listening: {
@@ -94,7 +94,7 @@ test('the deck, then its groups in order; a group without species is not listed'
       species: 9,
       flashcard: 9,
       match: 5,
-      quiz: { mix: 9, photo: 0, name: 9 },
+      quiz: { mix: 9, photo: 0, name: 9, mixPhotos: 2 },
       lookalike: 0,
       hs: 3,
       listening: { en: device(9), ja: device(9), scientific: device(9) },
@@ -104,7 +104,7 @@ test('the deck, then its groups in order; a group without species is not listed'
       species: 4,
       flashcard: 9,
       match: 4,
-      quiz: { mix: 4, photo: 4, name: 4 },
+      quiz: { mix: 4, photo: 4, name: 4, mixPhotos: 2 },
       lookalike: 4,
       hs: 0,
       listening: { en: { count: 4, voice: 'recording' }, ja: device(4), scientific: device(4) },
@@ -113,7 +113,7 @@ test('the deck, then its groups in order; a group without species is not listed'
 });
 
 test('an empty deck and a group of two', async () => {
-  const none = { mix: 0, photo: 0, name: 0 };
+  const none = { mix: 0, photo: 0, name: 0, mixPhotos: 0 };
   const [empty, ...rest] = await setup([]).practice();
   assert.deepEqual([empty.species, empty.flashcard, empty.match, empty.hs], [0, 0, 0, 0]);
   assert.deepEqual([empty.quiz, rest], [none, []]);

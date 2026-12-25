@@ -1,3 +1,4 @@
+import { nameKey } from './distinct';
 import { imageQuizChoices, usableImage, type ImageAsset } from './quiz-media';
 
 export interface LookalikeRow {
@@ -8,8 +9,6 @@ export interface LookalikeRow {
   names: { kind: string; label: string }[];
 }
 
-const norm = (s: string) => s.normalize('NFKC').trim().toLocaleLowerCase();
-
 function field(data: unknown, key: string): unknown {
   return typeof data === 'object' && data !== null
     ? (data as Record<string, unknown>)[key]
@@ -18,7 +17,7 @@ function field(data: unknown, key: string): unknown {
 
 function family(row: LookalikeRow): string {
   const v = field(row.data, 'family');
-  return typeof v === 'string' ? norm(v) : '';
+  return typeof v === 'string' ? nameKey(v) : '';
 }
 
 function curated(row: LookalikeRow): Set<string> {
@@ -32,11 +31,11 @@ function curated(row: LookalikeRow): Set<string> {
 
 function genus(row: LookalikeRow): string {
   const sci = row.names.find((n) => n.kind === 'scientific')?.label ?? '';
-  return norm(sci).split(/\s+/)[0] ?? '';
+  return nameKey(sci).split(/\s+/)[0] ?? '';
 }
 
 function viName(row: LookalikeRow): string {
-  return norm(row.names.find((n) => n.kind === 'vi')?.label ?? '');
+  return nameKey(row.names.find((n) => n.kind === 'vi')?.label ?? '');
 }
 
 export interface LookalikeIndex<T extends LookalikeRow> {

@@ -4,7 +4,6 @@ import { buildLookalikeIndex } from './lookalike';
 import { LEGS } from './match-board';
 import {
   hsCount,
-  openSize,
   planFlashcards,
   planImages,
   planListening,
@@ -12,6 +11,7 @@ import {
   type PlanRow,
 } from './round-plans';
 import type { Lang } from './quiz';
+import { openSize } from './rounds';
 
 interface Over {
   vi?: string;

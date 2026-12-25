@@ -5,10 +5,9 @@
 import { GROUPS, inGroup, type Group } from './groups';
 import type { LookalikeIndex } from './lookalike';
 import { BOARD_SPECIES, LEGS } from './match-board';
-import { quizCount, type Ask, type Lang } from './quiz';
+import { quizCounts, type Ask, type Lang } from './quiz';
 import {
   hsCount,
-  openSize,
   planFlashcards,
   planImages,
   planListening,
@@ -16,7 +15,7 @@ import {
   type HsCase,
   type PlanRow,
 } from './round-plans';
-import { FLASHCARD_SPECIES, QUICK_ROUND_MAX } from './rounds';
+import { FLASHCARD_SPECIES, openSize, QUICK_ROUND_MAX } from './rounds';
 
 export interface Scope {
   /** Null for the whole deck. */
@@ -26,7 +25,8 @@ export interface Scope {
   flashcard: number;
   /** Species on the board. Here and below, 0 means a start is refused. */
   match: number;
-  quiz: Record<Ask, number>;
+  /** `mixPhotos`: photo questions among those of `mix`. */
+  quiz: Record<Ask, number> & { mixPhotos: number };
   lookalike: number;
   hs: number;
   /** `voice` is what the round would play; whether a device can speak is for the web to find out. */
@@ -46,7 +46,8 @@ export function practiceOf<R extends PlanRow>(
   const order = 'fixed' as const;
   const scope = (group: Group | null, candidates: R[]): Scope => {
     const from = { candidates, pool: rows, internal, order };
-    const quiz = (ask: Ask) => quizCount(candidates, rows, ask, internal);
+    const quiz = (ask: Ask) => quizCounts(candidates, rows, ask, internal);
+    const mix = quiz('mix');
     const listening = (kind: Lang) => {
       const { voice, round } = planListening({ ...from, kind, max: QUICK_ROUND_MAX });
       return { count: openSize(round), voice };
@@ -57,7 +58,12 @@ export function practiceOf<R extends PlanRow>(
       species: candidates.length,
       flashcard: planFlashcards(candidates.slice(0, FLASHCARD_SPECIES)).length,
       match: openSize(planMatch({ ...from, kinds: LEGS, max: BOARD_SPECIES }).species),
-      quiz: { mix: quiz('mix'), photo: quiz('photo'), name: quiz('name') },
+      quiz: {
+        mix: mix.size,
+        photo: quiz('photo').size,
+        name: quiz('name').size,
+        mixPhotos: mix.photos,
+      },
       lookalike: openSize(planImages({ ...from, max: QUICK_ROUND_MAX, lookalike })),
       hs: hsCount(cases.filter((c) => ids.has(c.revisionId))),
       listening: {

@@ -65,6 +65,8 @@ export class QuizCountsResponse {
   @Count() mix!: number;
   @Count() photo!: number;
   @Count() name!: number;
+  @Count('Photo questions among those of `mix`; they need fewer photos than a `photo` round.')
+  mixPhotos!: number;
 }
 export class ListeningCountResponse {
   @Count() count!: number;

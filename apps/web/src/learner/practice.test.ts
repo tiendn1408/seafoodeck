@@ -17,7 +17,7 @@ const scope = (extra: Partial<Scope> = {}): Scope => ({
   species: 41,
   flashcard: 9,
   match: 5,
-  quiz: { mix: 8, photo: 7, name: 8 },
+  quiz: { mix: 8, photo: 7, name: 8, mixPhotos: 4 },
   lookalike: 6,
   hs: 4,
   listening: { en: heard(8, 'recording'), ja: heard(7), scientific: heard(6) },
@@ -28,7 +28,7 @@ const pair = scope({
   species: 2,
   flashcard: 6,
   match: 0,
-  quiz: { mix: 0, photo: 0, name: 0 },
+  quiz: { mix: 0, photo: 0, name: 0, mixPhotos: 0 },
   lookalike: 0,
   hs: 0,
   listening: { en: heard(0), ja: heard(0), scientific: heard(0) },
@@ -92,7 +92,7 @@ describe('tileState', () => {
   });
 
   it('without photos the quiz asks by name, and Dễ nhầm waits for photos', () => {
-    const none = scope({ quiz: { mix: 8, photo: 0, name: 8 }, lookalike: 0 });
+    const none = scope({ quiz: { mix: 8, photo: 0, name: 8, mixPhotos: 0 }, lookalike: 0 });
     expect(tileState('quiz', none, how)).toEqual({
       open: true,
       count: '8 câu',
@@ -105,6 +105,14 @@ describe('tileState', () => {
     expect(tileState('lookalike', scope({ lookalike: 0, group: 'fish' }), how).note).toBe(
       'Nhóm này chưa đủ loài họ hàng có ảnh.',
     );
+  });
+
+  it('one or two photos: the mix says it holds photo questions, though Nhìn hình is closed', () => {
+    const few = scope({ quiz: { mix: 8, photo: 0, name: 8, mixPhotos: 1 }, lookalike: 0 });
+    expect(tileState('quiz', few, how).note).toBe('Nhìn hình hoặc nhìn tên, chọn tên đúng.');
+    // For the note only: the styles and Dễ nhầm still go by the photo round.
+    expect(asksOffered(few)).toBe(false);
+    expect(tileState('lookalike', few, how).note).toBe('Bộ nội dung này chưa đủ ảnh nhận diện.');
   });
 
   it('names that clash are the reason when another game has enough species', () => {
@@ -140,9 +148,9 @@ describe('question styles', () => {
     expect(asksOffered(scope())).toBe(true);
     expect(shownAsk(scope(), 'photo')).toBe('photo');
     for (const quiz of [
-      { mix: 8, photo: 0, name: 8 },
-      { mix: 8, photo: 8, name: 0 },
-      { mix: 0, photo: 0, name: 0 },
+      { mix: 8, photo: 0, name: 8, mixPhotos: 0 },
+      { mix: 8, photo: 8, name: 0, mixPhotos: 1 },
+      { mix: 0, photo: 0, name: 0, mixPhotos: 0 },
     ]) {
       expect(asksOffered(scope({ quiz }))).toBe(false);
       for (const ask of ['mix', 'photo', 'name'] as const)

@@ -11,7 +11,7 @@ import { hasLookalikes, lookalikeSiblingGroups, type LookalikeIndex } from './lo
 import { LEGS } from './match-board';
 import { byId, type Lang, type Order, type QuizAsset, type QuizRow } from './quiz';
 import { byFile, imageQuizChoices, usableAudio, usableImage } from './quiz-media';
-import { OPTION_COUNT, ROUND_MIN } from './rounds';
+import { openSize, OPTION_COUNT, ROUND_MIN } from './rounds';
 import { shuffled } from './shuffle';
 
 export type PlanAsset = QuizAsset & { nameKind?: string | null };
@@ -29,9 +29,6 @@ interface Input<R> {
   /** A species the round must start with. */
   first?: R;
 }
-
-/** Size of a round as a start sees it: a shorter one than ROUND_MIN does not open. */
-export const openSize = (round: unknown[]) => (round.length < ROUND_MIN ? 0 : round.length);
 
 export const labelOf = (r: { names: { kind: string; label: string }[] }, kind: string) =>
   r.names.find((n) => n.kind === kind)!.label;
@@ -181,21 +178,13 @@ export function planImages<R extends PlanRow>({
   internal,
   max,
   order,
-  first,
   lookalike,
-}: Input<R> & { pool: R[]; internal: boolean; lookalike?: LookalikeIndex<R> }): {
+}: Omit<Input<R>, 'first'> & { pool: R[]; internal: boolean; lookalike?: LookalikeIndex<R> }): {
   target: R;
   asset: AssetOf<R>;
   options: R[];
 }[] {
-  const rows = [
-    ...(first ? [first] : []),
-    ...arranged(
-      candidates.filter((r) => r.id !== first?.id),
-      order,
-    ),
-  ];
-  const shown = rows.flatMap((row) => {
+  const shown = arranged(candidates, order).flatMap((row) => {
     const media: { asset: AssetOf<R> }[] = row.media.filter((m) => usableImage(m.asset, internal));
     if (!media.length || (lookalike && !hasLookalikes(row, lookalike.pool, lookalike))) return [];
     media.sort((a, b) => byFile(a.asset, b.asset));

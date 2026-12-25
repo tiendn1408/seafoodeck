@@ -37,7 +37,10 @@ export interface Scope {
   /** Species on the board. */
   match: number;
   /** Here and below: questions (HS: cases). */
-  quiz: Record<Ask, number>;
+  quiz: Record<Ask, number> & {
+    /** Photo questions among those of `mix`: some even when `photo` is closed. */
+    mixPhotos: number;
+  };
   lookalike: number;
   hs: number;
   /** `device`: without recordings, this device needs a voice for the language. */

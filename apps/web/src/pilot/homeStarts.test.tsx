@@ -16,7 +16,7 @@ const scope = (group: string | null) => ({
   species: 4,
   flashcard: 9,
   match: 4,
-  quiz: { mix: 4, photo: 4, name: 4 },
+  quiz: { mix: 4, photo: 4, name: 4, mixPhotos: 2 },
   lookalike: 4,
   hs: 3,
   listening,

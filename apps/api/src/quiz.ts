@@ -15,7 +15,7 @@ import {
 import { nameKey } from './distinct';
 import { groupOf, type Group } from './groups';
 import { byFile, imageQuizChoices, usableImage, type ImageAsset } from './quiz-media';
-import { OPTION_COUNT, QUICK_ROUND_MAX, ROUND_MIN } from './rounds';
+import { openSize, OPTION_COUNT, OPTION_MIN, QUICK_ROUND_MAX } from './rounds';
 import { shuffled } from './shuffle';
 
 export type Ask = 'mix' | 'photo' | 'name';
@@ -56,8 +56,6 @@ export interface QuizInput<R> {
 }
 
 const LANGS: readonly Lang[] = ['en', 'ja', 'scientific'];
-/** Fewer options than this make no question. */
-const OPTION_MIN = 3;
 const PHOTO_FORMS: readonly QuizForm[] = (['vi', ...LANGS] as const).map((answer) => ({
   ask: 'photo',
   answer,
@@ -408,20 +406,25 @@ export function planQuiz<R extends QuizRow>(
   return reshuffled(fixed);
 }
 
-/** Size of the round the fixed order gives; 0 when below `ROUND_MIN`. */
+/** Size of the round the fixed order gives and its photo questions; both 0 when it is too short. */
+export function quizCounts<R extends QuizRow>(
+  candidates: R[],
+  pool: R[],
+  ask: Ask,
+  internal: boolean,
+): { size: number; photos: number } {
+  const max = QUICK_ROUND_MAX;
+  const round = planQuiz({ candidates, pool, ask, internal, max, order: 'fixed' });
+  const size = openSize(round);
+  return { size, photos: size && round.filter(({ form }) => form.ask === 'photo').length };
+}
+
+/** Only the size. */
 export function quizCount<R extends QuizRow>(
   candidates: R[],
   pool: R[],
   ask: Ask,
   internal: boolean,
 ): number {
-  const { length } = planQuiz({
-    candidates,
-    pool,
-    ask,
-    internal,
-    max: QUICK_ROUND_MAX,
-    order: 'fixed',
-  });
-  return length < ROUND_MIN ? 0 : length;
+  return quizCounts(candidates, pool, ask, internal).size;
 }

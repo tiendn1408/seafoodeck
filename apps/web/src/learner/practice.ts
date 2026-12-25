@@ -44,7 +44,7 @@ function facts(mode: PracticeMode, scope: Scope, ask: Ask, kind: MatchKind) {
         note:
           ask === 'photo'
             ? 'Nhìn hình, chọn tên đúng.'
-            : ask === 'mix' && quiz.photo > 0
+            : ask === 'mix' && quiz.mixPhotos > 0
               ? 'Nhìn hình hoặc nhìn tên, chọn tên đúng.'
               : 'Nhìn tên, chọn tên đúng.',
         lacks: 'chưa đủ loài',

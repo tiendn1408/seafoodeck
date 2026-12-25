@@ -391,3 +391,69 @@ test('LearningController: ask and group pass the DTO and reach the round', async
       (e: HttpException) => e.getStatus() === 400,
     );
 });
+
+test('whatever a quiz teaches can be reviewed, however few photos the deck has', async () => {
+  const shared = deck(12).map((s, i) => ({
+    ...s,
+    image: false,
+    photos: i < 5 ? [{ original: i < 4 ? 'one photo' : 'another' }] : [],
+  }));
+  const none = undefined;
+  for (const [name, specs] of [
+    ['1 photo', deck(12, 1)],
+    ['2 photos', deck(12, 2)],
+    ['4 of 5 photos share an original', shared],
+  ] as const) {
+    const skills = new Set<string>();
+    for (let run = 0; run < 15; run++) {
+      const h = setup(specs);
+      const s = await h.start();
+      const { qs } = h.last();
+      for (const [i, q] of qs.entries()) await h.submit(s.id, i, { optionId: q.correct });
+      assert.equal(h.progress.length, qs.length);
+      for (const { targetId, skill } of h.progress as { targetId: string; skill: string }[]) {
+        h.due.splice(0, Infinity, { targetId, skill });
+        for (const board of [true, false]) {
+          const at = `${name}: ${skill} of ${targetId}, board ${board}`;
+          await assert.doesNotReject(
+            () =>
+              h.learning.start(
+                student,
+                'review',
+                ...(['en', none, none, none, false, none, 8, false, none] as const),
+                board,
+              ),
+            at,
+          );
+          const asked = h.last().qs;
+          assert.equal(asked.length, 1, at);
+          assert.equal(asked[0].skill, skill, at);
+          if (skill === 'image') {
+            assert.equal(asked[0].targetId, targetId, at);
+            assert.ok(asked[0].options!.length >= 3, at);
+          }
+        }
+        skills.add(skill);
+      }
+      // A learner's own photo round still needs three different photos.
+      await assert.rejects(() => h.start(none, { mode: 'image' }), { status: 400 }, name);
+    }
+    assert.deepEqual([...skills].sort(), ['image', 'match:en', 'match:ja', 'match:scientific']);
+  }
+});
+
+test('a photo review still needs three different names, and the photo itself', async () => {
+  const review = (specs: Spec[]) => {
+    const h = setup(specs);
+    h.due.push({ targetId: 'item-S0', skill: 'image' });
+    return h.learning.start(student, 'review');
+  };
+  const nothing = { status: 400, message: 'Chưa có mục nào đến hạn ôn.' };
+  await assert.rejects(() => review(deck(2, 1)), nothing);
+  await assert.rejects(() => review(deck(12, 0)), nothing);
+  await assert.rejects(
+    () => review(deck(4, 1).map((s, i) => (i ? { ...s, vi: 'Một tên' } : s))),
+    nothing,
+  );
+  assert.equal((await review(deck(3, 1))).questions.length, 1);
+});

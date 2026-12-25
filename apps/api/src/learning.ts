@@ -37,7 +37,6 @@ import { GROUPS, inGroup, type Group } from './groups';
 import { planQuiz, quizCount, type Ask, type Lang, type QuizForm } from './quiz';
 import {
   labelOf,
-  openSize,
   planFlashcards,
   planImages,
   planListening,
@@ -57,7 +56,14 @@ import {
 import { afterAnswer, clipUserAgent } from './session-log';
 import { shuffled } from './shuffle';
 import { distinctNames } from './distinct';
-import { OPTION_COUNT, QUICK_ROUND_MAX, ROUND_MAX, ROUND_MIN } from './rounds';
+import {
+  openSize,
+  OPTION_COUNT,
+  OPTION_MIN,
+  QUICK_ROUND_MAX,
+  ROUND_MAX,
+  ROUND_MIN,
+} from './rounds';
 import {
   allSolved,
   applyPick,
@@ -159,11 +165,6 @@ export interface PrivateQuestion {
   /** What the learner chose for this round, so that it can be played again after a reload. */
   setup?: RoundSetup;
 }
-export function pickPool(ids: string[], focusId: string | undefined, size = 100): string[] {
-  const focus = focusId && ids.includes(focusId) ? focusId : undefined;
-  const rest = shuffled(ids.filter((id) => id !== focus));
-  return (focus ? [focus, ...rest] : rest).slice(0, size);
-}
 export function orderPoolIds(
   allIds: string[],
   mediaIds: string[],
@@ -263,7 +264,7 @@ export function grade(q: PrivateQuestion, answer: Record<string, unknown>) {
     // The clock ran out: graded wrong whatever else the payload carries. Besides image questions
     // only quick rounds (listening included) have one.
     if (q.type !== 'image' && !q.quick)
-      throw new BadRequestException('Chỉ câu đoán hình có thể hết giờ.');
+      throw new BadRequestException('Chỉ câu hỏi nhanh mới có thể hết giờ.');
     return { answered: true, skipped: false, correct: false, selfRated: false };
   }
   if (answer.board === true && !q.board)
@@ -922,16 +923,19 @@ export class Learning {
         }
       }
       if (mode === 'image' || mode === 'lookalike') {
+        // A review needs only the question of its own species: a mixed quiz may have asked the one
+        // photo of a deck.
         const round = planImages({
-          candidates,
+          candidates: first ? [first] : candidates,
           pool,
           internal: release.internal,
           max: roundMax,
           order,
-          first,
           lookalike: mode === 'lookalike' ? buildLookalikeIndex(pool) : undefined,
         });
-        if (round.length < ROUND_MIN)
+        if (first && !round.some((q) => q.options.length >= OPTION_MIN))
+          throw tooSmall('Chưa đủ ảnh hoặc tên khác nhau để ôn loài này.');
+        if (!first && round.length < ROUND_MIN)
           throw tooSmall(
             mode === 'lookalike'
               ? 'Chưa đủ 3 loài có ảnh nhận diện và họ hàng để luyện Dễ nhầm.' +

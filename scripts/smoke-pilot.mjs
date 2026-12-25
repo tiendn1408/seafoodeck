@@ -87,7 +87,7 @@ async function checkPractice(client,viNames=[]){
    assert.ok(questions.every(q=>q.type==='image'?!!q.image&&!q.asked:q.type==='name'&&!!q.asked.text&&!q.image),at);
    if(body.ask==='photo')assert.equal(photos.length,questions.length,at);
    if(body.ask==='name')assert.equal(photos.length,0,at);
-   if(body.ask==='mix'&&scope.quiz.photo)assert.ok(photos.length>=1&&photos.length<=questions.length/2,at);
+   if(body.ask==='mix'){assert.equal(photos.length>0,scope.quiz.mixPhotos>0,at);assert.ok(photos.length<=questions.length/2,at);}
    for(const q of questions.filter(q=>q.answerLang!=='vi'))assert.ok(!viNames.some(n=>JSON.stringify(q).includes(n)),`${at}: a photo question names its species`);
   }
  }
@@ -116,8 +116,8 @@ const groupDeck=await publishGroupDeck({get:p=>admin.ok(p),post:(p,b)=>admin.ok(
 try{
  const {practice}=await learner.ok('/catalog/overview');
  assert.deepEqual(practice.map(p=>[p.group,p.species]),[[null,10],['fish',5],['crustacean',2],['mollusc',2]]);
- assert.deepEqual(practice[2],{group:'crustacean',species:2,flashcard:6,match:0,quiz:{mix:0,photo:0,name:0},lookalike:0,hs:0,listening:practice[2].listening});
- assert.deepEqual(practice[1].quiz,{mix:5,photo:3,name:5});assert.equal(practice[1].lookalike,3);assert.equal(practice[1].hs,3);
+ assert.deepEqual(practice[2],{group:'crustacean',species:2,flashcard:6,match:0,quiz:{mix:0,photo:0,name:0,mixPhotos:0},lookalike:0,hs:0,listening:practice[2].listening});
+ assert.deepEqual(practice[1].quiz,{mix:5,photo:3,name:5,mixPhotos:2});assert.equal(practice[1].lookalike,3);assert.equal(practice[1].hs,3);
  pass('practice by group: the same check over four scopes',await checkPractice(learner,SPECIES.map(x=>x.vi)));
 }finally{await groupDeck.restore();}
 assert.equal((await learner.ok('/catalog/items?limit=1')).releaseId,original.id);

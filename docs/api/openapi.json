@@ -2964,12 +2964,18 @@
           "name": {
             "type": "integer",
             "minimum": 0
+          },
+          "mixPhotos": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Photo questions among those of `mix`; they need fewer photos than a `photo` round."
           }
         },
         "required": [
           "mix",
           "photo",
-          "name"
+          "name",
+          "mixPhotos"
         ]
       },
       "ListeningCountResponse": {

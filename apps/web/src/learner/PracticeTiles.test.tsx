@@ -13,7 +13,7 @@ const scope = (group: string | null, extra: Partial<Scope> = {}): Scope => ({
   species: 7,
   flashcard: 9,
   match: 5,
-  quiz: { mix: 8, photo: 6, name: 7 },
+  quiz: { mix: 8, photo: 6, name: 7, mixPhotos: 4 },
   lookalike: 4,
   hs: 3,
   listening: { en: heard(8), ja: heard(7), scientific: heard(6) },
@@ -23,7 +23,7 @@ const small = scope('crustacean', {
   species: 2,
   flashcard: 6,
   match: 0,
-  quiz: { mix: 0, photo: 0, name: 0 },
+  quiz: { mix: 0, photo: 0, name: 0, mixPhotos: 0 },
   lookalike: 0,
   hs: 0,
   listening: { en: heard(0), ja: heard(0), scientific: heard(0) },
@@ -279,7 +279,7 @@ describe('Kiểu câu', () => {
     expect(radios(row(again.host, 'Kiểu câu'))).toEqual(['Trộn', 'Nhìn hình', '*Nhìn tên']);
   });
 
-  const noPhotos = { quiz: { mix: 5, photo: 0, name: 5 } };
+  const noPhotos = { quiz: { mix: 5, photo: 0, name: 5, mixPhotos: 0 } };
   it.each(['Nhìn hình', 'Nhìn tên'])(
     '%s remembered: a group without photos has no row and sends Trộn; the deck has it again',
     async (style) => {
@@ -300,7 +300,10 @@ describe('Kiểu câu', () => {
   );
 
   it('photos without names: no row, Trộn is sent', async () => {
-    overview = { ...base, practice: [scope(null, { quiz: { mix: 4, photo: 4, name: 0 } })] };
+    overview = {
+      ...base,
+      practice: [scope(null, { quiz: { mix: 4, photo: 4, name: 0, mixPhotos: 1 } })],
+    };
     const { host, onStart } = await home();
     expect(row(host, 'Kiểu câu')).toBeUndefined();
     await click(tile(host, 'Đố nhanh'));
