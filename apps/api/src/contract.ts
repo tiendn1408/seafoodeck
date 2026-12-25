@@ -82,9 +82,9 @@ export class ListeningCountsResponse {
 export class PracticeScopeResponse {
   @ApiProperty({ enum: GROUPS, nullable: true, description: 'Null for the whole deck.' })
   group!: Group | null;
-  @Count() species!: number;
+  @Count('Playable species in the scope, not the size of a round.') species!: number;
   @Count('Cards of a round of up to three species, without a chosen one.') flashcard!: number;
-  @Count('Species on the board.') match!: number;
+  @Count('Species on the board of a matching round, not its questions.') match!: number;
   @ApiProperty({ type: QuizCountsResponse }) quiz!: QuizCountsResponse;
   @Count() lookalike!: number;
   @Count() hs!: number;
@@ -102,7 +102,7 @@ export class CatalogOverviewResponse {
   @ApiProperty({
     type: [PracticeScopeResponse],
     description:
-      'Questions each game would hold now: the whole deck, then each group with species. 0 means a start is a 400; otherwise it holds at least this many while the content is unchanged.',
+      'What each game would hold now, in questions unless a field says otherwise: the whole deck, then each group with species. 0 means a start is a 400; otherwise it holds at least this many while the content is unchanged.',
   })
   practice!: PracticeScopeResponse[];
 }

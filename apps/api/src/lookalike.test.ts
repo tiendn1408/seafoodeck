@@ -245,6 +245,15 @@ test('lookalikeChoices: photos but no family-mates give none', () => {
   assert.equal(lookalikeChoices(rows, rows, false).length, 0);
 });
 
+test('a species whose Vietnamese name is blank is no relative', () => {
+  const rows = [prow('A', 'X'), prow('B', 'X'), prow('  ', 'X')];
+  assert.deepEqual(
+    lookalikeSiblings(rows[0], rows).map((r) => r.id),
+    [rows[1].id],
+  );
+  assert.equal(lookalikeChoices(rows, rows, false).length, 0);
+});
+
 test('lookalikeChoices: an unphotographed mate still counts as a distractor', () => {
   const [a, b, c] = family3('F');
   const d = prow('F4', 'F', []);

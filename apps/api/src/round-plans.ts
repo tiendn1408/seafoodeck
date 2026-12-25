@@ -10,7 +10,7 @@ import { validateSteps } from './hs';
 import { hasLookalikes, lookalikeSiblingGroups, type LookalikeIndex } from './lookalike';
 import { LEGS } from './match-board';
 import { byId, type Lang, type Order, type QuizAsset, type QuizRow } from './quiz';
-import { imageQuizChoices, usableAudio, usableImage } from './quiz-media';
+import { byFile, imageQuizChoices, usableAudio, usableImage } from './quiz-media';
 import { OPTION_COUNT, ROUND_MIN } from './rounds';
 import { shuffled } from './shuffle';
 
@@ -157,8 +157,7 @@ export function planListening<R extends PlanRow>({
     const assets: AssetOf<R>[] = row.media
       .map((m) => m.asset)
       .filter((a) => usableAudio(a, kind, internal));
-    // The database gives the recordings of a species in no set order.
-    const asset = assets.sort((a, b) => (a.hash < b.hash ? -1 : 1))[0];
+    const asset = assets.sort(byFile)[0];
     return asset ? [{ id: row.id, row, asset }] : [];
   });
   const round = distinctRound(recorded, ({ row, asset }) => [labelOf(row, kind), asset.hash], {
@@ -199,8 +198,7 @@ export function planImages<R extends PlanRow>({
   const shown = rows.flatMap((row) => {
     const media: { asset: AssetOf<R> }[] = row.media.filter((m) => usableImage(m.asset, internal));
     if (!media.length || (lookalike && !hasLookalikes(row, lookalike.pool, lookalike))) return [];
-    // The database gives the photos of a species in no set order.
-    media.sort((a, b) => (a.asset.hash < b.asset.hash ? -1 : 1));
+    media.sort((a, b) => byFile(a.asset, b.asset));
     return [{ row, names: row.names, media }];
   });
   return imageQuizChoices(shown, internal, max).map(({ r: { row: target }, asset }) => {

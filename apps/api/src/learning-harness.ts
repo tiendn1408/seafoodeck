@@ -22,6 +22,14 @@ export const staff = { ...student, role: 'admin', userId: null } as unknown as A
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
+export interface Photo {
+  /** Hash of the file; several assets may have the same one. */
+  hash?: string;
+  original?: string;
+  status?: string;
+  ai?: boolean;
+  revoked?: boolean;
+}
 export interface Spec {
   id: string;
   vi: string;
@@ -33,13 +41,15 @@ export interface Spec {
   image?: boolean;
   /** Review status of the photo (default approved). */
   imageStatus?: string;
-  /** Hash of the photo's file, to share one between species. */
-  photo?: string;
+  /** Photos instead of the ordinary one of `image`. */
+  photos?: Photo[];
   /** Recordings; `true` is English only. */
   audio?: boolean | Lang[];
   /** Hash of the recordings' file. */
   sound?: string;
   aliases?: string[];
+  /** Added to the revision's data. */
+  data?: Record<string, unknown>;
   confusableWith?: string[];
   /** Taxonomic group. */
   group?: string;
@@ -67,23 +77,29 @@ function row(s: Spec) {
       },
     };
   });
-  const media = s.image
-    ? [
-        {
-          assetId: `asset-${s.id}`,
-          asset: {
-            id: `asset-${s.id}`,
-            role: 'identification',
-            aiGenerated: false,
-            revokedAt: null as Date | null,
-            status: s.imageStatus ?? 'approved',
-            hash: s.photo ?? `hash-${s.id}`,
-            metadata: { credit: 'c', rights: 'r', source: 's' },
-          },
+  const photos = s.photos ?? (s.image ? [{ status: s.imageStatus }] : []);
+  const photoMedia = photos.map((p: Photo, i) => {
+    const id = i ? `asset-${s.id}-${i}` : `asset-${s.id}`;
+    return {
+      assetId: id,
+      asset: {
+        id,
+        role: 'identification',
+        nameKind: null as string | null,
+        aiGenerated: !!p.ai,
+        revokedAt: p.revoked ? new Date(0) : null,
+        status: p.status ?? 'approved',
+        hash: p.hash ?? `hash-${id.slice(6)}`,
+        metadata: {
+          credit: 'c',
+          rights: 'r',
+          source: 's',
+          ...(p.original ? { originalImageId: p.original } : {}),
         },
-      ]
-    : [];
-  media.push(...audioMedia);
+      },
+    };
+  });
+  const media = [...photoMedia, ...audioMedia];
   return {
     id: `rev-${s.id}`,
     itemId: `item-${s.id}`,
@@ -95,6 +111,7 @@ function row(s: Spec) {
       ...(s.family !== undefined ? { family: s.family } : {}),
       ...(s.confusableWith ? { confusableWith: s.confusableWith } : {}),
       ...(s.group !== undefined ? { taxonomicGroup: s.group } : {}),
+      ...s.data,
     },
   };
 }

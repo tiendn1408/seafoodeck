@@ -492,7 +492,7 @@ test('random is never shorter than fixed, over random decks full of clashes', ()
       });
     }
   };
-  const base = Number(process.env.QUIZ_SEED) || Date.now() % 1e9;
+  const base = Number(process.env.QUIZ_SEED ?? 1);
   for (let seed = base; seed < base + 200; seed++)
     try {
       run(seed);

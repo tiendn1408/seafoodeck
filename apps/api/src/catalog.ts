@@ -14,7 +14,7 @@ import { validateHs, type HsData } from './hs';
 import { EXTERNAL_ID_PATTERN } from './import-state';
 import { practiceOf } from './availability';
 import { imageQuizChoices, playableCasesWhere, playableWhere } from './quiz-media';
-import { lookalikeChoices } from './lookalike';
+import { buildLookalikeIndex, lookalikeChoices, type LookalikeIndex } from './lookalike';
 import { groupTotals, summarizeOverview, toOverviewRow, type GroupTotals } from './overview';
 
 export const kinds = ['vi', 'en', 'ja', 'scientific'] as const;
@@ -358,7 +358,7 @@ export class Catalog {
   async overview(actor: AuthSession) {
     const deck = await this.deck(actor);
     const hsCases = await this.db.tradeScenario.count({ where: this.casesOf(deck) });
-    return this.summary(actor, deck, hsCases);
+    return this.summary(actor, deck, hsCases, buildLookalikeIndex(deck.rows));
   }
   /** The overview with what can be played now, for the page that offers it. */
   async practiceOverview(actor: AuthSession) {
@@ -368,9 +368,10 @@ export class Catalog {
       select: { id: true, revisionId: true, tariffId: true, data: true },
       orderBy: { id: 'asc' },
     });
+    const index = buildLookalikeIndex(deck.rows);
     return {
-      ...this.summary(actor, deck, cases.length),
-      practice: practiceOf(deck.rows, cases, deck.release.internal),
+      ...this.summary(actor, deck, cases.length, index),
+      practice: practiceOf(deck.rows, cases, deck.release.internal, index),
     };
   }
   private async deck(actor: AuthSession) {
@@ -392,7 +393,12 @@ export class Catalog {
       release.internal,
     );
   }
-  private summary(actor: AuthSession, { release, rows }: Deck, hsCases: number) {
+  private summary(
+    actor: AuthSession,
+    { release, rows }: Deck,
+    hsCases: number,
+    index: LookalikeIndex<Deck['rows'][number]>,
+  ) {
     return {
       ...summarizeOverview(
         rows.map(toOverviewRow),
@@ -401,7 +407,7 @@ export class Catalog {
         seesIdentification(actor.role),
       ),
       imageQuizAvailable: imageQuizChoices(rows, release.internal).length === 3,
-      lookalikeAvailable: lookalikeChoices(rows, rows, release.internal).length === 3,
+      lookalikeAvailable: lookalikeChoices(rows, rows, release.internal, index).length === 3,
     };
   }
   dto(

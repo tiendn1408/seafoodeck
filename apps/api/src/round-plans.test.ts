@@ -26,7 +26,7 @@ let n = 0;
 function sp(over: Over = {}): PlanRow {
   const id = `s${String(n++).padStart(5, '0')}`;
   const asset = (role: string, hash: string) => ({
-    asset: { role, hash, status: 'approved', nameKind: 'en', metadata: null },
+    asset: { id: `${role} ${id}`, role, hash, status: 'approved', nameKind: 'en', metadata: null },
   });
   return {
     id,
@@ -232,5 +232,45 @@ test('1000 species whose names hardly differ are planned quickly', () => {
       if (title === 'no three go together' && 'species' in result)
         assert.equal(openSize(result.species), 0);
     }
+  }
+});
+
+test('recordings of one file: the asset with the smaller id is played, in any database order', () => {
+  const asset = (id: string) => ({
+    asset: {
+      id,
+      hash: 'h',
+      role: 'pronunciation',
+      nameKind: 'en',
+      status: 'approved',
+      metadata: {},
+    },
+  });
+  const row = (n: number, media: PlanRow['media']): PlanRow => ({
+    id: `r${n}`,
+    itemId: `i${n}`,
+    externalId: `r${n}`,
+    data: {},
+    names: ['vi', 'en', 'ja', 'scientific'].map((kind) => ({ kind, label: `${kind} ${n}` })),
+    media,
+  });
+  const others = [1, 2].map((n) => {
+    const own = asset(`o${n}`);
+    own.asset.hash = `h${n}`;
+    return row(n, [own]);
+  });
+  for (const ids of [
+    ['a', 'b'],
+    ['b', 'a'],
+  ]) {
+    const { voice, round } = planListening({
+      candidates: [row(0, ids.map(asset)), ...others],
+      kind: 'en',
+      internal: false,
+      max: 10,
+      order: 'fixed',
+    });
+    assert.equal(voice, 'recording');
+    assert.equal(round[0].asset!.id, 'a');
   }
 });

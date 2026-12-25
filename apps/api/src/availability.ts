@@ -3,7 +3,7 @@
  * game would start. Counted with the plans a start uses, so the web needs no rules of its own.
  */
 import { GROUPS, inGroup, type Group } from './groups';
-import { buildLookalikeIndex } from './lookalike';
+import type { LookalikeIndex } from './lookalike';
 import { BOARD_SPECIES, LEGS } from './match-board';
 import { quizCount, type Ask, type Lang } from './quiz';
 import {
@@ -35,12 +35,16 @@ export interface Scope {
 
 /**
  * The whole deck first, then each group that has species. `rows` are all playable species of the
- * release; `cases` are its playable HS cases in id order.
+ * release and `lookalike` their index; `cases` are its playable HS cases in id order.
  */
-export function practiceOf(rows: PlanRow[], cases: HsCase[], internal: boolean): Scope[] {
-  const index = buildLookalikeIndex(rows);
+export function practiceOf<R extends PlanRow>(
+  rows: R[],
+  cases: HsCase[],
+  internal: boolean,
+  lookalike: LookalikeIndex<R>,
+): Scope[] {
   const order = 'fixed' as const;
-  const scope = (group: Group | null, candidates: PlanRow[]): Scope => {
+  const scope = (group: Group | null, candidates: R[]): Scope => {
     const from = { candidates, pool: rows, internal, order };
     const quiz = (ask: Ask) => quizCount(candidates, rows, ask, internal);
     const listening = (kind: Lang) => {
@@ -54,7 +58,7 @@ export function practiceOf(rows: PlanRow[], cases: HsCase[], internal: boolean):
       flashcard: planFlashcards(candidates.slice(0, FLASHCARD_SPECIES)).length,
       match: openSize(planMatch({ ...from, kinds: LEGS, max: BOARD_SPECIES }).species),
       quiz: { mix: quiz('mix'), photo: quiz('photo'), name: quiz('name') },
-      lookalike: openSize(planImages({ ...from, max: QUICK_ROUND_MAX, lookalike: index })),
+      lookalike: openSize(planImages({ ...from, max: QUICK_ROUND_MAX, lookalike })),
       hs: hsCount(cases.filter((c) => ids.has(c.revisionId))),
       listening: {
         en: listening('en'),

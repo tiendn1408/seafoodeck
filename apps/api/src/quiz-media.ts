@@ -37,6 +37,15 @@ export function usableImage(asset: ImageAsset, internal: boolean): boolean {
   return asset.role === 'identification' && !asset.aiGenerated && assetUsable(asset, internal);
 }
 
+/**
+ * Orders the photos or recordings of a species, which the database gives in no set order. Several
+ * assets may hold the same file.
+ */
+export function byFile(a: { hash: string; id: string }, b: { hash: string; id: string }): number {
+  if (a.hash !== b.hash) return a.hash < b.hash ? -1 : 1;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
 function originalImageKey(asset: { metadata: unknown; hash: string }): string {
   return (asset.metadata as { originalImageId?: string } | null)?.originalImageId ?? asset.hash;
 }

@@ -102,7 +102,8 @@ export function lookalikeSiblingGroups<T extends LookalikeRow>(
       const r = pool[i];
       if (r.id === target.id || r.itemId === target.itemId) continue;
       const n = index.viNames[i];
-      if (seen.has(n)) continue;
+      // A blank name cannot be an option.
+      if (!n || seen.has(n)) continue;
       seen.add(n);
       out.push(r);
     }

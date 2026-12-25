@@ -14,7 +14,7 @@ import {
 } from './bits';
 import { nameKey } from './distinct';
 import { groupOf, type Group } from './groups';
-import { imageQuizChoices, usableImage, type ImageAsset } from './quiz-media';
+import { byFile, imageQuizChoices, usableImage, type ImageAsset } from './quiz-media';
 import { OPTION_COUNT, QUICK_ROUND_MAX, ROUND_MIN } from './rounds';
 import { shuffled } from './shuffle';
 
@@ -25,7 +25,7 @@ export type QuizForm =
 type NameKind = 'vi' | Lang;
 export type Order = 'random' | 'fixed';
 
-export type QuizAsset = ImageAsset & { metadata: unknown; hash: string };
+export type QuizAsset = ImageAsset & { id: string; metadata: unknown; hash: string };
 /**
  * The least a loaded revision must carry. Rows and arrays of rows are read once and must not be
  * changed after.
@@ -304,8 +304,7 @@ function planInOrder<R extends QuizRow>(
     const shown = candidates.flatMap((row) => {
       const media = row.media.filter((m) => usableImage(m.asset, internal));
       if (!media.length || !canPhoto(row)) return [];
-      // The database gives the photos of a species in no set order.
-      media.sort((a, b) => (a.asset.hash < b.asset.hash ? -1 : 1));
+      media.sort((a, b) => byFile(a.asset, b.asset));
       return [{ row, names: row.names, media: media as { asset: A }[] }];
     });
     if (ask === 'photo') photos = imageQuizChoices(shown, internal, max).slice(0, max);

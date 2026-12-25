@@ -8,9 +8,11 @@ import { CatalogController } from './controllers';
 import type { AuthSession } from './generated/prisma/client';
 import { GROUPS, type Group } from './groups';
 import { harness, student, type Spec } from './learning-harness';
+import { buildLookalikeIndex } from './lookalike';
 import { ProgressService } from './progress.service';
 import type { Ask, Lang } from './quiz';
 import type { ActorRequest } from './security';
+import { shuffled } from './shuffle';
 
 const LANGS: Lang[] = ['en', 'ja', 'scientific'];
 const ASKS: Ask[] = ['mix', 'photo', 'name'];
@@ -133,6 +135,24 @@ test('revoking photos closes the photo rounds without a new release', async () =
   await assert.rejects(() => h.start('quiz', { ask: 'photo' }), { status: 400 });
 });
 
+test('photos of one file but different originals count the same in any database order', async () => {
+  const mine = (i: number) => [
+    { hash: 'same', original: 'shared' },
+    { hash: 'same', original: `own${i}` },
+  ];
+  const own = setup(deck(3, (i) => ({ photos: mine(i).reverse() })));
+  const shared = setup(deck(3, (i) => ({ photos: mine(i) })));
+  for (const [h, count] of [
+    [own, 3],
+    [shared, 0],
+  ] as const)
+    for (let turn = 0; turn < 2; turn++) {
+      const [scope] = await h.practice();
+      assert.deepEqual([scope.quiz.photo, scope.lookalike], [count, count]);
+      for (const r of h.rows) r.media.reverse();
+    }
+});
+
 test('only this endpoint counts: the fields stay, trial learners see the same, /me/home does not', async () => {
   const h = setup(deck(12, (i) => ({ group: GROUPS[i % 4] })));
   h.cases.push(
@@ -163,7 +183,7 @@ test('every count opens and every 0 is refused, over random decks, scopes, modes
     const families = 1 + pick(8);
     const word = (prefix: string, own: string) =>
       // The database takes a label of spaces for a name.
-      pick(40) === 0 ? ' ' : pick(3) ? `${prefix}${own}` : `${prefix}${pick(words)}`;
+      pick(15) === 0 ? ' ' : pick(3) ? `${prefix}${own}` : `${prefix}${pick(words)}`;
     const specs = deck(pick(31), (i) => ({
       vi: word('v', `own${i}`),
       en: word('e', `own${i}`),
@@ -173,9 +193,20 @@ test('every count opens and every 0 is refused, over random decks, scopes, modes
       family: `f${pick(families)}`,
       confusableWith: pick(5) ? undefined : [`S${pick(31)}`],
       group: [...GROUPS, undefined, 'birds'][pick(6)],
-      image: pick(4) < photos,
-      imageStatus: pick(5) ? 'approved' : 'draft',
-      photo: pick(4) ? undefined : `p${pick(4)}`,
+      photos:
+        pick(4) < photos
+          ? Array.from({ length: 1 + pick(3) }, () => ({
+              hash: pick(3) ? undefined : `p${pick(4)}`,
+              original: pick(3) ? undefined : `o${pick(4)}`,
+              status: pick(5) ? 'approved' : 'draft',
+              ai: pick(8) === 0,
+              revoked: pick(8) === 0,
+            }))
+          : [],
+      data: {
+        ...(pick(4) ? {} : { enAliases: [`e${pick(words)}`] }),
+        ...(pick(4) ? {} : { jaTrade: `j${pick(words)}` }),
+      },
       audio: LANGS.filter(() => pick(2) === 0),
       sound: pick(3) ? undefined : `a${pick(3)}`,
     }));
@@ -203,6 +234,8 @@ test('every count opens and every 0 is refused, over random decks, scopes, modes
     for (const scope of scopes) {
       const { group } = scope;
       const agrees = async (count: number, mode: string, over: { ask?: Ask; kind?: Lang } = {}) => {
+        // The database gives the media of a species in any order.
+        for (const r of h.rows) r.media = shuffled(r.media);
         const open = () => h.start(mode, { ...over, group, actor });
         const about = `${group} ${mode} ${JSON.stringify(over)} says ${count}`;
         if (!count) {
@@ -218,6 +251,9 @@ test('every count opens and every 0 is refused, over random decks, scopes, modes
           assert.equal(questions.length, 3, about);
           for (const q of questions) assert.ok(q.left!.length >= count, about);
         } else assert.ok(questions.length >= count, `${about}, got ${questions.length}`);
+        // The options of an HS case are its own.
+        if (mode !== 'hs')
+          for (const q of questions) assert.ok(!q.options || q.options.length >= 3, about);
         return questions;
       };
       assert.equal(
@@ -237,7 +273,7 @@ test('every count opens and every 0 is refused, over random decks, scopes, modes
       }
     }
   };
-  const base = Number(process.env.DECK_SEED) || Date.now() % 1e9;
+  const base = Number(process.env.DECK_SEED ?? 1);
   for (let seed = base; seed < base + 100; seed++)
     try {
       await run(seed);
@@ -267,17 +303,17 @@ test('1000 species are counted quickly, also when their names hardly differ', ()
       en: 'x',
       ja: 'x',
       scientific: 'x',
-      photo: 'p',
+      photos: [{ hash: 'p' }],
       sound: 'a',
     }),
     'one alias on all': () => ({ aliases: ['chung'] }),
-    'one photo': () => ({ photo: 'p' }),
+    'one photo': () => ({ photos: [{ hash: 'p' }] }),
   };
   for (const [title, make] of Object.entries(decks)) {
     const rows = deck(1000, (i) => ({ group: GROUPS[i % 4], audio: LANGS, ...make(i) }));
     const loaded = harness(rows).rows.map((r) => ({ ...r, externalId: r.item.externalId }));
     const start = performance.now();
-    const scopes = practiceOf(loaded, [], false);
+    const scopes = practiceOf(loaded, [], false, buildLookalikeIndex(loaded));
     const ms = performance.now() - start;
     assert.equal(scopes.length, 5);
     console.log(`practiceOf, 1000 species, ${title}: ${ms.toFixed(0)} ms`);
