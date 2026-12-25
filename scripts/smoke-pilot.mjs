@@ -76,7 +76,7 @@ async function checkPractice(client,viNames=[]){
  let opened=0,refused=0;
  for(const scope of practice){
   const listening=Object.entries(scope.listening).map(([kind,l])=>[l.count,{mode:'listening',kind}]);
-  const quiz=Object.entries(scope.quiz).map(([ask,count])=>[count,{mode:'quiz',ask,timed:true}]);
+  const quiz=['mix','photo','name'].map(ask=>[scope.quiz[ask],{mode:'quiz',ask,timed:true}]);
   for(const [count,body] of [[scope.flashcard,{mode:'flashcard',speciesCount:3}],[scope.match,{mode:'match',board:true}],...quiz,[scope.lookalike,{mode:'lookalike'}],[scope.hs,{mode:'hs'}],...listening]){
    const at=JSON.stringify({group:scope.group,...body});
    const r=await client.req('/learning/sessions',{...body,...(scope.group?{group:scope.group}:{})});
