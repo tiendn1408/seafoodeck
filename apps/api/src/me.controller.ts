@@ -3,8 +3,10 @@ import {
   Body,
   Controller,
   Get,
+  ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   Req,
   Res,
   UnauthorizedException,
@@ -16,14 +18,17 @@ import {
   ApiExtraModels,
   ApiOkResponse,
   ApiProperty,
+  ApiQuery,
   ApiTags,
   getSchemaPath,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { Transform } from 'class-transformer';
-import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsIn, IsOptional, IsString, MaxLength, MinLength, ValidateIf } from 'class-validator';
+import { GOALS } from './daily';
 import { Db } from './db';
 import {
+  MeDailyResponse,
   MeHomeResponse,
   MeMasteryEntryResponse,
   MeProgressResponse,
@@ -55,6 +60,11 @@ export class ProfileDto {
   @IsString()
   @MaxLength(80)
   displayName?: string | null;
+  @ApiProperty({ required: false, enum: GOALS, description: 'Answers a day; students only.' })
+  // Not IsOptional, which would let null through. IsIn compares strictly, so "20" is refused.
+  @ValidateIf((_dto, value) => value !== undefined)
+  @IsIn(GOALS, { message: 'Mục tiêu ngày phải là 10, 20 hoặc 30 câu.' })
+  dailyGoal?: number;
 }
 export class PasswordDto {
   @ApiProperty() @IsString() @MinLength(1) @MaxLength(150) current!: string;
@@ -84,12 +94,14 @@ export class MeController {
     displayName: string | null;
     role: string;
     mustChangePassword: boolean;
+    dailyGoal: number;
   }) {
     return {
       username: user.username,
       displayName: user.displayName,
       role: user.role,
       mustChangePassword: user.mustChangePassword,
+      ...(user.role === 'student' ? { dailyGoal: user.dailyGoal } : {}),
     };
   }
   @AllowWhilePasswordChange()
@@ -102,13 +114,14 @@ export class MeController {
   @Patch()
   async update(@Req() req: ActorRequest, @Body() dto: ProfileDto) {
     const user = await this.account(req);
-    if (dto.displayName === undefined) return this.view(user);
-    return this.view(
-      await this.db.user.update({
-        where: { id: user.id },
-        data: { displayName: dto.displayName || null },
-      }),
-    );
+    if (dto.dailyGoal !== undefined && user.role !== 'student')
+      throw new BadRequestException('Chỉ tài khoản học viên có mục tiêu ngày.');
+    const data = {
+      ...(dto.displayName !== undefined ? { displayName: dto.displayName || null } : {}),
+      ...(dto.dailyGoal !== undefined ? { dailyGoal: dto.dailyGoal } : {}),
+    };
+    if (!Object.keys(data).length) return this.view(user);
+    return this.view(await this.db.user.update({ where: { id: user.id }, data }));
   }
   /**
    * Changes the password and rotates the session: a new token and CSRF replace the current
@@ -197,5 +210,23 @@ export class MeProgressController {
   async mastery(@Req() req: ActorRequest) {
     requireStudent(req);
     return this.svc.mastery(req.actor);
+  }
+  /** `session` adds what that game round gave; null for a round that is not the caller's. */
+  @ApiQuery({ name: 'session', required: false, type: String, format: 'uuid' })
+  @ApiOkResponse({ type: MeDailyResponse })
+  @Get('daily')
+  async daily(
+    @Req() req: ActorRequest,
+    @Query(
+      'session',
+      new ParseUUIDPipe({
+        optional: true,
+        exceptionFactory: () => new BadRequestException('Mã lượt chơi không hợp lệ.'),
+      }),
+    )
+    session?: string,
+  ) {
+    requireStudent(req);
+    return this.svc.daily(req.actor, session);
   }
 }

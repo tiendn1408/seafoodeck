@@ -502,16 +502,16 @@ test('login: disabled account gets the wrong-password 401; lastLoginAt only on s
   assert.ok(update.data.lastLoginAt instanceof Date);
 });
 
-test('/me home, review, progress and mastery admit only account students', async () => {
+test('/me home, review, progress, mastery and daily admit only account students', async () => {
   const called: string[] = [];
   const svc = Object.fromEntries(
-    ['home', 'review', 'progress', 'mastery'].map((m) => [
+    ['home', 'review', 'progress', 'mastery', 'daily'].map((m) => [
       m,
       async (actor: { userId: string }) => (called.push(`${m}:${actor.userId}`), { ok: m }),
     ]),
   ) as unknown as ProgressService;
   const ctrl = new MeProgressController(svc);
-  const routes = ['home', 'review', 'progress', 'mastery'] as const;
+  const routes = ['home', 'review', 'progress', 'mastery', 'daily'] as const;
   const outcome = async (r: ActorRequest, route: (typeof routes)[number]) =>
     ctrl[route](r).then(
       () => ({ status: 200, message: '' }),
@@ -532,7 +532,7 @@ test('/me home, review, progress and mastery admit only account students', async
   assert.deepEqual(called, []);
   for (const route of routes)
     assert.equal((await outcome(req('student', 'u7'), route)).status, 200);
-  assert.deepEqual(called, ['home:u7', 'review:u7', 'progress:u7', 'mastery:u7']);
+  assert.deepEqual(called, ['home:u7', 'review:u7', 'progress:u7', 'mastery:u7', 'daily:u7']);
 });
 
 test('login returns the same profile fields as GET /auth/me; invite login stays profile-free', async () => {

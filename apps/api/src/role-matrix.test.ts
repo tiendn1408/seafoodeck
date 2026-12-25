@@ -92,6 +92,7 @@ const EXPECTED: Record<string, Role[] | 'public'> = {
   'GET /me/review': STUDENT,
   'GET /me/progress': STUDENT,
   'GET /me/mastery': STUDENT,
+  'GET /me/daily': STUDENT,
 
   'GET /catalog/items': SIGNED_IN,
   'GET /catalog/overview': SIGNED_IN,

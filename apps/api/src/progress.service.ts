@@ -14,8 +14,19 @@ import {
   skillProgress,
 } from './progress-derive';
 import type { OverviewData, VersionOf } from './progress-derive';
-import { planQuests } from './daily';
-import type { QuestCode } from './daily';
+import {
+  DEFAULT_GOAL,
+  GOAL_MARK,
+  QUEST_LABELS,
+  QUEST_POINTS,
+  lastDays,
+  levelOf,
+  planQuests,
+  questProgress,
+  roundView,
+  rowPoints,
+} from './daily';
+import type { LevelView, QuestCode } from './daily';
 import { imageQuizChoices, playableCasesWhere, playableWhere } from './quiz-media';
 import { badges, dayKey, figures, recentSessions, streakDays } from './progress-achievements';
 import type { LogRow } from './progress-achievements';
@@ -466,6 +477,101 @@ export class ProgressService {
     };
   }
 
+  /**
+   * Goal, points, level, last seven days and quests; with `sessionId`, also what that round gave.
+   * Writes nothing: a day without stored quests shows the plan its first answer would store now.
+   */
+  async daily(actor: AuthSession, sessionId?: string, now = Date.now()): Promise<Daily> {
+    const userId = studentId(actor)!;
+    const [user, log, stored] = await Promise.all([
+      this.db.user.findUnique({ where: { id: userId }, select: { dailyGoal: true } }),
+      this.db.learningAttempt.findMany({
+        where: { userId },
+        select: {
+          sessionId: true,
+          questionId: true,
+          mode: true,
+          skill: true,
+          isReview: true,
+          attemptNumber: true,
+          correct: true,
+          skipped: true,
+          selfRated: true,
+          speedPoints: true,
+          at: true,
+        },
+        orderBy: { at: 'asc' },
+      }),
+      this.db.dailyMark.findMany({
+        where: { userId },
+        select: { day: true, code: true, doneAt: true, sessionId: true, points: true },
+      }),
+    ]);
+    const goal = user?.dailyGoal ?? DEFAULT_GOAL;
+    const rows = log.map((r) => ({ ...r, at: r.at.toISOString() }));
+    const marks = stored.map((m) => ({ ...m, doneAt: m.doneAt?.toISOString() ?? null }));
+    const points =
+      rows.reduce((sum, r) => sum + rowPoints(r), 0) +
+      marks.reduce((sum, m) => sum + (m.doneAt ? m.points : 0), 0);
+    const today = dayKey(new Date(now).toISOString());
+    const days = lastDays(rows, now);
+
+    const kept = new Map(
+      marks.filter((m) => m.day === today && m.code !== GOAL_MARK).map((m) => [m.code, m]),
+    );
+    const plan = kept.size ? [...kept.keys()] : await this.provisionalPlan(actor, now);
+    const todayRows = rows.filter((r) => dayKey(r.at) === today);
+    // Label order, not plan order: the table keeps none, and the list must not move once stored.
+    const quests = (Object.keys(QUEST_LABELS) as QuestCode[])
+      .filter((code) => plan.includes(code))
+      .map((code) => {
+        const mark = kept.get(code);
+        const completed = !!mark?.doneAt;
+        const { done, target } = questProgress(code, todayRows);
+        return {
+          code,
+          label: QUEST_LABELS[code],
+          done: completed ? target : done,
+          target,
+          points: completed ? mark!.points : QUEST_POINTS,
+          completed,
+        };
+      });
+
+    const view: Daily = {
+      goal,
+      answeredToday: days.at(-1)!.answered,
+      points,
+      level: levelOf(points),
+      days,
+      quests,
+    };
+    if (sessionId === undefined) return view;
+    const round = roundView(sessionId, rows, marks);
+    return {
+      ...view,
+      round: round && {
+        ...round,
+        quests: round.quests.map((q) => ({ ...q, label: QUEST_LABELS[q.code] })),
+        isToday: round.day === today,
+        answered: rows.filter((r) => !r.skipped && dayKey(r.at) === round.day).length,
+        goal,
+      },
+    };
+  }
+
+  /** The quest plan as of now, or none when it cannot be computed. */
+  private async provisionalPlan(actor: AuthSession, now: number): Promise<string[]> {
+    try {
+      return await this.questPlan(actor, now);
+    } catch (e) {
+      console.warn(
+        `Quest plan failed (${e instanceof Error ? e.name : 'unknown error'}); shown without quests.`,
+      );
+      return [];
+    }
+  }
+
   /** Status and mastery level of every item in the current catalog. */
   async mastery(
     actor: AuthSession,
@@ -480,6 +586,35 @@ export class ProgressService {
       ]),
     );
   }
+}
+
+export interface Daily {
+  goal: number;
+  answeredToday: number;
+  /** Lifetime total, quests included. */
+  points: number;
+  level: LevelView;
+  /** Seven Vietnam days, oldest first, the last being today. */
+  days: { day: string; answered: number }[];
+  quests: {
+    code: string;
+    label: string;
+    done: number;
+    target: number;
+    points: number;
+    completed: boolean;
+  }[];
+  /** Only when a session was asked for; null when it has no rows of this student. */
+  round?: {
+    points: number;
+    goalReached: boolean;
+    quests: { code: string; label: string; points: number }[];
+    levelUp: string | null;
+    day: string;
+    isToday: boolean;
+    answered: number;
+    goal: number;
+  } | null;
 }
 
 export interface ReviewEntry {

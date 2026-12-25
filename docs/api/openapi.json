@@ -825,6 +825,42 @@
         ]
       }
     },
+    "/api/v1/me/daily": {
+      "get": {
+        "operationId": "MeProgressController_daily",
+        "parameters": [
+          {
+            "name": "session",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeDailyResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "seafoodeck_session": []
+          }
+        ],
+        "tags": [
+          "Me"
+        ]
+      }
+    },
     "/api/v1/manager/learners": {
       "get": {
         "operationId": "ManagerController_learners",
@@ -2437,6 +2473,15 @@
           },
           "mustChangePassword": {
             "type": "boolean"
+          },
+          "dailyGoal": {
+            "type": "number",
+            "enum": [
+              10,
+              20,
+              30
+            ],
+            "description": "Students only."
           }
         },
         "required": [
@@ -2453,6 +2498,15 @@
             "type": "string",
             "nullable": true,
             "maxLength": 80
+          },
+          "dailyGoal": {
+            "type": "number",
+            "enum": [
+              10,
+              20,
+              30
+            ],
+            "description": "Answers a day; students only."
           }
         }
       },
@@ -3892,6 +3946,227 @@
           "sessions",
           "achievements",
           "figures"
+        ]
+      },
+      "LevelStepResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "from": {
+            "type": "number",
+            "description": "Points at which the level starts."
+          }
+        },
+        "required": [
+          "name",
+          "from"
+        ]
+      },
+      "LevelResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "from": {
+            "type": "number",
+            "description": "Points at which the level starts."
+          },
+          "next": {
+            "nullable": true,
+            "description": "Null at the top level.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LevelStepResponse"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "from",
+          "next"
+        ]
+      },
+      "DayCountResponse": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "description": "Vietnam day, YYYY-MM-DD."
+          },
+          "answered": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "answered"
+        ]
+      },
+      "QuestResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "points": {
+            "type": "number"
+          },
+          "done": {
+            "type": "number",
+            "description": "Capped at the target."
+          },
+          "target": {
+            "type": "number"
+          },
+          "completed": {
+            "type": "boolean",
+            "description": "Awarded; it stays so for the day."
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "points",
+          "done",
+          "target",
+          "completed"
+        ]
+      },
+      "QuestRewardResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "points": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "points"
+        ]
+      },
+      "DailyRoundResponse": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "number",
+            "description": "Answer points of the round, without quests."
+          },
+          "goalReached": {
+            "type": "boolean",
+            "description": "This round reached the goal of a day it touched."
+          },
+          "quests": {
+            "description": "Quests this round completed.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestRewardResponse"
+            }
+          },
+          "levelUp": {
+            "type": "string",
+            "nullable": true,
+            "description": "Name of the level reached."
+          },
+          "day": {
+            "type": "string",
+            "description": "Vietnam day of the last answer, YYYY-MM-DD."
+          },
+          "isToday": {
+            "type": "boolean"
+          },
+          "answered": {
+            "type": "number",
+            "description": "Answers of the whole `day`, other rounds included."
+          },
+          "goal": {
+            "type": "number",
+            "enum": [
+              10,
+              20,
+              30
+            ],
+            "description": "The current goal."
+          }
+        },
+        "required": [
+          "points",
+          "goalReached",
+          "quests",
+          "levelUp",
+          "day",
+          "isToday",
+          "answered",
+          "goal"
+        ]
+      },
+      "MeDailyResponse": {
+        "type": "object",
+        "properties": {
+          "goal": {
+            "type": "number",
+            "enum": [
+              10,
+              20,
+              30
+            ]
+          },
+          "answeredToday": {
+            "type": "number"
+          },
+          "points": {
+            "type": "number",
+            "description": "Lifetime total, quests included."
+          },
+          "level": {
+            "$ref": "#/components/schemas/LevelResponse"
+          },
+          "days": {
+            "description": "Seven days, oldest first, today last.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DayCountResponse"
+            }
+          },
+          "quests": {
+            "description": "Today's quests; provisional until the day's first answer.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestResponse"
+            }
+          },
+          "round": {
+            "nullable": true,
+            "description": "Only with `session`; null when the session has no answers of this student.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DailyRoundResponse"
+              }
+            ]
+          }
+        },
+        "required": [
+          "goal",
+          "answeredToday",
+          "points",
+          "level",
+          "days",
+          "quests"
         ]
       },
       "LearnerRowResponse": {

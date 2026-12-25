@@ -176,8 +176,10 @@ export function harness(specs: Spec[], wrong = false) {
       where: { userId: string; day: string; code: { not: string } };
     }) =>
       marks.find((m) => m.userId === w.userId && m.day === w.day && m.code !== w.code.not) ?? null,
-    findMany: async ({ where: w }: { where: { userId: string; day: string } }) =>
-      marks.filter((m) => m.userId === w.userId && m.day === w.day).map((m) => ({ ...m })),
+    findMany: async ({ where: w }: { where: { userId: string; day?: string } }) =>
+      marks
+        .filter((m) => m.userId === w.userId && (!w.day || m.day === w.day))
+        .map((m) => ({ ...m })),
     createMany: async ({
       data,
       skipDuplicates,
@@ -238,12 +240,14 @@ export function harness(specs: Spec[], wrong = false) {
       findMany: async ({
         where: w,
       }: {
-        where: { userId: string; skipped: boolean; at: { gte: Date; lt: Date } };
+        where: { userId: string; skipped?: boolean; at?: { gte: Date; lt: Date } };
       }) => {
         reads.log++;
         return logs.filter(
           (l) =>
-            l.userId === w.userId && l.skipped === w.skipped && l.at >= w.at.gte && l.at < w.at.lt,
+            l.userId === w.userId &&
+            (w.skipped === undefined || l.skipped === w.skipped) &&
+            (!w.at || (l.at >= w.at.gte && l.at < w.at.lt)),
         );
       },
     },

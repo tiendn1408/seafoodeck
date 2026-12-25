@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { GOALS } from './daily';
 export class NameResponse {
   @ApiProperty() kind!: string;
   @ApiProperty() label!: string;
@@ -302,6 +303,8 @@ export class MeResponse {
   @ApiProperty({ nullable: true, type: String }) displayName!: string | null;
   @ApiProperty() role!: string;
   @ApiProperty() mustChangePassword!: boolean;
+  @ApiProperty({ required: false, enum: GOALS, description: 'Students only.' })
+  dailyGoal?: number;
 }
 /** The rotated session after a password change (same fields as /auth/me) plus `changed`. */
 export class PasswordChangedResponse extends AuthMeResponse {
@@ -403,6 +406,62 @@ export class MeProgressResponse {
   sessions!: SessionHistoryResponse[];
   @ApiProperty({ type: AchievementsResponse }) achievements!: AchievementsResponse;
   @ApiProperty({ type: FiguresResponse }) figures!: FiguresResponse;
+}
+export class LevelStepResponse {
+  @ApiProperty() name!: string;
+  @ApiProperty({ description: 'Points at which the level starts.' }) from!: number;
+}
+export class LevelResponse extends LevelStepResponse {
+  @ApiProperty({ type: LevelStepResponse, nullable: true, description: 'Null at the top level.' })
+  next!: LevelStepResponse | null;
+}
+export class DayCountResponse {
+  @ApiProperty({ description: 'Vietnam day, YYYY-MM-DD.' }) day!: string;
+  @ApiProperty() answered!: number;
+}
+export class QuestRewardResponse {
+  @ApiProperty() code!: string;
+  @ApiProperty() label!: string;
+  @ApiProperty() points!: number;
+}
+export class QuestResponse extends QuestRewardResponse {
+  @ApiProperty({ description: 'Capped at the target.' }) done!: number;
+  @ApiProperty() target!: number;
+  @ApiProperty({ description: 'Awarded; it stays so for the day.' }) completed!: boolean;
+}
+export class DailyRoundResponse {
+  @ApiProperty({ description: 'Answer points of the round, without quests.' }) points!: number;
+  @ApiProperty({ description: 'This round reached the goal of a day it touched.' })
+  goalReached!: boolean;
+  @ApiProperty({ type: [QuestRewardResponse], description: 'Quests this round completed.' })
+  quests!: QuestRewardResponse[];
+  @ApiProperty({ nullable: true, type: String, description: 'Name of the level reached.' })
+  levelUp!: string | null;
+  @ApiProperty({ description: 'Vietnam day of the last answer, YYYY-MM-DD.' }) day!: string;
+  @ApiProperty() isToday!: boolean;
+  @ApiProperty({ description: 'Answers of the whole `day`, other rounds included.' })
+  answered!: number;
+  @ApiProperty({ enum: GOALS, description: 'The current goal.' }) goal!: number;
+}
+export class MeDailyResponse {
+  @ApiProperty({ enum: GOALS }) goal!: number;
+  @ApiProperty() answeredToday!: number;
+  @ApiProperty({ description: 'Lifetime total, quests included.' }) points!: number;
+  @ApiProperty({ type: LevelResponse }) level!: LevelResponse;
+  @ApiProperty({ type: [DayCountResponse], description: 'Seven days, oldest first, today last.' })
+  days!: DayCountResponse[];
+  @ApiProperty({
+    type: [QuestResponse],
+    description: "Today's quests; provisional until the day's first answer.",
+  })
+  quests!: QuestResponse[];
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    type: DailyRoundResponse,
+    description: 'Only with `session`; null when the session has no answers of this student.',
+  })
+  round?: DailyRoundResponse | null;
 }
 export class MeMasteryEntryResponse {
   @ApiProperty({ enum: ['new', 'due', 'learning'] }) status!: 'new' | 'due' | 'learning';
