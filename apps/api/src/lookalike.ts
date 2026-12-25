@@ -89,6 +89,8 @@ export function lookalikeSiblingGroups<T extends LookalikeRow>(
   target: T,
   pool: readonly T[],
   given?: LookalikeIndex<T>,
+  /** Stop once this many are found; a family may be the whole deck. */
+  enough = Infinity,
 ): { curated: T[]; mates: T[] } {
   const index = given && given.pool === pool ? given : buildLookalikeIndex(pool);
   const seen = new Set([viName(target)]);
@@ -96,6 +98,7 @@ export function lookalikeSiblingGroups<T extends LookalikeRow>(
   const mates: T[] = [];
   const add = (indices: Iterable<number>, out: T[]) => {
     for (const i of indices) {
+      if (curatedOut.length + mates.length >= enough) return;
       const r = pool[i];
       if (r.id === target.id || r.itemId === target.itemId) continue;
       const n = index.viNames[i];
@@ -138,7 +141,8 @@ export function hasLookalikes<T extends LookalikeRow>(
   pool: readonly T[],
   index?: LookalikeIndex<T>,
 ): boolean {
-  return lookalikeSiblings(target, pool, index).length >= 2;
+  const { curated: c, mates } = lookalikeSiblingGroups(target, pool, index, 2);
+  return c.length + mates.length >= 2;
 }
 
 /**

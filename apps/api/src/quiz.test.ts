@@ -566,3 +566,88 @@ test('1000 species are counted quickly', () => {
   // Generous for slow CI; a quadratic count would take far longer.
   assert.ok(ms < 1500, `${ms} ms`);
 });
+
+test('a species is asked exactly when three options go together, checked the slow way', () => {
+  const some = (n: number) => Math.floor(Math.random() * n);
+  let none = 0;
+  for (let run = 0; run < 400; run++) {
+    // Sizes around 32 and 64, where the packed sets of rows grow by a word.
+    const words = 2 + some(4);
+    const word = () => `w${some(words)}`;
+    const rows = Array.from({ length: [4, 8, 31, 32, 33, 65][some(6)] }, () =>
+      sp({
+        vi: word(),
+        en: some(2) ? word() : undefined,
+        scientific: some(3) ? undefined : word(),
+        aliases: some(2) ? [word()] : [],
+        photo: some(2) ? `p${seq}` : undefined,
+      }),
+    );
+    const target = rows[some(rows.length)];
+    const possible = (told: ('vi' | Lang)[], answer: 'vi' | Lang) => {
+      const fit = rows.filter((r) => r !== target && !clash(target, r, told));
+      const wrong = fit.filter((r) => !clash(target, r, ['scientific']));
+      return wrong.some((a) =>
+        wrong.some((b) => !clash(a, b, ['scientific']) && !clash(a, b, [answer])),
+      );
+    };
+    const byName = LANGS.some(
+      (l) => name(target, l) !== name(target, 'vi') && possible([l, 'vi'], 'vi'),
+    );
+    const byPhoto =
+      target.media.length > 0 &&
+      (['vi', ...LANGS] as const).some((l) => possible([...new Set(['vi', l] as const)], l));
+    if (!byName) none++;
+    for (const order of ['fixed', 'random'] as const) {
+      assert.equal(plan([target], { pool: rows, ask: 'name', order }).length, byName ? 1 : 0);
+      assert.equal(plan([target], { pool: rows, ask: 'photo', order }).length, byPhoto ? 1 : 0);
+    }
+  }
+  assert.ok(none > 40);
+});
+
+test('1000 species whose names hardly differ are planned quickly', () => {
+  const G = ['fish', 'crustacean', 'mollusc', 'other'];
+  const two = (i: number) => `Tên ${i % 2}`;
+  const decks: Record<string, (i: number) => Given> = {
+    'two Vietnamese names': (i) => ({ vi: two(i) }),
+    'two Vietnamese names, scientific names in pairs': (i) => ({
+      vi: two(i),
+      scientific: `S ${i >> 1}`,
+    }),
+    'two names in every language': (i) => ({
+      vi: two(i),
+      en: `en ${i % 2}`,
+      ja: `ja ${i % 2}`,
+      scientific: `S ${i % 2}`,
+    }),
+    'one name': () => ({ vi: 'x', en: 'x', ja: 'x', scientific: 'x' }),
+    'one alias on all': () => ({ aliases: ['chung'] }),
+    'one alias per group': (i) => ({ aliases: [G[i % 4]] }),
+    'one alias per group, two of them': (i) => ({ aliases: [`a${i % 2}`, `b${i >> 1}`] }),
+    '50 aliases on all': () => ({ aliases: Array.from({ length: 50 }, (_, k) => `chung ${k}`) }),
+    'aliases of a neighbour': (i) => ({ aliases: [`k${i}`, `k${i + 1}`] }),
+    'random few names': () => ({
+      vi: `v${Math.floor(Math.random() * 3)}`,
+      aliases: [`v${Math.floor(Math.random() * 4)}`],
+      scientific: `S ${Math.floor(Math.random() * 40)}`,
+    }),
+  };
+  for (const [title, make] of Object.entries(decks)) {
+    const rows = Array.from({ length: 1000 }, (_, i) =>
+      sp({ photo: `deg${i}`, data: { taxonomicGroup: G[i % 4] }, ...make(i) }),
+    );
+    let worst = 0;
+    for (const ask of ['mix', 'photo', 'name'] as const)
+      for (const order of ['fixed', 'random'] as const) {
+        // Another array: nothing is known about it from the plan before.
+        const pool = [...rows];
+        const start = performance.now();
+        check(plan(pool, { ask, order }));
+        worst = Math.max(worst, performance.now() - start);
+      }
+    console.log(`planQuiz, ${title}: at most ${worst.toFixed(0)} ms`);
+    // The target is 300 ms; generous for slow CI.
+    assert.ok(worst < 1500, `${title}: ${worst} ms`);
+  }
+});

@@ -130,7 +130,7 @@ class StartDto {
     enum: ASKS,
     default: 'mix',
     description:
-      'Quiz mode only (400 otherwise): photo and name questions mixed, or one kind. Never switched: a deck without enough data for it is a 400.',
+      'Quiz mode only and not with `reviewOf` (400 otherwise): photo and name questions mixed, or one kind. Never switched: a deck without enough data for it is a 400.',
   })
   @IsOptional()
   @IsIn(ASKS)

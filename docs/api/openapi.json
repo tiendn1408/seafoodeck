@@ -3077,7 +3077,7 @@
               "name"
             ],
             "default": "mix",
-            "description": "Quiz mode only (400 otherwise): photo and name questions mixed, or one kind. Never switched: a deck without enough data for it is a 400."
+            "description": "Quiz mode only and not with `reviewOf` (400 otherwise): photo and name questions mixed, or one kind. Never switched: a deck without enough data for it is a 400."
           },
           "group": {
             "type": "string",

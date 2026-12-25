@@ -135,11 +135,37 @@ export const settledDay = {
   findFirst: async () => ({ code: 'correct15' }),
   findMany: async () => [{ code: 'goal', doneAt: new Date(0) }],
 };
-type Where = { id?: { in: string[] }; media?: unknown; itemId?: string };
+type Where = {
+  id?: { in: string[] };
+  media?: { some: { asset: Record<string, unknown> } };
+  itemId?: string;
+};
+type Tree = { [key: string]: unknown };
+const matches = (value: Tree, where: Tree): boolean =>
+  Object.entries(where).every(([k, v]) =>
+    v && typeof v === 'object' ? matches(value[k] as Tree, v as Tree) : value[k] === v,
+  );
+/** Only the selected columns, so a round that uses another one fails its test. */
+function project(value: Tree, select: Tree): Tree {
+  const out: Tree = {};
+  for (const [key, want] of Object.entries(select)) {
+    if (!want) continue;
+    const inner = want as { select?: Tree; where?: Tree };
+    const found = value[key];
+    if (!inner.select) out[key] = found;
+    else if (Array.isArray(found))
+      out[key] = (found as Tree[])
+        .filter((v) => matches(v, inner.where ?? {}))
+        .map((v) => project(v, inner.select!));
+    else out[key] = project(found as Tree, inner.select);
+  }
+  return out;
+}
 /** `wrong`: every stored question counts as answered wrongly (for retries). */
 export function harness(specs: Spec[], wrong = false) {
   const rows = specs.map(row);
-  const includes: unknown[] = [];
+  /** The `select` of every read of revisions. */
+  const selects: Tree[] = [];
   const sessions = new Map<
     string,
     {
@@ -294,11 +320,15 @@ export function harness(specs: Spec[], wrong = false) {
     },
     $transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(db),
     revision: {
-      findMany: async ({ where, include }: { where: Where; include?: unknown }) => {
-        if (include) includes.push(include);
-        if (where.id?.in) return rows.filter((r) => where.id!.in.includes(r.id));
-        if (where.media) return rows.filter((r) => r.media.length);
-        return rows;
+      findMany: async ({ where, select }: { where: Where; select?: Tree }) => {
+        if (select) selects.push(select);
+        const asset = where.media?.some.asset;
+        const found = rows.filter(
+          (r) =>
+            (!where.id || where.id.in.includes(r.id)) &&
+            (!asset || r.media.some((m) => matches(m.asset, asset))),
+        );
+        return select ? found.map((r) => project(r, select)) : found;
       },
       findFirst: async ({ where }: { where: Where }) =>
         rows.find((r) => r.itemId === where.itemId) ?? null,
@@ -408,7 +438,7 @@ export function harness(specs: Spec[], wrong = false) {
   const last = () => [...sessions.values()].at(-1)!;
   return {
     learning,
-    includes,
+    selects,
     last,
     sessionLogs,
     progress,

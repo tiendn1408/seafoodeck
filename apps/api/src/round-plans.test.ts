@@ -194,3 +194,43 @@ test('HS: three cases or none, and none when a start would meet a broken guide s
   );
   assert.equal(hsCount(cases(3, { guideSteps: [] })), 0);
 });
+
+test('1000 species whose names hardly differ are planned quickly', () => {
+  const some = (k: number) => Math.floor(Math.random() * k);
+  const G = ['a', 'b'];
+  const decks: Record<string, (i: number) => Over> = {
+    'two Vietnamese names': (i) => ({ vi: G[i % 2] }),
+    // Three names, but whoever has the third one shares its English name with all the "a" species.
+    'no three go together': (i) => ({ vi: i ? G[i % 2] : 'c', en: i % 2 ? `e${i}` : 'e' }),
+    'few names in every language': () => ({
+      vi: `v${some(3)}`,
+      en: `e${some(3)}`,
+      ja: `j${some(3)}`,
+      scientific: `s${some(3)}`,
+    }),
+    'one name': () => ({ vi: 'x', en: 'x', ja: 'x', scientific: 'x' }),
+    'one family, two names': (i) => ({ vi: G[i % 2], data: { family: 'f' } }),
+    'one family, one photo': () => ({ photo: 'p', data: { family: 'f' } }),
+  };
+  for (const [title, make] of Object.entries(decks)) {
+    const rows = many(1000, (i) => ({ photo: `p${i}`, audio: `a${i % 2}`, ...make(i) }));
+    const input = { candidates: rows, pool: rows, internal: false, max: 10 };
+    const plans = {
+      match: () => planMatch({ ...input, kinds: LEGS, max: 5, order: 'random' }),
+      listening: () => planListening({ ...input, kind: 'en', order: 'random' }),
+      images: () => planImages({ ...input, order: 'random' }),
+      lookalike: () =>
+        planImages({ ...input, order: 'random', lookalike: buildLookalikeIndex(rows) }),
+    };
+    for (const [mode, run] of Object.entries(plans)) {
+      const start = performance.now();
+      const result = run();
+      const ms = performance.now() - start;
+      if (ms > 20) console.log(`${mode}, ${title}: ${ms.toFixed(0)} ms`);
+      // The target is 300 ms; generous for slow CI.
+      assert.ok(ms < 1500, `${mode}, ${title}: ${ms} ms`);
+      if (title === 'no three go together' && 'species' in result)
+        assert.equal(openSize(result.species), 0);
+    }
+  }
+});

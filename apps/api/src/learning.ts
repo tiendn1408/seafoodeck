@@ -34,15 +34,17 @@ import { validateSteps, type HsStep } from './hs';
 import { playableCasesWhere, playableWhere, usableAudio } from './quiz-media';
 import { buildLookalikeIndex } from './lookalike';
 import { GROUPS, inGroup, type Group } from './groups';
-import { planQuiz, type Ask, type Lang, type QuizForm } from './quiz';
+import { planQuiz, quizCount, type Ask, type Lang, type QuizForm } from './quiz';
 import {
   labelOf,
+  openSize,
   planFlashcards,
   planImages,
   planListening,
   planMatch,
   selectHsCases,
 } from './round-plans';
+import { roundRows, roundSelect, type RoundRow } from './round-rows';
 import {
   budgetFor,
   clockOf,
@@ -403,10 +405,10 @@ const PHOTO_PROMPTS: Record<'vi' | Lang, string> = {
   ja: 'Nhìn hình, chọn tên tiếng Nhật',
   scientific: 'Nhìn hình, chọn tên khoa học',
 };
+const ASK_LABELS: Record<Ask, string> = { mix: 'Trộn', photo: 'Nhìn hình', name: 'Nhìn tên' };
 const QUIZ_TOO_SMALL: Record<Ask, string> = {
   mix: 'Chưa đủ 3 loài có tên không trùng nhau để chơi Đố nhanh.',
-  photo:
-    'Chưa đủ 3 loài có ảnh nhận diện để chơi kiểu Nhìn hình. Có thể chọn kiểu Trộn hoặc Nhìn tên.',
+  photo: 'Chưa đủ 3 loài có ảnh nhận diện để chơi kiểu Nhìn hình.',
   name: 'Chưa đủ 3 loài có tên không trùng nhau để chơi kiểu Nhìn tên.',
 };
 interface NamedRow {
@@ -552,6 +554,9 @@ export class Learning {
     const { ask, group } = choice;
     if (ask !== undefined && (mode !== 'quiz' || !ASKS.includes(ask)))
       throw new BadRequestException('Chỉ Đố nhanh chọn được kiểu câu: Trộn, Nhìn hình, Nhìn tên.');
+    // A retry copies its questions, so a style would be ignored.
+    if (ask !== undefined && reviewOf)
+      throw new BadRequestException('Không chọn kiểu câu khi làm lại câu sai.');
     if (group !== undefined) {
       if (!GROUPS.includes(group)) throw new BadRequestException('Nhóm loài không hợp lệ.');
       if (revisionId || reviewOf || reviewTargets || mode === 'review')
@@ -744,24 +749,7 @@ export class Learning {
         throw new ConflictException('Bộ học đã đổi; lịch sử cũ giữ riêng.');
       retryOf = old.id;
     } else {
-      const include = {
-        names: true,
-        media: { include: { asset: true } },
-        item: { select: { externalId: true } },
-      } as const;
       const base = playableWhere(release.id);
-      const playable = await this.db.revision.findMany({
-        where: base,
-        select: { id: true, itemId: true },
-      });
-      const eligibleIds = playable.map((r) => r.id);
-      const askedIds = group
-        ? inGroup(
-            await this.db.revision.findMany({ where: base, select: { id: true, data: true } }),
-            group,
-          ).map((r) => r.id)
-        : eligibleIds;
-      const inScope = new Set(askedIds);
       /** Too little data; every such message starts with "Chưa". */
       const tooSmall = (message: string) =>
         new BadRequestException(
@@ -772,17 +760,34 @@ export class Learning {
       // The overview counts rounds over the whole deck, so a learner's own round plans over it too.
       // Review builds make one question each and keep a sample of 100.
       const whole = mode === 'lookalike' || (own && !NO_DISTRACTORS.includes(mode));
-      // In a sample, media-bearing ids are placed first so large releases cannot drop them;
-      // the remaining rows still fill it as distractor names.
-      const statusFilter = release.internal ? {} : { status: 'approved' };
-      const mediaAsset =
-        mode === 'listening'
-          ? { role: 'pronunciation', nameKind: kind, revokedAt: null, ...statusFilter }
-          : mode === 'image'
-            ? { role: 'identification', aiGenerated: false, revokedAt: null, ...statusFilter }
-            : undefined;
-      const mediaIds =
-        mediaAsset && !whole
+      let pool: RoundRow[];
+      let candidates: RoundRow[];
+      let askedIds: string[];
+      if (whole) {
+        const select = roundSelect(mode, kind, group);
+        pool = shuffled(roundRows(await this.db.revision.findMany({ where: base, select })));
+        candidates = inGroup(pool, group);
+        askedIds = candidates.map((r) => r.id);
+      } else {
+        const playable = await this.db.revision.findMany({
+          where: base,
+          select: { id: true, itemId: true, ...(group ? { data: true } : {}) },
+        });
+        const asked = inGroup(
+          playable.map((r) => ({ ...r, data: 'data' in r ? r.data : null })),
+          group,
+        );
+        askedIds = asked.map((r) => r.id);
+        // In a sample, media-bearing ids are placed first so large releases cannot drop them;
+        // the remaining rows still fill it as distractor names.
+        const statusFilter = release.internal ? {} : { status: 'approved' };
+        const mediaAsset =
+          mode === 'listening'
+            ? { role: 'pronunciation', nameKind: kind, revokedAt: null, ...statusFilter }
+            : mode === 'image'
+              ? { role: 'identification', aiGenerated: false, revokedAt: null, ...statusFilter }
+              : undefined;
+        const mediaIds = mediaAsset
           ? (
               await this.db.revision.findMany({
                 where: { ...base, media: { some: { asset: mediaAsset } } },
@@ -790,32 +795,43 @@ export class Learning {
               })
             ).map((r) => r.id)
           : [];
-      // A flashcard round over several species loads exactly those, in playing order.
-      const poolIds = speciesCount
-        ? await this.flashcardIds(
-            actor,
-            playable.filter((r) => inScope.has(r.id)),
-            revisionId,
-            speciesCount,
-          )
-        : whole
-          ? orderPoolIds(eligibleIds, [], revisionId, eligibleIds.length)
-          : orderPoolIds(askedIds, mediaIds, revisionId);
-      const loaded = new Map(
-        (await this.db.revision.findMany({ where: { id: { in: poolIds } }, include })).map((r) => [
-          r.id,
-          r,
-        ]),
-      );
-      const pool = poolIds.flatMap((id) => {
-        const r = loaded.get(id);
-        return r ? [{ ...r, externalId: r.item.externalId }] : [];
-      });
-      const candidates = pool.filter((r) => inScope.has(r.id));
+        // A flashcard round over several species loads exactly those, in playing order; without a
+        // count it is one species, and an HS round needs none.
+        const poolIds = speciesCount
+          ? await this.flashcardIds(actor, asked, revisionId, speciesCount)
+          : orderPoolIds(
+              askedIds,
+              mediaIds,
+              revisionId,
+              NO_DISTRACTORS.includes(mode) ? 1 : undefined,
+            );
+        // The group is known by now, so its column is not read again.
+        const loaded = new Map(
+          roundRows(
+            await this.db.revision.findMany({
+              where: { id: { in: poolIds } },
+              select: roundSelect(mode, kind),
+            }),
+          ).map((r) => [r.id, r]),
+        );
+        pool = poolIds.flatMap((id) => loaded.get(id) ?? []);
+        candidates = pool;
+      }
       const selected = revisionId ? candidates.find((r) => r.id === revisionId) : candidates[0];
       if (!selected) throw tooSmall('Chưa có mục đủ bốn tên để học.');
       const first = focusTarget ? selected : undefined;
       const order = 'random' as const;
+      // A refusal advises only what would open over the same species.
+      const opens = (style: Ask) => quizCount(candidates, pool, style, release.internal) > 0;
+      const otherStyles = () => {
+        const styles = ask === 'photo' ? (['mix', 'name'] as const).filter(opens) : [];
+        const labels = styles.map((style) => ASK_LABELS[style]);
+        return labels.length ? ` Có thể chọn kiểu ${labels.join(' hoặc ')}.` : '';
+      };
+      const matchOpens = () =>
+        openSize(
+          planMatch({ candidates, pool, kinds: LEGS, max: BOARD_SPECIES, order: 'fixed' }).species,
+        ) > 0;
       if (mode === 'flashcard' || mode === 'full') {
         for (const { species: r, kind: k } of planFlashcards(speciesCount ? pool : [selected])) {
           const n = r.names.find((n) => n.kind === k)!;
@@ -830,7 +846,7 @@ export class Learning {
               label: n.label,
               pronunciation: n.pronunciation,
               source: n.source,
-              audioAssetId: audio?.assetId ?? null,
+              audioAssetId: audio?.asset.id ?? null,
             },
             explanation: 'Tự đánh giá, không tính vào tỷ lệ chấm tự động.',
           });
@@ -866,7 +882,7 @@ export class Learning {
           max: roundMax,
           order,
         });
-        if (round.length < ROUND_MIN) throw tooSmall(QUIZ_TOO_SMALL[ask]);
+        if (round.length < ROUND_MIN) throw tooSmall(QUIZ_TOO_SMALL[ask] + otherStyles());
         for (const { target, form, options, asset } of round)
           questions.push(quizQuestion(target, form, options, asset));
       }
@@ -918,8 +934,10 @@ export class Learning {
         if (round.length < ROUND_MIN)
           throw tooSmall(
             mode === 'lookalike'
-              ? 'Chưa đủ 3 loài có ảnh nhận diện và họ hàng để luyện Dễ nhầm. Có thể học Đoán hình.'
-              : 'Chưa đủ 3 ảnh gốc hợp lệ của 3 mục. Có thể học Ghép tên.',
+              ? 'Chưa đủ 3 loài có ảnh nhận diện và họ hàng để luyện Dễ nhầm.' +
+                  (opens('mix') ? ' Có thể học Đố nhanh.' : '')
+              : 'Chưa đủ 3 ảnh gốc hợp lệ của 3 mục.' +
+                  (matchOpens() ? ' Có thể học Ghép tên.' : ''),
           );
         for (const { target: r, asset, options } of round)
           questions.push({
@@ -1141,10 +1159,10 @@ export class Learning {
     };
   }
   /**
-   * The browser reports a timed question on: its image is visible, or in a quick listening round
-   * its sound has started. The first call stamps `shownAt` (later calls, and calls for an answered
-   * question, change nothing); every call returns the clock: the question's own in a quick round,
-   * the pooled one otherwise.
+   * The browser reports a timed question on: its image is visible, its sound has started in a quick
+   * listening round, or its name is on screen in a name question. The first call stamps `shownAt`
+   * (later calls, and calls for an answered question, change nothing); every call returns the
+   * clock: the question's own in a quick round, the pooled one otherwise.
    */
   async shown(actor: AuthSession, sessionId: string, questionId: string): Promise<Clock> {
     const s = await this.session(actor, sessionId);

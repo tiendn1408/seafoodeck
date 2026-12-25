@@ -4,6 +4,7 @@
  * whose size depends on the order is never shorter than the fixed one, so what was counted opens.
  */
 import { BadRequestException } from '@nestjs/common';
+import { addBit, dropAll, dropBit, firstOutside, NameRows, noBits } from './bits';
 import { distinctNames, nameKey } from './distinct';
 import { validateSteps } from './hs';
 import { hasLookalikes, lookalikeSiblingGroups, type LookalikeIndex } from './lookalike';
@@ -61,6 +62,7 @@ function around<R extends { id: string }>(
 /** Any three rows with different labels (`first` among them when given), if there are any. */
 function threeOf<R>(rows: R[], labels: (r: R) => string[], first?: R): R[] | undefined {
   const known = new Set<string>();
+  // Rows with the same labels are interchangeable.
   const list = rows.flatMap((r) => {
     const keys = labels(r).map(nameKey);
     const id = JSON.stringify(keys);
@@ -68,15 +70,30 @@ function threeOf<R>(rows: R[], labels: (r: R) => string[], first?: R): R[] | und
     known.add(id);
     return [{ r, keys }];
   });
-  const apart = (a: { keys: string[] }, b: { keys: string[] }) =>
-    a.keys.every((k, i) => k !== b.keys[i]);
-  for (let i = 0; i < list.length; i++) {
-    if (first && list[i].r !== first) continue;
-    for (let j = i + 1; j < list.length; j++) {
-      if (!apart(list[i], list[j])) continue;
-      for (let k = j + 1; k < list.length; k++)
-        if (apart(list[i], list[k]) && apart(list[j], list[k]))
-          return [list[i].r, list[j].r, list[k].r];
+  if (list.length < 3 || (first && list[0].r !== first)) return undefined;
+  const named = list[0].keys.map((_, place) => {
+    const at = new NameRows(list.length);
+    list.forEach(({ keys }, i) => at.add(keys[place], i));
+    return at;
+  });
+  if (named.some((at) => at.names < 3)) return undefined;
+  /** Rows sharing a label with row `i`, itself included. */
+  const near = list.map(({ keys }) => {
+    const out = noBits(list.length);
+    keys.forEach((key, place) => named[place].collect(key, out));
+    return out;
+  });
+  const nobody = noBits(list.length);
+  const left = noBits(list.length);
+  list.forEach((_, i) => addBit(left, i));
+  for (let i = 0; i < (first ? 1 : list.length); i++) {
+    dropBit(left, i);
+    const apart = left.slice();
+    dropAll(apart, near[i]);
+    for (let j = firstOutside(apart, nobody); j >= 0; j = firstOutside(apart, nobody)) {
+      const k = firstOutside(apart, near[j]);
+      if (k >= 0) return [list[i].r, list[j].r, list[k].r];
+      dropBit(apart, j);
     }
   }
   return undefined;

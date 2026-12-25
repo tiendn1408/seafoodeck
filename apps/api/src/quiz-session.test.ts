@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { ValidationPipe, type HttpException } from '@nestjs/common';
 import { LearningController } from './controllers';
 import type { AuthSession } from './generated/prisma/client';
+import { inGroup, type Group } from './groups';
 import { harness, student, type Spec } from './learning-harness';
 import type { PrivateQuestion } from './learning';
 import { recentSessions, type LogRow } from './progress-achievements';
@@ -20,12 +21,21 @@ const nameIn = (id: string, kind: 'vi' | Lang) =>
 const trial = { ...student, id: 'trial', role: 'learner', userId: null } as unknown as AuthSession;
 
 type Score = Record<string, unknown> & { points: unknown; optionNames: Record<string, object> };
+interface StartOver {
+  mode?: string;
+  timed?: boolean;
+  actor?: AuthSession;
+  group?: Group;
+}
 function setup(specs: Spec[] = deck(12)) {
   const h = harness(specs);
   const time = { now: T0 };
   h.learning.now = () => time.now;
   let keys = 0;
-  const start = (ask?: Ask, { mode = 'quiz', timed = false, actor = student } = {}) =>
+  const start = (
+    ask?: Ask,
+    { mode = 'quiz', timed = false, actor = student, group }: StartOver = {},
+  ) =>
     h.learning.start(
       actor,
       mode,
@@ -40,7 +50,7 @@ function setup(specs: Spec[] = deck(12)) {
       undefined,
       false,
       undefined,
-      ask ? { ask } : {},
+      { ...(ask ? { ask } : {}), ...(group ? { group } : {}) },
     );
   const submit = (id: string, i: number, answer: Record<string, unknown>, actor = student) =>
     h.learning.submit(actor, id, `${id}-q${i}`, `answer-key-${++keys}`, answer) as Promise<Score>;
@@ -213,11 +223,40 @@ test('each style asks only its own forms, and is never switched', async () => {
     await assert.rejects(() => setup(deck(2)).start(ask), { status: 400, message: /^Chưa đủ 3/ });
 });
 
+test('a refused style advises only styles that would open', async () => {
+  const refused = 'Chưa đủ 3 loài có ảnh nhận diện để chơi kiểu Nhìn hình.';
+  await assert.rejects(() => setup(deck(2)).start('photo'), { status: 400, message: refused });
+  // One name in all languages: such a species can only be asked by photo, so only a mix opens.
+  const same = { vi: 'Surimi', en: 'Surimi', ja: 'Surimi', scientific: 'Surimi' };
+  const mixed = [...deck(2, 0), { id: 'X', ...same, image: true }];
+  await assert.rejects(() => setup(mixed).start('photo'), {
+    status: 400,
+    message: `${refused} Có thể chọn kiểu Trộn.`,
+  });
+  assert.equal((await setup(mixed).start()).questions.length, 3);
+});
+
 test('ask is for the quiz only', async () => {
   const h = setup();
   for (const mode of ['image', 'lookalike', 'match', 'flashcard', 'hs', 'listening', 'review'])
     await assert.rejects(() => h.start('mix', { mode }), { status: 400 }, mode);
   await assert.rejects(() => h.start('all' as Ask), { status: 400 });
+  // A retry copies its questions, so a style would be ignored.
+  const { id } = await h.start();
+  for (const choice of [{ ask: 'mix' }, { group: 'fish' }, { ask: 'name', group: 'fish' }] as const)
+    await assert.rejects(
+      () =>
+        h.learning.start(
+          student,
+          'quiz',
+          'en',
+          undefined,
+          id,
+          ...([undefined, false, undefined, 8, false, undefined, false, undefined] as const),
+          choice,
+        ),
+      { status: 400, message: /^(Chỉ|Không chọn)/ },
+    );
 });
 
 test('the round remembers its style; other modes do not carry the new fields', async () => {
@@ -238,7 +277,8 @@ test('the round remembers its style; other modes do not carry the new fields', a
   for (const q of listening.questions) assert.deepEqual(q.setup, { kind: 'en' });
 });
 
-test('a start opens at least what the count says, over random small decks', async () => {
+test('a start opens at least what the count says, and refuses a count of 0, also in a group', async () => {
+  let refused = 0;
   for (let run = 0; run < 150; run++) {
     const some = (n: number) => Math.floor(Math.random() * n);
     const specs = Array.from({ length: 2 + some(8) }, (_, i) => ({
@@ -246,22 +286,29 @@ test('a start opens at least what the count says, over random small decks', asyn
       vi: `Loài ${some(9)}`,
       en: `en ${some(9)}`,
       image: some(2) === 0,
+      group: some(2) ? 'fish' : 'mollusc',
     }));
     const h = setup(specs);
     const rows = (await h.db.revision.findMany({ where: {} })) as unknown as Parameters<
       typeof quizCount
     >[0];
-    for (const ask of ['mix', 'photo', 'name'] as const) {
-      const count = quizCount(rows, rows, ask, false);
-      if (count) assert.ok((await h.start(ask)).questions.length >= count);
-    }
+    for (const group of [undefined, 'fish'] as const)
+      for (const ask of ['mix', 'photo', 'name'] as const) {
+        const count = quizCount(inGroup(rows, group), rows, ask, false);
+        const open = () => h.start(ask, { group });
+        const deckOf = JSON.stringify({ specs, group, ask });
+        if (count) assert.ok((await open()).questions.length >= count, deckOf);
+        else {
+          refused++;
+          await assert.rejects(open, { status: 400 }, deckOf);
+        }
+      }
   }
+  assert.ok(refused > 50);
 });
 
-test('a deck above 100 species: every one can be asked and count as a wrong option', async () => {
-  // Only the last three have photos; all others share one English name.
-  const specs = deck(300, 0).map((s, i) => ({ ...s, image: i >= 297 }));
-  const h = setup(specs);
+test('a deck above 100 species: the few with a photo are always found', async () => {
+  const h = setup(deck(300, 0).map((s, i) => ({ ...s, image: i >= 297 })));
   await h.start('photo');
   assert.deepEqual(
     h

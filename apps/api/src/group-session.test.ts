@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import type { AuthSession } from './generated/prisma/client';
 import { harness, student, type Spec } from './learning-harness';
 import type { Group } from './groups';
+import type { Ask } from './quiz';
 import { shuffled } from './shuffle';
 
 const trial = { ...student, id: 'trial', role: 'learner', userId: null } as unknown as AuthSession;
@@ -28,6 +29,7 @@ interface Over {
   speciesCount?: number;
   actor?: AuthSession;
   kind?: 'en' | 'ja';
+  ask?: Ask;
 }
 function setup(specs: Spec[]) {
   const h = harness(specs);
@@ -46,7 +48,7 @@ function setup(specs: Spec[]) {
       undefined,
       over.board ?? false,
       over.speciesCount,
-      { group: 'group' in over ? over.group : 'mollusc' },
+      { group: 'group' in over ? over.group : 'mollusc', ...(over.ask ? { ask: over.ask } : {}) },
     );
   /** Species asked in the last round. */
   const asked = () => [
@@ -72,6 +74,25 @@ test('300 species, a group of 4: every quick mode asks exactly those four', asyn
         assert.deepEqual(q.setup, { ...kind, group: 'mollusc' });
         assert.equal(q.options!.length, 4);
       }
+    }
+});
+
+test('a group of 3: options are filled from the deck, except in listening', async () => {
+  const h = setup(deck(300, 3));
+  for (const [mode, options] of [
+    ['quiz', 4],
+    ['image', 4],
+    ['lookalike', 4],
+    ['listening', 3],
+  ] as const)
+    for (let run = 0; run < 5; run++) {
+      const s = await h.start(mode);
+      assert.deepEqual(h.asked().sort(), ['M0', 'M1', 'M2'], mode);
+      assert.deepEqual(
+        s.questions.map((q) => q.options!.length),
+        [options, options, options],
+        mode,
+      );
     }
 });
 
@@ -134,10 +155,25 @@ test('a group of 2: flashcards have 6 cards, every other mode says the group is 
     for (const board of mode === 'match' ? [true, false] : [false])
       await assert.rejects(
         () => h.start(mode, { board }),
-        { status: 400, message: /^Nhóm loài này chưa đủ 3/ },
+        // Nothing else opens in this group, so nothing is advised.
+        { status: 400, message: /^Nhóm loài này chưa đủ 3((?!Có thể).)*$/ },
         mode,
       );
+  await assert.rejects(() => h.start('quiz', { ask: 'photo' }), {
+    status: 400,
+    message: 'Nhóm loài này chưa đủ 3 loài có ảnh nhận diện để chơi kiểu Nhìn hình.',
+  });
   assert.equal(h.sessionLogs.size, logs);
+});
+
+test('a refused photo round in a group names what does open there', async () => {
+  const h = setup(deck(30, 4).map((s) => ({ ...s, image: s.group === 'fish' })));
+  for (const [mode, ask, message] of [
+    ['quiz', 'photo', /kiểu Nhìn hình\. Có thể chọn kiểu Trộn hoặc Nhìn tên\.$/],
+    ['image', undefined, /Có thể học Ghép tên\.$/],
+    ['lookalike', undefined, /Có thể học Đố nhanh\.$/],
+  ] as const)
+    await assert.rejects(() => h.start(mode, { ask }), { status: 400, message }, mode);
 });
 
 test('a group without species is refused in every mode', async () => {

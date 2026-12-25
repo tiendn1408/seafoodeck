@@ -329,4 +329,11 @@ test('questPlan offers goodRound and hs3 only for what the release can play', as
   assert.deepEqual(await seen(h), ['correct15', 'goodRound', 'twoGames']);
   h.release.internal = true;
   assert.deepEqual(await seen(h), ['correct15', 'goodRound', 'hs3', 'twoGames']);
+  // The eighth species has one name in every language: only its photo can ask it. As a draft it
+  // counts in an internal release only.
+  const same = { vi: 'Surimi', en: 'Surimi', ja: 'Surimi', scientific: 'Surimi' };
+  const drafts = setup([...species(7), { id: 'X', ...same, image: true, imageStatus: 'draft' }]);
+  assert.deepEqual(await seen(drafts), ['correct15', 'twoGames']);
+  drafts.release.internal = true;
+  assert.deepEqual(await seen(drafts), ['correct15', 'goodRound', 'twoGames']);
 });

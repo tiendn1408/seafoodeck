@@ -50,14 +50,41 @@ test('lookalike: three image questions whose options are all family-mates', asyn
   }
 });
 
-test('lookalike: rows are loaded with the item externalId', async () => {
+test('a start reads the deck once, and only the columns and media its mode uses', async () => {
+  const media = (s: object) =>
+    (s as { media?: { where: { asset: object } } | false }).media || undefined;
+  const photo = { role: 'identification' };
+  for (const [mode, asset, data] of [
+    ['quiz', photo, true],
+    ['image', photo, true],
+    ['lookalike', photo, true],
+    ['listening', { role: 'pronunciation', nameKind: 'en' }, false],
+    ['match', undefined, false],
+  ] as const)
+    for (const group of [undefined, 'fish'] as const) {
+      const h = harness(base.map((s) => ({ ...s, audio: true, group: 'fish' })));
+      await h.learning.start(
+        student,
+        mode,
+        'en',
+        ...([undefined, undefined, undefined, false, undefined, 8, false] as const),
+        ...([undefined, false, undefined] as const),
+        { group },
+      );
+      assert.equal(h.selects.length, 1, mode);
+      const [select] = h.selects;
+      assert.deepEqual(media(select)?.where.asset, asset, mode);
+      assert.equal(!!select.data, data || !!group, mode);
+      assert.equal(!!select.item, mode === 'lookalike');
+    }
+  // Three cards load one species, and nothing that only photo questions need.
   const h = harness(base);
-  await h.learning.start(student, 'lookalike');
-  for (const inc of h.includes)
-    assert.deepEqual((inc as { item: unknown }).item, { select: { externalId: true } });
+  await h.learning.start(student, 'flashcard');
+  assert.ok(h.selects.every((s) => !s.data && !s.item));
+  assert.deepEqual(media(h.selects.at(-1)!)?.where.asset, { role: 'pronunciation' });
 });
 
-test('lookalike: fewer than 3 photos with two siblings is a Vietnamese 400 pointing to Đoán hình', async () => {
+test('lookalike: fewer than 3 photos with two siblings is a Vietnamese 400 pointing to Đố nhanh', async () => {
   const specs = base.map((s) => (s.id === 'A3' ? { ...s, image: false } : s));
   const h = harness(specs);
   await assert.rejects(
@@ -65,7 +92,7 @@ test('lookalike: fewer than 3 photos with two siblings is a Vietnamese 400 point
     (e: unknown) =>
       e instanceof BadRequestException &&
       e.message.includes('Dễ nhầm') &&
-      e.message.includes('Đoán hình'),
+      e.message.includes('Có thể học Đố nhanh.'),
   );
 });
 
@@ -262,7 +289,7 @@ for (const mode of ['image', 'lookalike']) {
         e.message ===
           (mode === 'image'
             ? 'Chưa đủ 3 ảnh gốc hợp lệ của 3 mục. Có thể học Ghép tên.'
-            : 'Chưa đủ 3 loài có ảnh nhận diện và họ hàng để luyện Dễ nhầm. Có thể học Đoán hình.'),
+            : 'Chưa đủ 3 loài có ảnh nhận diện và họ hàng để luyện Dễ nhầm. Có thể học Đố nhanh.'),
     );
   });
 }

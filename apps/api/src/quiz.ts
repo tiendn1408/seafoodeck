@@ -2,6 +2,16 @@
  * Pure rules of a mixed quiz round: which species is asked, how, and among which options. A start
  * plans in random order; the overview counts the same plan in a fixed order.
  */
+import {
+  addBit,
+  dropAll,
+  dropBit,
+  firstOutside,
+  hasBit,
+  NameRows,
+  noBits,
+  type Bits,
+} from './bits';
 import { nameKey } from './distinct';
 import { groupOf, type Group } from './groups';
 import { imageQuizChoices, usableImage, type ImageAsset } from './quiz-media';
@@ -16,7 +26,10 @@ type NameKind = 'vi' | Lang;
 export type Order = 'random' | 'fixed';
 
 export type QuizAsset = ImageAsset & { metadata: unknown; hash: string };
-/** The least a loaded revision must carry. Rows are read once and must not be changed after. */
+/**
+ * The least a loaded revision must carry. Rows and arrays of rows are read once and must not be
+ * changed after.
+ */
 export interface QuizRow {
   id: string;
   itemId: string;
@@ -92,9 +105,6 @@ export function clash(target: QuizRow, other: QuizRow, kinds: NameKind[]): boole
   return kinds.some((k) => a[k].some((key) => kinds.some((l) => b[l].includes(key))));
 }
 
-/** One species may be stored under several trade names; two of them must not meet in a question. */
-const sameSpecies = (a: QuizRow, b: QuizRow) => clash(a, b, ['scientific']);
-
 /** A photo shows the species itself, so its Vietnamese names count as asked. */
 function askedKinds(form: QuizForm): NameKind[] {
   if (form.ask === 'name') return [form.from, 'vi'];
@@ -102,47 +112,143 @@ function askedKinds(form: QuizForm): NameKind[] {
 }
 
 /**
- * The target and its wrong options, at most `size`, taken in the order of `others`. Undefined only
- * when no OPTION_MIN species go together, so whether a form works does not depend on the order.
+ * Who clashes with whom in one deck. Two species of one scientific name never meet in a question:
+ * one species may be stored under several trade names.
  */
-function optionsFor<R extends QuizRow>(
-  target: R,
-  form: QuizForm,
-  others: readonly R[],
-  size: number,
-): R[] | undefined {
-  const own = keysOf(target).label;
-  if (!own[form.answer]) return undefined;
-  if (form.ask === 'name' && (!own[form.from] || own[form.from] === own.vi)) return undefined;
-  const asked = askedKinds(form);
-  const answer: NameKind[] = [form.answer];
-  const fits = (r: R) =>
-    r.id !== target.id &&
-    r.itemId !== target.itemId &&
-    keysOf(r).label[form.answer] !== '' &&
-    !sameSpecies(target, r) &&
-    !clash(target, r, asked);
-  const together = (a: R, b: R) => !sameSpecies(a, b) && !clash(a, b, answer);
-  const wrong: R[] = [];
-  for (const r of others) {
-    if (wrong.length === size - 1) break;
-    if (fits(r) && wrong.every((w) => together(w, r))) wrong.push(r);
+class DeckNames<R extends QuizRow> {
+  private at = new Map<R, number>();
+  private items: NameRows;
+  private named: Record<NameKind, NameRows>;
+  /** Rows whose label in the language is not blank. */
+  private labelled: Record<NameKind, Bits>;
+  private clashes: Record<NameKind, Bits[]> = { vi: [], en: [], ja: [], scientific: [] };
+  /** Sets already searched in which any two clash; no part of one needs a search. */
+  private crowds: Record<NameKind, Bits[]> = { vi: [], en: [], ja: [], scientific: [] };
+  /** The last two found together; often they fit the next target as well. */
+  private pairs: Partial<Record<NameKind, [number, number]>> = {};
+  private works = new Map<R, Map<string, boolean>>();
+
+  constructor(private rows: readonly R[]) {
+    const { length } = rows;
+    const each = <T>(make: () => T) => ({
+      vi: make(),
+      en: make(),
+      ja: make(),
+      scientific: make(),
+    });
+    this.items = new NameRows(length);
+    this.named = each(() => new NameRows(length));
+    this.labelled = each(() => noBits(length));
+    rows.forEach((row, i) => {
+      this.at.set(row, i);
+      this.items.add(row.itemId, i);
+      const keys = keysOf(row);
+      for (const kind of ['vi', ...LANGS] as const) {
+        for (const key of keys.all[kind]) this.named[kind].add(key, i);
+        if (keys.label[kind]) addBit(this.labelled[kind], i);
+      }
+    });
   }
-  if (wrong.length + 1 >= OPTION_MIN) return [target, ...wrong];
-  // The first one taken clashes with all the others: look for any two that go together. Species
-  // with the same names are interchangeable, so one of each is enough.
-  const distinct = new Map<string, R>();
-  for (const r of others) {
-    if (!fits(r)) continue;
-    const { all } = keysOf(r);
-    const names = JSON.stringify([[...all[form.answer]].sort(), [...all.scientific].sort()]);
-    if (!distinct.has(names)) distinct.set(names, r);
+
+  /** Rows that may be wrong options for `target`; undefined when it cannot be asked this way. */
+  private fitting(target: R, form: QuizForm): Bits | undefined {
+    const { label, all } = keysOf(target);
+    if (!label[form.answer]) return undefined;
+    if (form.ask === 'name' && (!label[form.from] || label[form.from] === label.vi))
+      return undefined;
+    const out = noBits(this.rows.length);
+    this.items.collect(target.itemId, out);
+    for (const key of all.scientific) this.named.scientific.collect(key, out);
+    const asked = askedKinds(form);
+    for (const kind of asked)
+      for (const key of all[kind]) for (const other of asked) this.named[other].collect(key, out);
+    const fit = this.labelled[form.answer].slice();
+    dropAll(fit, out);
+    return fit;
   }
-  const rest = [...distinct.values()];
-  for (let i = 0; i < rest.length; i++)
-    for (let j = i + 1; j < rest.length; j++)
-      if (together(rest[i], rest[j])) return [target, rest[i], rest[j]];
-  return undefined;
+
+  /** Rows that cannot be an option beside row `i`, itself included. */
+  private clashing(answer: NameKind, i: number): Bits {
+    const known = this.clashes[answer][i];
+    if (known) return known;
+    const out = noBits(this.rows.length);
+    addBit(out, i);
+    const { all } = keysOf(this.rows[i]);
+    for (const kind of new Set([answer, 'scientific'] as const))
+      for (const key of all[kind]) this.named[kind].collect(key, out);
+    return (this.clashes[answer][i] = out);
+  }
+
+  /** Any two rows of `fit` that go together, if there are any. */
+  private pairIn(fit: Bits, answer: NameKind): [number, number] | undefined {
+    const last = this.pairs[answer];
+    if (last && hasBit(fit, last[0]) && hasBit(fit, last[1])) return last;
+    const crowds = this.crowds[answer];
+    if (crowds.some((crowd) => firstOutside(fit, crowd) < 0)) return undefined;
+    const left = fit.slice();
+    /** Rows that clash with all rows seen so far. */
+    const common = noBits(this.rows.length).fill(~0);
+    const nobody = noBits(this.rows.length);
+    for (let i = firstOutside(left, nobody); i >= 0; i = firstOutside(left, nobody)) {
+      const clashing = this.clashing(answer, i);
+      const j = firstOutside(fit, clashing);
+      if (j >= 0) return (this.pairs[answer] = [i, j]);
+      dropBit(left, i);
+      for (let w = 0; w < common.length; w++) common[w] &= clashing[w];
+    }
+    // Remember as large a crowd as possible: the next target's rows are often part of it.
+    const crowd = fit.slice();
+    dropAll(common, fit);
+    for (let i = firstOutside(common, nobody); i >= 0; i = firstOutside(common, nobody)) {
+      addBit(crowd, i);
+      dropBit(common, i);
+      const clashing = this.clashing(answer, i);
+      for (let w = 0; w < common.length; w++) common[w] &= clashing[w];
+    }
+    if (crowds.length < 16) crowds.push(crowd);
+    return undefined;
+  }
+
+  /** Whether OPTION_MIN species go together; no order of the wrong options matters for that. */
+  can(target: R, form: QuizForm): boolean {
+    let known = this.works.get(target);
+    if (!known) this.works.set(target, (known = new Map()));
+    const key = form.ask === 'name' ? `name ${form.from}` : form.answer;
+    let works = known.get(key);
+    if (works === undefined) {
+      const fit = this.fitting(target, form);
+      known.set(key, (works = !!fit && !!this.pairIn(fit, form.answer)));
+    }
+    return works;
+  }
+
+  /**
+   * The target and its wrong options, at most OPTION_COUNT, taken in the order of `others`; when
+   * the first one taken clashes with all the others, any two that go together.
+   */
+  options(target: R, form: QuizForm, others: readonly R[]): R[] {
+    const fit = this.fitting(target, form)!;
+    const left = fit.slice();
+    const wrong: R[] = [];
+    for (const r of others) {
+      if (wrong.length === OPTION_COUNT - 1) break;
+      const i = this.at.get(r)!;
+      if (!hasBit(left, i)) continue;
+      wrong.push(r);
+      dropAll(left, this.clashing(form.answer, i));
+    }
+    if (wrong.length + 1 >= OPTION_MIN) return [target, ...wrong];
+    return [target, ...this.pairIn(fit, form.answer)!.map((i) => this.rows[i])];
+  }
+}
+/** One request plans many scopes and styles over the same array of rows. */
+const deckCache = new WeakMap<readonly QuizRow[], unknown>();
+function deckNames<R extends QuizRow>(pool: readonly R[]): DeckNames<R> {
+  const known = deckCache.get(pool) as DeckNames<R> | undefined;
+  if (known) return known;
+  const made = new DeckNames(pool);
+  deckCache.set(pool, made);
+  return made;
 }
 
 export const byId = <R extends { id: string }>(rows: R[]) =>
@@ -187,7 +293,8 @@ function planInOrder<R extends QuizRow>(
     }
     return list;
   };
-  const can = (r: R, form: QuizForm) => !!optionsFor(r, form, fixedOthers(r), OPTION_MIN);
+  const names = deckNames(input.pool);
+  const can = (r: R, form: QuizForm) => names.can(r, form);
   const canPhoto = (r: R) => PHOTO_FORMS.some((f) => can(r, f));
   const canName = (r: R) => NAME_FORMS.some((f) => can(r, f));
 
@@ -243,7 +350,7 @@ function planInOrder<R extends QuizRow>(
     const { mates, rest } = around(target);
     const others =
       order === 'random' ? [...shuffled(mates), ...shuffled(rest)] : fixedOthers(target);
-    const options = optionsFor(target, form, others, OPTION_COUNT)!;
+    const options = names.options(target, form, others);
     round.push({
       target,
       ...(asset ? { asset } : {}),
