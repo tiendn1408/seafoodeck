@@ -189,6 +189,8 @@ export default function PilotApp() {
         ...((mode === 'image' || mode === 'lookalike' || mode === 'listening') && getTimerOn()
           ? { timed: true }
           : {}),
+        // Name matching graded pair by pair; without it the server builds the old question.
+        ...(mode === 'match' || mode === 'review' ? { board: true } : {}),
       });
       opened(next);
       if (replay) setReplayed(next.id);

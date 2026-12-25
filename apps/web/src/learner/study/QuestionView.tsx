@@ -42,6 +42,9 @@ import type { Job } from './submitQueue';
 import { pairCombo } from './combo';
 import { timeoutKey } from './sessionTimer';
 import { HsSteps, HsStepsResult } from './HsSteps';
+import type { GameUpdate } from './submitQueues';
+import { BoardEnd } from './board/LegEnd';
+import { MatchBoard } from './board/MatchBoard';
 
 /** The flashcard prompt names the language being asked; the code and lang follow from it. */
 const answerLanguage: Record<string, { code: string; lang: string; skill: string }> = {
@@ -198,6 +201,8 @@ function Feedback({ q, result }: { q: ApiQuestion; result: Score }) {
   );
 }
 
+const noop = () => {};
+
 /** What Study may ask of the question on screen. */
 export type QuestionHandle = {
   /**
@@ -224,6 +229,7 @@ export function QuestionView({
   onQueue,
   onNext,
   onRefresh,
+  onGame = noop,
   onImageSettled,
   timeUp = false,
   closing = false,
@@ -242,6 +248,8 @@ export function QuestionView({
   onQueue?: (job: Job, provisional: Score) => void;
   onNext: () => void;
   onRefresh: () => Promise<ApiQuestion | undefined>;
+  /** Matching boards: each graded pair changes the game before the question has its result. */
+  onGame?: GameUpdate;
   /** The image of this question (by id) has loaded, failed, or there is none to wait for. */
   onImageSettled?: (questionId: string) => void;
   /**
@@ -405,6 +413,16 @@ export function QuestionView({
   }
   const done = !!q.result;
   const result = q.result;
+  // A board closes by itself, with the focus on its last cell: "Tiếp tục" is next, unless the
+  // learner is somewhere else by then ("Góp ý").
+  const [wasOpen] = useState(!done);
+  const boardClosed = !!q.board && done && wasOpen;
+  useEffect(() => {
+    const own = section.current;
+    const at = document.activeElement;
+    if (boardClosed && own && (own.contains(at) || at === document.body))
+      own.querySelector<HTMLElement>('.study-next')?.focus();
+  }, [boardClosed]);
   // HS guide steps: the code question (options and its actions) opens once every step is
   // committed; a step pick is final on the server, so the next step comes from a refresh.
   const codeOpen = !q.steps?.length || q.steps.every((s) => s.picked);
@@ -700,6 +718,15 @@ export function QuestionView({
         {feedback}
         {next}
       </SpeciesCover>
+    );
+  } else if (q.board) {
+    body = (
+      <div className="study-card">
+        <h1 className="study-card-prompt">{q.prompt}</h1>
+        <MatchBoard game={game} q={q} onGame={onGame} onScore={onScore} />
+        <BoardEnd q={q} />
+        {next}
+      </div>
     );
   } else {
     // A goods description: its first line is the case title, the rest the description.

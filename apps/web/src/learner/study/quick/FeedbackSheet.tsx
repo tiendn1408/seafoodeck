@@ -1,10 +1,10 @@
 import { useEffect, useRef, type Ref } from 'react';
-import { ArrowRight, CircleCheck, CircleX, SkipForward, TimerOff } from 'lucide-react';
+import { CircleCheck, CircleX, SkipForward, TimerOff } from 'lucide-react';
 import type { ApiQuestion, Score } from '../../../pilot/api';
-import { useFeedbackOpen } from '../../feedbackContext';
 import { buzz } from '../../sound/haptics';
 import { playSfx } from '../../sound/sfx';
 import { resultNote } from './quickRound';
+import { SheetNext } from './SheetNext';
 
 /**
  * The result of a quick question, fixed above the tab bar. The live region stays mounted (empty)
@@ -23,7 +23,6 @@ export function FeedbackSheet({
   onNext?: () => void;
   ref?: Ref<HTMLDivElement>;
 }) {
-  const next = useRef<HTMLButtonElement>(null);
   const played = useRef(false);
   const tone = !result
     ? null
@@ -44,15 +43,6 @@ export function FeedbackSheet({
     buzz(kind);
   }, [tone]);
   const waits = !!result && !!onNext;
-  // Never out of an open "Góp ý". Deferred, so that "Tiếp" comes last when the dialog closes and
-  // gives the focus back to its own button.
-  const feedbackOpen = useFeedbackOpen();
-  useEffect(() => {
-    if (!waits || feedbackOpen) return;
-    const timer = setTimeout(() => next.current?.focus({ preventScroll: true }), 0);
-    return () => clearTimeout(timer);
-  }, [waits, feedbackOpen]);
-
   const answer = q.options?.find((o) => o.id === result?.correctOption)?.label;
   const points = result?.points ? result.points.base + result.points.speed : 0;
   const note = result && resultNote(result);
@@ -80,23 +70,7 @@ export function FeedbackSheet({
             {/* Only when the round waits: 1 to 3 seconds are too short to read it. */}
             {waits && note && <p className="quick-sheet-note">{note}</p>}
           </div>
-          {waits && (
-            <button
-              type="button"
-              className="btn primary quick-sheet-next"
-              ref={next}
-              // Enter still held down from choosing the option is not a "Tiếp" either.
-              onKeyDown={(e) => e.repeat && e.preventDefault()}
-              onClick={(e) => {
-                // The second tap of a double tap on an option lands here: not a "Tiếp".
-                if (e.detail > 1) return;
-                onNext?.();
-              }}
-            >
-              Tiếp
-              <ArrowRight size={18} aria-hidden="true" />
-            </button>
-          )}
+          {waits && <SheetNext onNext={onNext} />}
         </div>
       )}
     </div>

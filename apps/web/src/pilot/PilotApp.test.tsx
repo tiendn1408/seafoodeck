@@ -892,6 +892,15 @@ describe('PilotApp role-aware routes', () => {
     expect(on[2]).toMatchObject({ mode: 'listening', timed: true });
     for (const other of on.slice(3)) expect(other).not.toHaveProperty('timed');
     expect(on.slice(3).map((b) => b.mode)).toEqual(['flashcard', 'match', 'hs']);
+    // Only name matching (and reviews) ask for boards.
+    expect(on.map((b) => b.board)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      true,
+      undefined,
+    ]);
     const off = await bodies(false);
     expect(off[0]).toMatchObject({ mode: 'image' });
     expect(off[0]).not.toHaveProperty('timed');
@@ -1232,13 +1241,13 @@ describe('PilotApp 401 on a signed-in route', () => {
     expect(calls.filter((c) => c === 'POST /auth/logout').length).toBeLessThanOrEqual(1);
   });
 
-  it('a review start sends limit only when set, other bodies unchanged', async () => {
+  it('a review start asks for boards and sends limit only when set', async () => {
     routes['POST /learning/sessions'] = () => json(studyGame('g2'));
     const host = await lockedStudent();
     await click(button(host, 'Ôn 1 mục đến hạn'));
     await tick();
     const body = JSON.parse(String(inits[calls.indexOf('POST /learning/sessions')]!.body));
-    expect(body).toEqual({ mode: 'review', kind: 'en', limit: 1 });
+    expect(body).toEqual({ mode: 'review', kind: 'en', limit: 1, board: true });
   });
 });
 

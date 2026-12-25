@@ -16,6 +16,8 @@ import { findSpecies, useSpeciesIndex } from './species';
 import { sessionQueue, withResult, type GameUpdate } from './submitQueues';
 import { isQuickGame, type ReplayKind } from './quick/quickRound';
 import { QuickStudy } from './quick/QuickStudy';
+import { isMatchRound } from './board/board';
+import { MatchRound } from './board/MatchRound';
 import { progressOf } from './summary';
 import { usePrefetch } from './usePrefetch';
 import { useSessionSummary } from './useSessionSummary';
@@ -57,9 +59,11 @@ export type StudyProps = {
   replayed?: boolean;
 };
 
-/** Quick rounds have their own screen; every other session keeps the one below. */
+/** Quick and name-matching rounds have their own screens; every other session keeps the one below. */
 export function Study(props: StudyProps) {
-  return isQuickGame(props.game) ? <QuickStudy {...props} /> : <SessionStudy {...props} />;
+  if (isQuickGame(props.game)) return <QuickStudy {...props} />;
+  if (isMatchRound(props.game)) return <MatchRound {...props} />;
+  return <SessionStudy {...props} />;
 }
 
 /**
@@ -386,6 +390,7 @@ function SessionStudy({ game, userKind, userId, onChange, onRetry, pending }: St
           key={q.id}
           ref={shown}
           onImageSettled={settleImage}
+          onGame={onChange}
           timeUp={timedOut}
           closing={closingNow}
           game={game}

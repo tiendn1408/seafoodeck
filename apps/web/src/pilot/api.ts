@@ -236,6 +236,24 @@ export interface StepResult {
   trap?: string;
   allCommitted: boolean;
 }
+export type MatchKind = 'en' | 'ja' | 'scientific';
+/** A match question graded pair by pair. A wrong pick does not say which name was tried. */
+export interface BoardView {
+  /** Language of the right column. */
+  kind: MatchKind;
+  /** Solved pairs, left id to right id. */
+  solved: Record<string, string>;
+  /** Every pick in order; the first one per left is the one that counts. */
+  picks: { left: string; correct: boolean }[];
+}
+/** Answer of `POST /learning/sessions/:id/questions/:qid/pairs`. */
+export interface PairResult {
+  left: string;
+  right: string;
+  correct: boolean;
+  board: BoardView;
+  allSolved: boolean;
+}
 export interface ApiQuestion {
   id: string;
   type: string;
@@ -247,6 +265,8 @@ export interface ApiQuestion {
   steps?: ApiStep[];
   left?: Option[];
   right?: Option[];
+  /** Match questions graded pair by pair; absent on those answered with all pairs at once. */
+  board?: BoardView;
   followUps?: Option[];
   catalog?: string;
   image?: { url: string; expiresIn: number };

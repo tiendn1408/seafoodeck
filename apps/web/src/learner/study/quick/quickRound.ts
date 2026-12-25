@@ -102,7 +102,7 @@ export function mergeFresh(g: Game, fresh: Game): Game {
 // Half a 390px phone holds about 16 letters a line; two lines are fine, a third is not.
 const LINE = 16;
 /** Printed width in Latin letters: Japanese characters are about twice as wide. */
-const widthOf = (s: string) =>
+export const widthOf = (s: string) =>
   [...s].reduce((n, c) => n + (/[\u3000-\u9fff\uff00-\uff60]/.test(c) ? 2 : 1), 0);
 
 /** Two columns of options, or one when a name does not fit in half a phone's width. */

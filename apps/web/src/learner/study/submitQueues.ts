@@ -19,16 +19,12 @@ export function withResult(g: Game, gameId: string, questionId: string, result: 
   };
 }
 
-/** Posts one answer; a request without a reply in time fails like a network error. */
-export async function sendAnswer(job: Job): Promise<Score> {
+/** `api`, but a request without a reply in time fails like a network error. */
+export async function apiInTime<T>(path: string, body?: unknown): Promise<T> {
   const c = new AbortController();
   const timer = setTimeout(() => c.abort(), SUBMIT_TIMEOUT_MS);
   try {
-    return await api<Score>(
-      `/learning/sessions/${job.gameId}/questions/${job.questionId}/attempts`,
-      { key: job.key, answer: job.answer },
-      c.signal,
-    );
+    return await api<T>(path, body, c.signal);
   } catch (e) {
     if (c.signal.aborted)
       throw new ApiError('Máy chủ không phản hồi kịp. Kiểm tra mạng và thử lại.', 0);
@@ -37,6 +33,13 @@ export async function sendAnswer(job: Job): Promise<Score> {
     clearTimeout(timer);
   }
 }
+
+/** Posts one answer. */
+export const sendAnswer = (job: Job): Promise<Score> =>
+  apiInTime<Score>(`/learning/sessions/${job.gameId}/questions/${job.questionId}/attempts`, {
+    key: job.key,
+    answer: job.answer,
+  });
 
 type Entry = {
   queue: SubmitQueue;
