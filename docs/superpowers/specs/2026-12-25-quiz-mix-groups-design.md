@@ -45,23 +45,24 @@ Câu 3/10   Combo ×2   31 điểm          Câu 4/10
 | Tên → Việt        | tên Anh, Nhật hoặc khoa học | tên Việt                    | đủ bốn tên (mọi loài học được) | `match:<ngôn ngữ>` |
 
 - Không tạo kỹ năng mới. `match:*` đã có nghĩa là "biết tên Việt và tên nước ngoài là một loài", đã có lịch ôn (bảng ghép) và đã tính vào thanh Tiếng Anh, Tiếng Nhật, Tên khoa học.
+- Trả lời sai câu hình → nước ngoài có thể do nhìn nhầm hình chứ không phải quên tên. Khi đó tên ấy vẫn về đầu lịch ôn (mai ôn lại), như mọi câu sai hiện nay.
 - "Ảnh dùng được" theo đúng luật hiện nay (đã duyệt hoặc bộ nội bộ, không phải ảnh AI, chưa thu hồi, hai câu không chung ảnh gốc).
 
 ### Một lượt
 
 - Tối đa 10 câu, tối thiểu 3, mỗi loài hỏi một lần. Ít loài thì lượt ngắn hơn.
-- **Trộn:** xen kẽ câu nhìn hình và câu nhìn tên. Loài có ảnh mới vào câu nhìn hình; thiếu ảnh thì thay bằng câu nhìn tên. Bộ không có ảnh nào thì cả lượt là nhìn tên. Trong các câu nhìn hình, xen kẽ trả lời tiếng Việt và nước ngoài; các ngôn ngữ chia đều.
-- Loài có ảnh vẫn có thể được hỏi bằng tên, để loài không ảnh không bị dồn hết về một dạng.
+- **Trộn:** chọn loài ngẫu nhiên. Câu nhìn hình chiếm nhiều nhất một nửa lượt, xen kẽ với câu nhìn tên; bộ có ít nhất một ảnh dùng được thì lượt có ít nhất một câu nhìn hình. Thiếu ảnh thì thay bằng câu nhìn tên. Trong các câu nhìn hình, xen kẽ trả lời tiếng Việt và nước ngoài; các ngôn ngữ chia đều.
+- Loài có ảnh vẫn được hỏi bằng tên. Nếu không, cứ thấy câu nhìn tên là biết đáp án thuộc loài thiếu ảnh.
 - **Nhìn hình:** cả hai dạng có hình. **Nhìn tên:** chỉ dạng tên.
 - 10 giây mỗi câu, điểm tốc độ, combo, dải đáp án, hỏi lại câu sai cuối lượt, "Chơi lại" như lượt nhanh hiện nay. Câu nhìn tên bắt đầu tính giờ ngay khi hiện.
-- "Chơi lại" giữ kiểu câu và nhóm đang chọn, đổi loài.
+- "Chơi lại" giữ kiểu câu và nhóm đang chọn, chọn loài ngẫu nhiên lại. Các bài khác khi chơi lại cũng giữ nhóm. Kiểu câu và nhóm lưu trong câu hỏi, nên tải lại trang vẫn còn.
 
 ### Đáp án sai
 
 - 4 lựa chọn, thiếu dữ liệu thì 3; dưới 3 thì loài đó không thành câu hỏi.
 - Lấy loài **cùng nhóm** trước, thiếu mới lấy nhóm khác. Loài chưa gắn nhóm lấy ngẫu nhiên.
-- Các lựa chọn khác nhau ở ngôn ngữ trả lời. Câu nhìn tên loại mọi loài có tên (hoặc tên gọi khác đã lưu) trùng với tên đang hỏi. Tên hỏi trùng với chính đáp án thì không dùng dạng đó.
-- Trả lời xong hiện tên của loài ở các ngôn ngữ còn lại, như hiện nay.
+- Một luật cho cả ba dạng: loại loài nào có tên hoặc tên gọi khác đã lưu, ở ngôn ngữ hỏi hoặc ngôn ngữ trả lời, trùng với tên hay tên gọi khác của loài đang hỏi. Các lựa chọn cũng khác nhau từng đôi. Tên hỏi trùng với chính đáp án thì không dùng dạng đó.
+- Trả lời xong hiện tên của loài ở các ngôn ngữ còn lại, gồm cả tên khoa học. Tổng kết luôn gọi loài bằng tên Việt.
 
 ### Chỗ khác bị ảnh hưởng
 
@@ -80,7 +81,7 @@ Học loài nào?
 
 - Chỉ hiện nhóm có loài học được trong bộ đang mở, kèm số loài. Không loài nào gắn nhóm thì không có phần "Cả nhóm". Loài chưa gắn nhóm vẫn học được qua "Để app chọn" và "Từng loài".
 - Chọn nhóm thì **mọi bài trong "Luyện nghiệp vụ" chỉ hỏi loài của nhóm đó**. Bài nào nhóm không đủ dữ liệu thì ghi "Chưa mở" kèm lý do, bài khác vẫn chơi được. Ví dụ Giáp xác có 2 loài: Flashcard mở (6 thẻ), Đố nhanh chưa mở.
-- Đáp án sai và tên thừa được lấy ngoài nhóm khi nhóm thiếu; câu hỏi thì không.
+- Đố nhanh, Dễ nhầm, Ghép tên: đáp án sai và tên thừa được lấy ngoài nhóm khi nhóm thiếu; câu hỏi thì không. Nghe giữ luật hiện nay (lựa chọn lấy từ các loài trong lượt), nên nhóm cần đủ loài của chính nó.
 - Flashcard theo nhóm vẫn ưu tiên loài đến hạn, rồi loài mới, trong nhóm.
 - Chọn một loài: như hiện nay, chỉ có tác dụng với Ghép tên và Flashcard. Dòng ghi chú chỉ hiện khi đang chọn một loài.
 - "Thả lưới" và Ôn tập không theo nhóm.
@@ -95,21 +96,23 @@ Học loài nào?
 
 ## Điều kiện từ dữ liệu
 
-- **Máy chủ là nơi duy nhất tính** bài nào mở được và có mấy câu, cho cả bộ và từng nhóm, bằng chính các hàm dựng câu hỏi. Web chỉ hiển thị, không tự đếm lại và không chứa ngưỡng.
+- **Máy chủ là nơi duy nhất đếm** bài nào mở được và có mấy câu, cho cả bộ và từng nhóm, bằng chính các hàm dựng câu hỏi. Web không đếm lại và không chứa ngưỡng. Riêng Nghe: máy chủ báo số câu và dùng bản thu hay giọng máy, web chỉ xét thêm thiết bị có giọng đó không.
+- Đã báo mở được thì bấm phải mở được: lọc nhóm trước rồi mới lấy mẫu, để nhóm nhỏ không lọt khỏi mẫu 100 loài của bộ lớn; nếu cách xáo ngẫu nhiên cho ít câu hơn số đã báo thì dùng thứ tự cố định lúc đếm.
+- Chỉ tính khi mở danh mục trang chủ, không tính ở các lệnh khác. Không lưu kết quả theo bộ, vì duyệt hay thu hồi ảnh làm đổi điều kiện mà không cần xuất bản lại.
 - Thêm loài, ảnh, bản thu, hồ sơ HS hay gắn nhóm rồi xuất bản thì trang chủ tự đổi, không cần sửa code.
-- Dữ liệu đổi giữa lúc xem và lúc bấm: máy chủ trả câu báo rõ, web tải lại danh mục.
+- Dữ liệu đổi giữa lúc xem và lúc bấm: máy chủ trả câu báo rõ, web tải lại danh mục. Máy chủ không tự đổi sang kiểu câu khác.
 
 ## Ràng buộc
 
 - Dữ liệu mới nằm trong JSON của câu hỏi, không migration. Bài mới là một chế độ riêng ở máy chủ; chế độ Đoán hình cũ giữ lại cho web cũ, Ôn tập và phiên đang mở.
-- API trước, web sau; quay lại thì web trước, API sau. Lượt Đố nhanh đang mở khi quay lại web cũ vẫn trả lời được, vì tên đang hỏi có trong câu lệnh của đề.
+- API trước, web sau; quay lại thì web trước, API sau. Lượt Đố nhanh đang mở khi quay lại web cũ vẫn trả lời được, vì tên đang hỏi có trong câu lệnh của đề, nhưng không có đồng hồ và có một nút nghe không chạy.
 - Học thử bằng mã mời chơi được, không có lịch ôn. Studio không đổi.
 - Đáp án không có trong dữ liệu gửi xuống trước khi trả lời. Từ 320 px, vùng chạm 44 px, bàn phím, trình đọc màn hình (tên nước ngoài có gắn ngôn ngữ), tắt chuyển động.
 
 ## Đề xuất cần chủ dự án xem
 
 1. Có câu nhìn hình chọn tên khoa học, không chỉ Anh và Nhật.
-2. Câu hỏi bằng tên và câu nhìn hình chọn tên nước ngoài ghi vào lịch ôn của Ghép tên.
+2. Câu hỏi bằng tên và câu nhìn hình chọn tên nước ngoài ghi vào lịch ôn của Ghép tên. Nhìn nhầm hình ở dạng sau cũng làm tên đó phải ôn lại từ đầu.
 3. Chọn nhóm có tác dụng với cả 6 bài, không chỉ Đố nhanh, Nghe, Ghép tên và Flashcard.
 4. Dời lựa chọn tiếng của bài Nghe xuống ngay dưới bài Nghe.
 5. Mỗi loài hỏi một lần mỗi lượt, nên nhóm 4 loài chỉ có 4 câu.
