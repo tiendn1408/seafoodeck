@@ -259,7 +259,7 @@ export const hideIdentification = () =>
   ['on', 'true'].includes((process.env.HIDE_IDENTIFICATION_MEDIA ?? '').trim().toLowerCase());
 export const seesIdentification = (role: string) =>
   !hideIdentification() || ['editor', 'reviewer', 'publisher', 'admin'].includes(role);
-/** A photo or recording that a save left behind. */
+/** A photo or recording, not revoked, that a save left behind. */
 export interface DroppedMedia {
   kind: 'audio' | 'photo';
   nameKind: string | null;
@@ -609,7 +609,7 @@ export class Catalog {
   }
   /**
    * Saves an edit of the newest revision `fromId` as a new draft that keeps its media and HS
-   * cases, except recordings and photos that a changed name may have made wrong.
+   * cases, except photos and recordings that the edit made wrong or impossible to approve.
    */
   async save(data: ItemData, fromId: string, actorId: string): Promise<SavedItem> {
     const newer = () =>
@@ -629,17 +629,24 @@ export class Catalog {
       if (newest?.id !== from.id) throw newer();
       if (canonical(from.data) === canonical(data))
         return { id: from.id, unchanged: true, dropped: [] };
-      const name = (label = '') => label.normalize('NFC').trim();
-      const renamed = (kind: string | null) =>
-        name(from.names.find((n) => n.kind === kind)?.label) !== name(data[kind as Kind]);
+      const oldLabel = (kind: string | null) =>
+        from.names.find((n) => n.kind === kind)?.label ?? '';
+      const plain = (label: string) => label.normalize('NFC').trim();
+      const renamed = (kind: string) => plain(oldLabel(kind)) !== plain(data[kind as Kind]);
+      // Approving a recording takes its exact label and a reading text, so one without could
+      // never be approved.
+      const unusable = ({ nameKind, status }: { nameKind: string | null; status: string }) =>
+        oldLabel(nameKind) !== (data[nameKind as Kind] ?? '') ||
+        (status !== 'approved' && !data.pronunciation[nameKind as Kind]?.trim());
       const kept: string[] = [];
       const dropped: DroppedMedia[] = [];
       for (const { asset } of from.media) {
-        if (asset.role === 'pronunciation' && renamed(asset.nameKind))
-          dropped.push({ kind: 'audio', nameKind: asset.nameKind });
-        else if (asset.role === 'identification' && renamed('scientific'))
-          dropped.push({ kind: 'photo', nameKind: asset.nameKind });
-        else kept.push(asset.id);
+        const audio = asset.role === 'pronunciation';
+        const photo = asset.role === 'identification';
+        if (!(audio && unusable(asset)) && !(photo && renamed('scientific'))) kept.push(asset.id);
+        // Nobody could use a revoked asset, so its loss is no news.
+        else if (!asset.revokedAt)
+          dropped.push({ kind: audio ? 'audio' : 'photo', nameKind: asset.nameKind });
       }
       // The source of the item stands for all names once it is edited.
       const sameSource = (from.data as unknown as ItemData).source === data.source;

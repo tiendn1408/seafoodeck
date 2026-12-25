@@ -42,7 +42,7 @@ export interface CodeInput<R> {
   order: Order;
   /** Review: only this target. */
   only?: { itemId: string; hs6: string };
-  /** Of several rows that give one form the same code, which to name beside the asked one. */
+  /** Of several rows that give one form the same code, which to ask (not in a review) and name. */
   prefer?: (row: R) => boolean;
 }
 
@@ -183,9 +183,15 @@ export function planCodes<R extends CodeRow>({
       (!only || (u.row.itemId === only.itemId && u.hs6 === only.hs6)) &&
       askable(pool, u),
   );
+  /** One use, of any form; of the rows that share the form, a preferred one. */
+  const pickUse = (same: Use<R>[]) => {
+    const use = arranged(same)[0];
+    if (only || prefer(use.row)) return use;
+    return same.find((u) => u.formKey === use.formKey && prefer(u.row)) ?? use;
+  };
   /** By species, one use of each code. At most two of them are asked. */
   const species = arranged([...grouped(uses, (u) => u.species).values()]).map((own) =>
-    arranged([...grouped(own, (u) => u.hs6).values()]).map((same) => arranged(same)[0]),
+    arranged([...grouped(own, (u) => u.hs6).values()]).map(pickUse),
   );
   // Species with a second question open both passes, so that the two are a whole pass apart.
   const twice = species

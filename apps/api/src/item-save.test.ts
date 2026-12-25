@@ -376,16 +376,47 @@ test('a changed scientific name drops the photos and its recording', async () =>
   assert.equal(h.mem.assets.length, 5);
 });
 
-test('reading text, outer spaces and Unicode form are no change of a name', async () => {
+test('outer spaces and Unicode form keep photos and sources, but not recordings', async () => {
   const h = setup();
   const from = await h.stocked({ scientific: 'Gadus é' });
-  const saved = await h.save(from, {
-    scientific: ' Gadus é '.normalize('NFD'),
-    ja: 'タラ ',
-    pronunciation: { en: 'khác', ja: 'khác' },
-  });
-  assert.deepEqual([saved.unchanged, saved.dropped], [false, []]);
-  assert.deepEqual(h.links(saved.id), ALL);
+  for (const n of h.mem.t.names) n.source = `Nguồn ${n.kind}`;
+  const saved = await h.save(from, { scientific: ' Gadus é '.normalize('NFD'), ja: 'タラ ' });
+  // A recording is approved for the exact label only.
+  assert.deepEqual(saved.dropped, [
+    { kind: 'audio', nameKind: 'ja' },
+    { kind: 'audio', nameKind: 'scientific' },
+  ]);
+  assert.deepEqual(h.links(saved.id), ['photo', 'photo-draft', 'audio-en']);
+  assert.deepEqual(
+    h.mem.t.names.filter((n) => n.revisionId === saved.id).map((n) => n.source),
+    ['vi', 'en', 'ja', 'scientific'].map((k) => `Nguồn ${k}`),
+  );
+});
+
+test('a recording not yet approved needs a reading text; an approved one stays', async () => {
+  const h = setup();
+  const from = await h.stocked();
+  const draft = h.mem.assets.find((a) => a.id === 'audio-en')!;
+  draft.status = 'draft';
+  const reworded = await h.save(from, { pronunciation: { en: 'khác', ja: 'khác' } });
+  assert.deepEqual(reworded.dropped, []);
+  assert.deepEqual(h.links(reworded.id), ALL);
+  const blank = await h.save(reworded.id, { pronunciation: { en: ' ' } });
+  assert.deepEqual(blank.dropped, [{ kind: 'audio', nameKind: 'en' }]);
+  assert.deepEqual(
+    h.links(blank.id),
+    ALL.filter((a) => a !== 'audio-en'),
+  );
+});
+
+test('a revoked asset left behind is not reported', async () => {
+  const h = setup();
+  const from = await h.stocked();
+  for (const a of h.mem.assets)
+    if (['photo', 'audio-scientific'].includes(a.id)) a.revokedAt = new Date();
+  const saved = await h.save(from, { scientific: 'Gadus chalcogrammus' });
+  assert.deepEqual(saved.dropped, [{ kind: 'photo', nameKind: null }]);
+  assert.deepEqual(h.links(saved.id), ['audio-en', 'audio-ja']);
 });
 
 test('names keep their own source until the name or the source of the item changes', async () => {

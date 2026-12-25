@@ -39,7 +39,7 @@ export class SavedItemResponse {
   @ApiProperty({
     type: [DroppedMediaResponse],
     description:
-      'Not copied because its name changed: recordings of that name; identification photos when the scientific name changed.',
+      'Not copied: recordings whose name changed, or not yet approved and now without a reading text; identification photos when the scientific name changed. Revoked ones are not listed.',
   })
   dropped!: DroppedMediaResponse[];
 }

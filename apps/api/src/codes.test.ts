@@ -292,6 +292,24 @@ test('of rows that give the same form and code, a preferred one is named', () =>
   assert.equal(pick.options.find((o) => o.hs6 === code(3))!.row, lone);
 });
 
+test('a round asks the preferred row of a form, a review the row it is about', () => {
+  const scientific = 'Gadus morhua';
+  const draft = sp({ A: code(1), B: code(1) }, { scientific });
+  const approved = sp({ A: code(1) }, { scientific });
+  const pool = [draft, approved, ...filler(3)];
+  const prefer = (r: Row) => r === approved;
+  const asked = new Set<string>();
+  times(80, () => {
+    const [pick] = plan([draft, approved], { pool, prefer });
+    asked.add(pick.form);
+    // Only the draft has form B, which is still asked.
+    assert.equal(pick.target, pick.form === 'A' ? approved : draft);
+    const only = { itemId: draft.itemId, hs6: code(1) };
+    assert.equal(plan(pool, { prefer, only, max: 1 })[0].target, draft);
+  });
+  assert.deepEqual([...asked].sort(), ['A', 'B']);
+});
+
 test('broken stored rows are ignored', () => {
   const pool = [1, 2, 3].map((n) => sp({ A: code(n) }));
   const broken = [null, 'x', {}, { hsForms: 'x' }, { hsForms: [null, { form: 'A', hs6: '1' }] }];
