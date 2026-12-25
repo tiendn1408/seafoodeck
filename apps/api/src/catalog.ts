@@ -12,15 +12,10 @@ import { GROUPS, type Group } from './groups';
 import { hash } from './security';
 import { validateHs, type HsData } from './hs';
 import { EXTERNAL_ID_PATTERN } from './import-state';
+import { practiceOf } from './availability';
 import { imageQuizChoices, playableCasesWhere, playableWhere } from './quiz-media';
 import { lookalikeChoices } from './lookalike';
-import {
-  groupTotals,
-  summarizeOverview,
-  toOverviewRow,
-  type GroupTotals,
-  type OverviewRow,
-} from './overview';
+import { groupTotals, summarizeOverview, toOverviewRow, type GroupTotals } from './overview';
 
 export const kinds = ['vi', 'en', 'ja', 'scientific'] as const;
 export type Kind = (typeof kinds)[number];
@@ -246,6 +241,7 @@ export const hideIdentification = () =>
   ['on', 'true'].includes((process.env.HIDE_IDENTIFICATION_MEDIA ?? '').trim().toLowerCase());
 export const seesIdentification = (role: string) =>
   !hideIdentification() || ['editor', 'reviewer', 'publisher', 'admin'].includes(role);
+type Deck = Awaited<ReturnType<Catalog['deck']>>;
 @Injectable()
 export class Catalog {
   constructor(public db: Db) {}
@@ -358,7 +354,26 @@ export class Catalog {
       groups,
     };
   }
+  /** The deck in brief. Many requests read it, so it counts no rounds. */
   async overview(actor: AuthSession) {
+    const deck = await this.deck(actor);
+    const hsCases = await this.db.tradeScenario.count({ where: this.casesOf(deck) });
+    return this.summary(actor, deck, hsCases);
+  }
+  /** The overview with what can be played now, for the page that offers it. */
+  async practiceOverview(actor: AuthSession) {
+    const deck = await this.deck(actor);
+    const cases = await this.db.tradeScenario.findMany({
+      where: this.casesOf(deck),
+      select: { id: true, revisionId: true, tariffId: true, data: true },
+      orderBy: { id: 'asc' },
+    });
+    return {
+      ...this.summary(actor, deck, cases.length),
+      practice: practiceOf(deck.rows, cases, deck.release.internal),
+    };
+  }
+  private async deck(actor: AuthSession) {
     const release = await this.current(actor);
     const revisions = await this.db.revision.findMany({
       where: playableWhere(release.id),
@@ -369,18 +384,24 @@ export class Catalog {
         item: { select: { externalId: true } },
       },
     });
-    const rows: OverviewRow[] = revisions.map(toOverviewRow);
-    const siblingRows = revisions.map((r) => ({ ...r, externalId: r.item.externalId }));
-    const hsCases = await this.db.tradeScenario.count({
-      where: playableCasesWhere(
-        rows.map((r) => r.revisionId),
-        release.internal,
-      ),
-    });
+    return { release, rows: revisions.map((r) => ({ ...r, externalId: r.item.externalId })) };
+  }
+  private casesOf({ release, rows }: Deck) {
+    return playableCasesWhere(
+      rows.map((r) => r.id),
+      release.internal,
+    );
+  }
+  private summary(actor: AuthSession, { release, rows }: Deck, hsCases: number) {
     return {
-      ...summarizeOverview(rows, hsCases, release, seesIdentification(actor.role)),
-      imageQuizAvailable: imageQuizChoices(revisions, release.internal).length === 3,
-      lookalikeAvailable: lookalikeChoices(siblingRows, siblingRows, release.internal).length === 3,
+      ...summarizeOverview(
+        rows.map(toOverviewRow),
+        hsCases,
+        release,
+        seesIdentification(actor.role),
+      ),
+      imageQuizAvailable: imageQuizChoices(rows, release.internal).length === 3,
+      lookalikeAvailable: lookalikeChoices(rows, rows, release.internal).length === 3,
     };
   }
   dto(

@@ -60,6 +60,36 @@ export class OverviewItemResponse {
   @ApiProperty({ nullable: true, type: String }) taxonomicGroup!: string | null;
   @ApiProperty({ nullable: true, type: String }) imageId!: string | null;
 }
+const Count = (description?: string) => ApiProperty({ type: 'integer', minimum: 0, description });
+export class QuizCountsResponse {
+  @Count() mix!: number;
+  @Count() photo!: number;
+  @Count() name!: number;
+}
+export class ListeningCountResponse {
+  @Count() count!: number;
+  @ApiProperty({
+    enum: ['recording', 'device'],
+    description: 'What the round plays; `device` needs a voice of that language on the device.',
+  })
+  voice!: 'recording' | 'device';
+}
+export class ListeningCountsResponse {
+  @ApiProperty({ type: ListeningCountResponse }) en!: ListeningCountResponse;
+  @ApiProperty({ type: ListeningCountResponse }) ja!: ListeningCountResponse;
+  @ApiProperty({ type: ListeningCountResponse }) scientific!: ListeningCountResponse;
+}
+export class PracticeScopeResponse {
+  @ApiProperty({ enum: GROUPS, nullable: true, description: 'Null for the whole deck.' })
+  group!: Group | null;
+  @Count() species!: number;
+  @Count('Cards of a round of up to three species, without a chosen one.') flashcard!: number;
+  @Count('Species on the board.') match!: number;
+  @ApiProperty({ type: QuizCountsResponse }) quiz!: QuizCountsResponse;
+  @Count() lookalike!: number;
+  @Count() hs!: number;
+  @ApiProperty({ type: ListeningCountsResponse }) listening!: ListeningCountsResponse;
+}
 export class CatalogOverviewResponse {
   @ApiProperty() releaseId!: string;
   @ApiProperty() internal!: boolean;
@@ -69,6 +99,12 @@ export class CatalogOverviewResponse {
   @ApiProperty() imageQuizAvailable!: boolean;
   @ApiProperty() lookalikeAvailable!: boolean;
   @ApiProperty({ type: [OverviewItemResponse] }) items!: OverviewItemResponse[];
+  @ApiProperty({
+    type: [PracticeScopeResponse],
+    description:
+      'Questions each game would hold now: the whole deck, then each group with species. 0 means a start is a 400; otherwise it holds at least this many while the content is unchanged.',
+  })
+  practice!: PracticeScopeResponse[];
 }
 export class SignedUrlResponse {
   @ApiProperty() url!: string;

@@ -208,7 +208,7 @@ export class CatalogController {
   @ApiOkResponse({ type: CatalogOverviewResponse })
   @Get('overview')
   overview(@Req() req: ActorRequest) {
-    return this.catalog.overview(req.actor);
+    return this.catalog.practiceOverview(req.actor);
   }
   @ApiOkResponse({ type: CatalogItemResponse })
   @Get('items/:revisionId')

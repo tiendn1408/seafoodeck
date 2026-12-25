@@ -2950,6 +2950,122 @@
           "imageId"
         ]
       },
+      "QuizCountsResponse": {
+        "type": "object",
+        "properties": {
+          "mix": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "photo": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "name": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "mix",
+          "photo",
+          "name"
+        ]
+      },
+      "ListeningCountResponse": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "voice": {
+            "type": "string",
+            "enum": [
+              "recording",
+              "device"
+            ],
+            "description": "What the round plays; `device` needs a voice of that language on the device."
+          }
+        },
+        "required": [
+          "count",
+          "voice"
+        ]
+      },
+      "ListeningCountsResponse": {
+        "type": "object",
+        "properties": {
+          "en": {
+            "$ref": "#/components/schemas/ListeningCountResponse"
+          },
+          "ja": {
+            "$ref": "#/components/schemas/ListeningCountResponse"
+          },
+          "scientific": {
+            "$ref": "#/components/schemas/ListeningCountResponse"
+          }
+        },
+        "required": [
+          "en",
+          "ja",
+          "scientific"
+        ]
+      },
+      "PracticeScopeResponse": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "string",
+            "enum": [
+              "fish",
+              "crustacean",
+              "mollusc",
+              "other"
+            ],
+            "nullable": true,
+            "description": "Null for the whole deck."
+          },
+          "species": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "flashcard": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Cards of a round of up to three species, without a chosen one."
+          },
+          "match": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Species on the board."
+          },
+          "quiz": {
+            "$ref": "#/components/schemas/QuizCountsResponse"
+          },
+          "lookalike": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "hs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "listening": {
+            "$ref": "#/components/schemas/ListeningCountsResponse"
+          }
+        },
+        "required": [
+          "group",
+          "species",
+          "flashcard",
+          "match",
+          "quiz",
+          "lookalike",
+          "hs",
+          "listening"
+        ]
+      },
       "CatalogOverviewResponse": {
         "type": "object",
         "properties": {
@@ -2979,6 +3095,13 @@
             "items": {
               "$ref": "#/components/schemas/OverviewItemResponse"
             }
+          },
+          "practice": {
+            "description": "Questions each game would hold now: the whole deck, then each group with species. 0 means a start is a 400; otherwise it holds at least this many while the content is unchanged.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PracticeScopeResponse"
+            }
           }
         },
         "required": [
@@ -2989,7 +3112,8 @@
           "hsCases",
           "imageQuizAvailable",
           "lookalikeAvailable",
-          "items"
+          "items",
+          "practice"
         ]
       },
       "SignedUrlResponse": {

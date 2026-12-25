@@ -4,6 +4,7 @@ import type { Db } from './db';
 import type { Catalog } from './catalog';
 import type { Media } from './media';
 import { Learning, type PrivateQuestion } from './learning';
+import type { Lang } from './quiz';
 import type { QuestCode } from './daily';
 import type { ProgressService } from './progress.service';
 
@@ -32,35 +33,40 @@ export interface Spec {
   image?: boolean;
   /** Review status of the photo (default approved). */
   imageStatus?: string;
-  audio?: boolean;
+  /** Hash of the photo's file, to share one between species. */
+  photo?: string;
+  /** Recordings; `true` is English only. */
+  audio?: boolean | Lang[];
+  /** Hash of the recordings' file. */
+  sound?: string;
+  aliases?: string[];
   confusableWith?: string[];
   /** Taxonomic group. */
   group?: string;
 }
 function row(s: Spec) {
   const names = [
-    { kind: 'vi', label: s.vi },
+    { kind: 'vi', label: s.vi, aliases: s.aliases ?? [] },
     { kind: 'en', label: s.en ?? `en ${s.id}` },
     { kind: 'ja', label: s.ja ?? `ja ${s.id}` },
     { kind: 'scientific', label: s.scientific ?? `Genus${s.id} species` },
   ];
-  const audioMedia = s.audio
-    ? [
-        {
-          assetId: `audio-${s.id}`,
-          asset: {
-            id: `audio-${s.id}`,
-            role: 'pronunciation',
-            nameKind: 'en',
-            aiGenerated: false,
-            revokedAt: null,
-            status: 'approved',
-            hash: `ahash-${s.id}`,
-            metadata: { credit: 'c', rights: 'r', source: 's' },
-          },
-        },
-      ]
-    : [];
+  const audioMedia = (s.audio === true ? (['en'] as const) : s.audio || []).map((nameKind) => {
+    const id = nameKind === 'en' ? `audio-${s.id}` : `audio-${nameKind}-${s.id}`;
+    return {
+      assetId: id,
+      asset: {
+        id,
+        role: 'pronunciation',
+        nameKind,
+        aiGenerated: false,
+        revokedAt: null as Date | null,
+        status: 'approved',
+        hash: s.sound ?? `ahash-${nameKind}-${s.id}`,
+        metadata: { credit: 'c', rights: 'r', source: 's' },
+      },
+    };
+  });
   const media = s.image
     ? [
         {
@@ -69,9 +75,9 @@ function row(s: Spec) {
             id: `asset-${s.id}`,
             role: 'identification',
             aiGenerated: false,
-            revokedAt: null,
+            revokedAt: null as Date | null,
             status: s.imageStatus ?? 'approved',
-            hash: `hash-${s.id}`,
+            hash: s.photo ?? `hash-${s.id}`,
             metadata: { credit: 'c', rights: 'r', source: 's' },
           },
         },
@@ -188,14 +194,20 @@ export function harness(specs: Spec[], wrong = false) {
   const user = { id: 'u1', dailyGoal: 10 };
   const release = { id: 'r1', internal: false };
   /** HS cases of the deck, in id order. */
-  const cases: { revisionId: string; status: string }[] = [];
+  const cases: {
+    revisionId: string;
+    status: string;
+    tariffId?: string;
+    /** Added to an ordinary code case. */
+    data?: Record<string, unknown>;
+  }[] = [];
   const storedCases = () =>
     cases.map((c, i) => ({
       ...c,
       id: `case-${i}`,
-      tariffId: null,
+      tariffId: c.tariffId ?? null,
       tariff: null,
-      data: caseData(i),
+      data: { ...caseData(i), ...c.data },
     }));
   /** How often an answer read the day's log to evaluate marks. */
   const reads = { log: 0 };
@@ -306,6 +318,8 @@ export function harness(specs: Spec[], wrong = false) {
       },
     },
     dailyMark,
+    setting: { findUnique: async () => ({ value: release.id }) },
+    contentRelease: { findUniqueOrThrow: async () => release },
     user: { findUnique: async () => ({ ...user }) },
     reviewProgress: {
       findUnique: async () => null,
@@ -438,6 +452,7 @@ export function harness(specs: Spec[], wrong = false) {
   const last = () => [...sessions.values()].at(-1)!;
   return {
     learning,
+    rows,
     selects,
     last,
     sessionLogs,
