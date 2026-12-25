@@ -9,6 +9,7 @@ import {
   type Game,
   type MeHome,
   type StartOptions,
+  type StartOutcome,
 } from './api';
 import { confirmLeave, leaveGuarded, setLeaveGuard } from './leaveGuard';
 import { installClientErrors, setClientErrorsEnabled } from './clientErrors';
@@ -75,7 +76,8 @@ function currentRoute() {
 }
 export default function PilotApp() {
   const [auth, setAuth] = useState<AuthView | null>(null),
-    [error, setError] = useState(''),
+    // A refused start is final: its note offers no reload.
+    [error, setError] = useState<string | { refused: string }>(''),
     [route, setRoute] = useState(currentRoute),
     [mustChange, setMustChange] = useState(false);
   const [game, setGame] = useState<Game | null>(null),
@@ -182,7 +184,7 @@ export default function PilotApp() {
       group,
       replay = false,
     }: StartOptions = {},
-  ) {
+  ): Promise<StartOutcome | void> {
     // Kinds without the study route never open a learning session.
     if (!canStudy) return;
     setPending(true);
@@ -208,10 +210,14 @@ export default function PilotApp() {
       opened(next);
       if (replay) setReplayed(next.id);
       refreshProgress();
+      return 'opened';
     } catch (e) {
-      setError((e as Error).message);
+      const { message, status } = e as ApiError;
+      const refused = status === 400;
+      setError(refused ? { refused: message } : message);
       // The note sits above the summary, far from the button that was pressed.
       if (shown.current === 'study') window.scrollTo(0, 0);
+      return refused ? 'refused' : 'failed';
     } finally {
       setPending(false);
     }
@@ -430,7 +436,12 @@ export default function PilotApp() {
                     : 'content home-content'
         }
       >
-        {error && <ErrorNote message={error} retry={() => location.reload()} />}
+        {error &&
+          (typeof error === 'string' ? (
+            <ErrorNote message={error} retry={() => location.reload()} />
+          ) : (
+            <ErrorNote message={error.refused} />
+          ))}
         {!auth ? (
           !error && <p role="status">Đang kết nối bộ học…</p>
         ) : forced ? (

@@ -823,6 +823,7 @@ describe('PilotApp role-aware routes', () => {
     await click(button(host, 'Chơi lại'));
     await tick();
     expect(host.querySelector('.pilot-error')!.textContent).toContain('Máy chủ đang bận.');
+    expect(host.querySelector('.pilot-error button')!.textContent).toBe('Thử lại');
     expect(host.textContent).toContain('13 điểm');
     expect(button(host, 'Chơi lại').disabled).toBe(false);
     // The button is far below the note on a phone.
@@ -970,6 +971,8 @@ describe('PilotApp role-aware routes', () => {
       // Refused because the data changed: the note says why, the summary stays.
       expect(host.querySelector('.pilot-error')!.textContent).toContain('chưa đủ dữ liệu');
       expect(button(host, 'Chơi lại').disabled).toBe(false);
+      // Reloading would not change the answer.
+      expect(host.querySelector('.pilot-error button')).toBeNull();
       resetTimerSettingForTests();
     });
     it('a quiz is timed when "Tính giờ" is on, and opens on the new round', async () => {
@@ -999,7 +1002,8 @@ describe('PilotApp role-aware routes', () => {
       await tick();
       const sent = JSON.parse(String(inits[calls.indexOf('POST /learning/sessions')]!.body));
       expect(sent).toEqual({ mode: 'quiz', ask: 'mix', timed: true });
-      expect(host.querySelector('h1')!.textContent).toContain('Green mussel');
+      expect(document.activeElement).toBe(host.querySelector('h1'));
+      expect(document.activeElement!.textContent).toContain('Green mussel');
       resetTimerSettingForTests();
     });
   });

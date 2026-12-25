@@ -7,6 +7,7 @@ import { setFeedbackOpen } from '../../feedbackContext';
 import { button, mount, unmountAll } from '../../testDom';
 import { resetServerClockForTests } from '../serverClock';
 import { Study } from '../Study';
+import { timeoutKey } from '../sessionTimer';
 import { disposeAll } from '../submitQueues';
 
 vi.mock('../../sound/sfx', () => ({
@@ -99,6 +100,11 @@ const gameOf = (questions: ApiQuestion[]): Game => ({
 
 let targets: Record<string, number>;
 let posts: { qid: string; answer: Record<string, unknown> }[];
+let keys: string[];
+/** What happens to the next answers instead of being graded. */
+let trouble: ('lost' | 'refused')[];
+/** Server time left in a refused timeout and in `shown` answers. */
+let left: number;
 let shown: string[];
 let replays: RoundSetup[];
 let initial: Game;
@@ -127,6 +133,7 @@ const tap = async (el: HTMLElement) => {
   await tick();
 };
 const sheet = (host: HTMLElement) => host.querySelector<HTMLElement>('.quick-sheet')!;
+const seconds = (host: HTMLElement) => host.querySelector('.study-timer-text')!.textContent;
 const labels = (host: HTMLElement) => [
   ...host.querySelectorAll<HTMLElement>('.quick-option .study-option-label > span'),
 ];
@@ -134,6 +141,9 @@ const labels = (host: HTMLElement) => [
 beforeEach(() => {
   targets = { q1: 0, q2: 1, q3: 2 };
   posts = [];
+  keys = [];
+  trouble = [];
+  left = 10000;
   shown = [];
   replays = [];
   localStorage.clear();
@@ -160,11 +170,16 @@ beforeEach(() => {
       const [, qid, what] = /questions\/(\w+)\/(\w+)$/.exec(path) ?? [];
       if (what === 'shown') {
         shown.push(qid);
-        return reply({ budgetMs: 10000, usedMs: 0, remainingMs: 10000 });
+        return reply({ budgetMs: 10000, usedMs: 10000 - left, remainingMs: left });
       }
       if (what !== 'attempts') return reply({ message: 'none' }, 404);
-      const { answer } = JSON.parse(String(init?.body));
+      const { answer, key } = JSON.parse(String(init?.body));
       posts.push({ qid, answer });
+      keys.push(key);
+      const how = trouble.shift();
+      if (how === 'lost') return Promise.reject(new TypeError('Failed to fetch'));
+      if (how === 'refused')
+        return reply({ message: 'Đồng hồ vẫn còn giờ.', remainingMs: left }, 409);
       return reply(
         grade(
           initial.questions.find((q) => q.id === qid)!,
@@ -206,7 +221,7 @@ describe('a name question', () => {
     const host = await open(asked('q1', 0, 'ja'), asked('q2', 1, 'en'));
     expect(shown).toEqual(['q1']);
     await tick(3000);
-    expect(host.querySelector('.study-timer-text')!.textContent).toBe('7 giây');
+    expect(seconds(host)).toBe('7 giây');
     await tap(button(host, 'Tôm sú'));
     await tick(1199);
     expect(shown).toEqual(['q1']);
@@ -227,6 +242,59 @@ describe('a name question', () => {
     expect(posts).toEqual([{ qid: 'q1', answer: { timeout: true } }]);
     expect(sheet(host).textContent).toContain('Hết giờ');
     expect(sheet(host).textContent).toContain('Đáp án: Tôm sú');
+  });
+  it('a refused timeout gives the time back, and the next one is sent', async () => {
+    trouble = ['refused'];
+    const host = await open(asked('q1', 0, 'ja'), asked('q2', 1, 'en'));
+    left = 5000;
+    await tick(10_000);
+    expect(posts).toHaveLength(1);
+    expect(seconds(host)).toBe('5 giây');
+    expect(button(host, 'Tôm sú').disabled).toBe(false);
+    await tick(5000);
+    expect(posts).toEqual(Array(2).fill({ qid: 'q1', answer: { timeout: true } }));
+    expect(sheet(host).textContent).toContain('Hết giờ');
+  });
+  it('a lost answer is sent again as it was, with no timeout on top', async () => {
+    trouble = ['lost', 'lost'];
+    const host = await open(asked('q1', 0, 'ja'), asked('q2', 1, 'en'));
+    await tick(9000);
+    await tap(button(host, 'Mực nang'));
+    // The question's time runs out while the resends wait.
+    await tick(2000);
+    expect(posts).toEqual(Array(3).fill({ qid: 'q1', answer: { optionId: 'o3' } }));
+    expect(new Set(keys).size).toBe(1);
+    expect(keys[0]).not.toBe(timeoutKey('g1', 'q1'));
+    await tick(20_000);
+    expect(posts).toHaveLength(3);
+    expect(sheet(host).textContent).toContain('Đáp án: Tôm sú');
+  });
+  it('a round opened again goes on with the time the server left', async () => {
+    left = 4000;
+    const first = asked('q1', 0, 'ja');
+    first.result = grade(first, 0, { optionId: 'o0' });
+    const host = await open(first, {
+      ...asked('q2', 1, 'en'),
+      quick: { limitMs: 10000, remainingMs: 4000 },
+    });
+    expect(seconds(host)).toBe('4 giây');
+    await tick(4250);
+    expect(posts).toEqual([{ qid: 'q2', answer: { timeout: true } }]);
+  });
+  it('takes the focus when the round moves on to it, so its name is read out', async () => {
+    const host = await open(photo('q1', 'vi'), asked('q2', 1, 'en'), asked('q3', 2, 'ja'));
+    const focused = () => document.activeElement!;
+    await tap(button(host, 'Tôm sú'));
+    await tick(1200);
+    expect(focused().tagName).toBe('H1');
+    expect(focused().textContent).toContain('Pink salmon');
+    expect(focused().closest('section')!.getAttribute('aria-label')).toBe('Câu 2 / 3');
+    expect(host.querySelectorAll('[data-focus-target]')).toHaveLength(1);
+    await tick(300);
+    await tap(button(host, 'Cá hồi hồng'));
+    await tick(1200);
+    expect(focused().tagName).toBe('H1');
+    expect(focused().textContent).toContain('シロザケ');
   });
   it('untimed: no clock and no report', async () => {
     const q = asked('q1', 0, 'ja');
@@ -314,6 +382,7 @@ describe('the round', () => {
     await tick(300);
     expect(host.querySelector('h2')!.textContent).toBe('Làm lại câu sai');
     expect(host.querySelector('h1 [lang="ja"]')!.textContent).toBe('ウシエビ');
+    expect(document.activeElement).toBe(host.querySelector('h1'));
     expect(host.querySelector('.quick-names')).toBeNull();
     await tick(20_000);
     expect(shown).toEqual([]);
@@ -345,7 +414,13 @@ describe('the round', () => {
     const bodies = [...host.querySelectorAll('.quick-review-body')];
     // Skipped: only the Vietnamese name is known, so it is not marked as Latin.
     expect(bodies[1].querySelector('[lang]')).toBeNull();
-    expect(bodies[1].textContent).toContain('Đáp án: Cá hồi hồng');
+    expect(bodies[1].textContent).toContain('Loài: Cá hồi hồng');
+    expect(bodies[1].textContent).not.toContain('Đáp án');
+    // A name question says which name was asked.
+    expect(bodies[0].textContent).toContain('Tên đã hỏi: シロザケ');
+    expect(bodies[0].querySelector('p:first-child [lang="ja"]')!.textContent).toBe('シロザケ');
+    expect(bodies[0].textContent).toContain('Đáp án: Cá hồi chum');
+    expect(bodies[2].textContent).not.toContain('Tên đã hỏi');
     expect(bodies[2].querySelector('strong [lang="en"]')!.textContent).toBe('Black tiger shrimp');
     expect(bodies[2].textContent).toContain('Tôm sú · ウシエビ · Penaeus monodon');
   });

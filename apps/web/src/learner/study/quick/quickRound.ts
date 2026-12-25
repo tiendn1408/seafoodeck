@@ -92,7 +92,7 @@ export function optionLang(q: ApiQuestion): string | undefined {
   return kind && kind !== 'vi' ? htmlLang(kind) : undefined;
 }
 /** The species in Vietnamese, when an answered quiz question had its options in another language. */
-export const speciesBeside = (q: ApiQuestion, result = q.result): string | undefined =>
+export const speciesBeside = (q: ApiQuestion, result: Score | undefined): string | undefined =>
   q.answerLang && q.answerLang !== 'vi' ? result?.targetLabel : undefined;
 
 export function shuffled<T>(list: T[]): T[] {

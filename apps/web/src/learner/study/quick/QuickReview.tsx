@@ -1,6 +1,7 @@
 import { ChevronDown, CircleCheck, CircleX, SkipForward, TimerOff } from 'lucide-react';
 import type { ApiQuestion, Score } from '../../../pilot/api';
 import { SourceCredit } from '../QuestionView';
+import { KINDS } from '../board/board';
 import { OtherNames } from './OtherNames';
 import { optionLang, resultNote, speciesBeside } from './quickRound';
 
@@ -26,21 +27,21 @@ export function QuickReview({ questions }: { questions: ApiQuestion[] }) {
       const state = stateOf(result);
       const right = q.options?.find((o) => o.id === result.correctOption)?.label;
       const lang = optionLang(q);
-      const species = speciesBeside(q);
-      // A skipped question names no option, and its label is Vietnamese in a quiz.
+      const species = speciesBeside(q, result);
+      // A skipped question names no option: the species' name is not an answer to it.
       const answer =
         right === undefined && species
-          ? { text: species }
-          : { text: right ?? result.targetLabel, lang };
-      const title = species ? { text: species } : answer;
-      return [{ id: q.id, at: i + 1, result, state, title, answer }];
+          ? { head: 'Loài', text: species }
+          : { head: 'Đáp án', text: right ?? result.targetLabel, lang };
+      const title = species ? { text: species, lang: undefined } : answer;
+      return [{ id: q.id, at: i + 1, result, state, title, answer, asked: q.asked }];
     })
     .sort((a, b) => STATES[a.state].rank - STATES[b.state].rank);
   return (
     <>
       <h2 className="haul-heading">Xem lại từng câu</h2>
       <ul className="quick-review">
-        {rows.map(({ id, at, result, state, title, answer }) => {
+        {rows.map(({ id, at, result, state, title, answer, asked }) => {
           const { Icon, text } = STATES[state];
           return (
             <li key={id}>
@@ -56,9 +57,14 @@ export function QuickReview({ questions }: { questions: ApiQuestion[] }) {
                   <ChevronDown className="quick-review-mark" size={20} aria-hidden="true" />
                 </summary>
                 <div className="quick-review-body">
+                  {asked && (
+                    <p>
+                      Tên đã hỏi: <span lang={KINDS[asked.lang].lang}>{asked.text}</span>
+                    </p>
+                  )}
                   <p>
                     <strong>
-                      Đáp án: <span lang={answer.lang}>{answer.text}</span>
+                      {answer.head}: <span lang={answer.lang}>{answer.text}</span>
                     </strong>
                     <OtherNames names={result.optionNames?.[result.correctOption ?? '']} />
                   </p>

@@ -264,7 +264,10 @@ export interface StartOptions extends RoundSetup {
   /** Not sent: the round follows "Chơi lại", so its first question takes the focus. */
   replay?: boolean;
 }
-export type StartSession = (mode: string, options?: StartOptions) => Promise<void>;
+/** `refused`: a 400, the data does not allow this round (any more). `failed`: anything else. */
+export type StartOutcome = 'opened' | 'refused' | 'failed';
+/** The error note is shown by the app itself; nothing comes back from a kind that may not study. */
+export type StartSession = (mode: string, options?: StartOptions) => Promise<StartOutcome | void>;
 /** A match question graded pair by pair. A wrong pick does not say which name was tried. */
 export interface BoardView {
   /** Language of the right column. */

@@ -234,8 +234,8 @@ export function QuickQuestion({
       ref={section}
       className="quick-question"
       data-type={q.type}
-      data-focus-target=""
-      tabIndex={-1}
+      // A name question's heading takes the focus instead (`AskedName`).
+      {...(q.asked ? {} : { 'data-focus-target': '', tabIndex: -1 })}
       aria-label={label}
     >
       {q.asked ? <AskedName asked={q.asked} /> : <h1 className="quick-prompt">{q.prompt}</h1>}
