@@ -146,7 +146,7 @@ export function QuickStudy({
           pending={pending}
           bestCombo={combo.best}
           gain={gain}
-          quick={{
+          round={{
             points: totalPoints(questions),
             onReplay: () => onReplay(replayKind(game)),
             review: <QuickReview questions={questions} />,

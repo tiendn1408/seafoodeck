@@ -10,6 +10,8 @@ import { coverPhoto } from '../SpeciesCover';
 import { groupTone } from '../groups';
 import { summarizeHaul, withServerDays, type HaulEntry } from './summary';
 import { useCatalogItem, type SpeciesRef } from './species';
+import { isMatchRound } from './board/board';
+import { BoardTable } from './board/BoardTable';
 
 /** A skipped matching question: one neutral line, linked to no species. */
 function SkippedMatchRow({ entry }: { entry: HaulEntry }) {
@@ -66,7 +68,8 @@ function CatchRow({ entry, species }: { entry: HaulEntry; species: SpeciesRef | 
 /**
  * End of the haul. The deep frame keeps the float rope and the "N / M loài vào lưới" title;
  * a cold ice sheet below lists what was caught (group colour, names, next review) and what
- * slipped the net, with the session figures and the retry action.
+ * slipped the net, with the session figures and the retry action. A match round lists its species
+ * in the four-name table instead.
  */
 export function Summary({
   game,
@@ -81,7 +84,7 @@ export function Summary({
   bestCombo = 0,
   timedOut = false,
   gain = null,
-  quick,
+  round,
 }: {
   game: Game;
   /** Review rows returned with this session's answers (empty for trial learners). */
@@ -101,8 +104,8 @@ export function Summary({
   timedOut?: boolean;
   /** What the round earned (account students only). */
   gain?: RoundGainState;
-  /** A quick round: its score, a replay instead of the review of misses, and the question list. */
-  quick?: { points: number; onReplay: () => void; review: ReactNode };
+  /** A quick or match round: its score, "Chơi lại", and for a quick round the question list. */
+  round?: { points: number; onReplay: () => void; review?: ReactNode };
 }) {
   // When the saving status (the focus target until then) gives way to the title, move focus
   // to the title so keyboard and screen-reader users are not left on a removed element.
@@ -136,8 +139,14 @@ export function Summary({
     );
   const haul = withServerDays(summarizeHaul(game, progress), server);
   const entries = [...haul.caught, ...haul.missed];
+  const match = isMatchRound(game);
   const scores = game.questions.flatMap((q) => (q.result ? [q.result] : [])),
-    answered = scores.filter((s) => s.answered && !s.selfRated),
+    // Right or wrong at the first try; on a board every pair is an answer of its own.
+    graded = game.questions.flatMap(({ board, result }) =>
+      !result?.answered || result.selfRated
+        ? []
+        : ((board && result.items) ?? [result]).map((x) => x.correct),
+    ),
     wrong = scores.filter((s) => s.answered && !s.correct),
     skipped = scores.filter((s) => s.skipped);
   const passed = haul.missed.filter((m) => m.skipped).length,
@@ -154,69 +163,82 @@ export function Summary({
         ]
           .filter(Boolean)
           .join(' ');
-  const retry = !quick && (wrong.length > 0 || skipped.length > 0);
-  const list = entries.length > 0 && (
+  // Quick rounds ask their misses again before the summary.
+  const retry = (!round || match) && (wrong.length > 0 || skipped.length > 0);
+  const list = match ? (
     <div className="haul-catch">
-      <ul className="haul-list" aria-label="Các loài trong mẻ">
-        {entries.map((e) =>
-          e.kind === 'matching' ? (
-            <SkippedMatchRow key={e.targetId} entry={e} />
-          ) : (
-            <CatchRow
-              key={e.targetId}
-              entry={e}
-              species={e.kind === 'species' ? lookup(e.label) : null}
-            />
-          ),
-        )}
-      </ul>
+      <BoardTable legs={game.questions} notes={new Map(entries.map((e) => [e.label, e.note]))} />
     </div>
+  ) : (
+    entries.length > 0 && (
+      <div className="haul-catch">
+        <ul className="haul-list" aria-label="Các loài trong mẻ">
+          {entries.map((e) =>
+            e.kind === 'matching' ? (
+              <SkippedMatchRow key={e.targetId} entry={e} />
+            ) : (
+              <CatchRow
+                key={e.targetId}
+                entry={e}
+                species={e.kind === 'species' ? lookup(e.label) : null}
+              />
+            ),
+          )}
+        </ul>
+      </div>
+    )
   );
-  // A quick round puts its score and "Chơi lại" ahead of the species, also in reading order.
+  // A round puts its score and "Chơi lại" ahead of the species, also in reading order.
   const session = (
     <div className="haul-session">
       <h2 className="haul-heading">Tổng kết lượt học</h2>
       <dl className="haul-figures">
         <div>
-          <dt>Câu được chấm</dt>
-          <dd>{answered.length}</dd>
+          <dt>{match ? 'Cặp được chấm' : 'Câu được chấm'}</dt>
+          <dd>{graded.length}</dd>
         </div>
         <div>
           <dt>Đúng lần đầu</dt>
           <dd>
-            {answered.length
-              ? Math.round((answered.filter((s) => s.correct).length / answered.length) * 100) + '%'
+            {graded.length
+              ? Math.round((graded.filter(Boolean).length / graded.length) * 100) + '%'
               : '—'}
           </dd>
         </div>
-        <div>
-          <dt>Câu bỏ qua</dt>
-          <dd>{skipped.length}</dd>
-        </div>
+        {!match && (
+          <div>
+            <dt>Câu bỏ qua</dt>
+            <dd>{skipped.length}</dd>
+          </div>
+        )}
       </dl>
       <RoundGain gain={gain} />
       {bestCombo >= 2 && <p className="haul-combo">Combo cao nhất: ×{bestCombo}</p>}
-      {!quick && (
+      {!round && (
         <p className="haul-fineprint">
           {scores.filter((s) => s.selfRated).length} thẻ tự đánh giá · không cộng vào tỷ lệ chấm tự
           động.
         </p>
       )}
-      {!answered.length && <p className="haul-fineprint">Chưa có câu chấm tự động được trả lời.</p>}
+      {!graded.length && <p className="haul-fineprint">Chưa có câu chấm tự động được trả lời.</p>}
       <div className="haul-actions">
-        {quick && (
-          <button type="button" className="btn primary" disabled={pending} onClick={quick.onReplay}>
+        {round && (
+          <button type="button" className="btn primary" disabled={pending} onClick={round.onReplay}>
             <RotateCcw size={18} aria-hidden="true" />
             Chơi lại
           </button>
         )}
         {retry && (
-          <button className="btn primary" disabled={pending || !!saveError} onClick={onRetry}>
-            <RotateCcw size={18} aria-hidden="true" />
-            Ôn lỗi và câu bỏ qua
+          <button
+            className={'btn ' + (round ? 'secondary' : 'primary')}
+            disabled={pending || !!saveError}
+            onClick={onRetry}
+          >
+            {!round && <RotateCcw size={18} aria-hidden="true" />}
+            {match ? 'Ôn lỗi' : 'Ôn lỗi và câu bỏ qua'}
           </button>
         )}
-        <a href="#home" className={'btn ' + (retry || quick ? 'secondary' : 'primary')}>
+        <a href="#home" className={'btn ' + (retry || round ? 'secondary' : 'primary')}>
           Về học tập
         </a>
       </div>
@@ -229,17 +251,21 @@ export function Summary({
         <h1 id="haul-title" ref={title} tabIndex={-1} data-focus-target="">
           {haul.title}
         </h1>
-        {quick && <p className="haul-points">{quick.points} điểm</p>}
+        {round && <p className="haul-points">{round.points} điểm</p>}
         <p className="haul-lede">{lede}</p>
         {timedOut && (
           <p className="haul-timeout">Hết giờ: các câu chưa làm tính là chưa chính xác.</p>
         )}
       </header>
-      <div className="haul-sheet" data-quick={quick ? '' : undefined}>
+      <div
+        className="haul-sheet"
+        data-quick={round ? '' : undefined}
+        data-match={match ? '' : undefined}
+      >
         {saveError}
-        {quick ? session : list}
-        {quick ? list : session}
-        {quick && <div className="haul-review">{quick.review}</div>}
+        {round ? session : list}
+        {round ? list : session}
+        {round?.review && <div className="haul-review">{round.review}</div>}
       </div>
     </section>
   );

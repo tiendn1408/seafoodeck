@@ -20,6 +20,7 @@ import { Today } from './daily/Today';
 import { groupTone, type GroupKey } from './groups';
 import { SKILL_COUNT_NOTE } from './skillLabel';
 import { useMe } from './meStore';
+import { isMatchRound } from './study/board/board';
 import { TrialNudge } from './TrialNudge';
 import { useMedia } from './useMedia';
 import { ignoreVersion, useOverview } from './useOverview';
@@ -33,6 +34,8 @@ export type StartSession = (
   reviewOf?: string,
   reviewTargets?: Target[],
   limit?: number,
+  /** Flashcards: species in the round, three cards each. */
+  speciesCount?: number,
 ) => Promise<void>;
 export type Taxon = Exclude<GroupKey, 'none'>;
 
@@ -40,15 +43,15 @@ const modes = [
   {
     mode: 'flashcard',
     label: 'Flashcard tên loài',
-    note: 'Tên Anh, Nhật và khoa học của một loài.',
-    count: '3 câu',
+    note: 'Tên Anh, Nhật và khoa học.',
+    count: '3 loài, 9 thẻ',
     Icon: BookOpen,
   },
   {
     mode: 'match',
     label: 'Ghép tên thương mại',
-    note: 'Ghép 3–5 cặp bằng chạm hoặc bàn phím.',
-    count: '3–5 cặp',
+    note: 'Nối đủ 4 tên của 5 loài.',
+    count: '3 chặng',
     Icon: Tags,
   },
   {
@@ -184,14 +187,13 @@ export function Home({
       }
     : { total: 5, done: [] };
   const answered = rope.done.length;
+  const unit = session && isMatchRound(session) ? 'chặng' : 'câu';
   const ropeCaption = !session
     ? 'Mẻ chờ thả · Thả lưới để bắt đầu'
     : answered < rope.total
-      ? `Mẻ đang kéo · đã làm ${answered} / ${rope.total} câu`
-      : `Mẻ vừa kéo · đúng ${rope.done.filter((d) => d.correct).length} / ${rope.total} câu`;
+      ? `Mẻ đang kéo · đã làm ${answered} / ${rope.total} ${unit}`
+      : `Mẻ vừa kéo · đúng ${rope.done.filter((d) => d.correct).length} / ${rope.total} ${unit}`;
 
-  const firstRevision = overview?.items[0]?.revisionId ?? '';
-  const chosen = revision || firstRevision;
   // Mirror the API: recordings with distinct media and distinct names in the chosen direction.
   const recordingMedia = new Set<string>();
   const recordingNames = new Set<string>();
@@ -215,10 +217,19 @@ export function Home({
   const listening = recordingNames.size >= 3;
   const deviceVoice = !!pickVoice(kind as VoiceKind, voices);
 
+  /** A round of three species, starting with this one or with the server's choice. */
+  const startFlashcards = (first?: string) =>
+    onStart('flashcard', first, 'en', undefined, undefined, undefined, 3);
+  function start(mode: string) {
+    // No species chosen: the server picks. Only listening asks for a language.
+    const chosen = revision || undefined;
+    if (mode === 'flashcard') void startFlashcards(chosen);
+    else void onStart(mode, chosen, mode === 'listening' ? kind : 'en');
+  }
   function cast() {
     // The server picks the due targets itself; the client never sends reviewTargets.
     if (plan?.kind === 'review') void onStart('review', undefined, 'en', undefined, undefined);
-    else if (plan?.kind === 'flashcard') void onStart('flashcard', plan.revisionId, 'en');
+    else if (plan?.kind === 'flashcard') void startFlashcards(plan.revisionId);
   }
   const nextName =
     plan?.kind === 'flashcard'
@@ -295,9 +306,8 @@ export function Home({
               <button
                 type="button"
                 className="home-cast"
-                // Until the overview names a species there is nothing to practise with.
-                disabled={pending || !firstRevision}
-                onClick={() => void onStart('match', firstRevision, 'en')}
+                disabled={pending}
+                onClick={() => void onStart('match')}
               >
                 Luyện ghép tên
                 <ArrowRight size={20} aria-hidden="true" />
@@ -416,12 +426,9 @@ export function Home({
             {overview && overview.items.length > 0 && (
               <div className="home-pickers">
                 <label>
-                  <span>Loài học tên</span>
-                  <select
-                    aria-label="Chọn loài học tên"
-                    value={chosen}
-                    onChange={(e) => setRevision(e.target.value)}
-                  >
+                  <span>Học loài nào?</span>
+                  <select value={revision} onChange={(e) => setRevision(e.target.value)}>
+                    <option value="">Để app chọn</option>
                     {overview.items.map((i) => (
                       <option key={i.revisionId} value={i.revisionId}>
                         {i.vi}
@@ -430,15 +437,11 @@ export function Home({
                   </select>
                 </label>
                 <label>
-                  <span>Hướng ghép tên</span>
-                  <select
-                    aria-label="Chọn hướng ghép tên"
-                    value={kind}
-                    onChange={(e) => setKind(e.target.value)}
-                  >
-                    <option value="en">Việt → Anh</option>
-                    <option value="ja">Việt → Nhật</option>
-                    <option value="scientific">Việt → Khoa học</option>
+                  <span>Bài Nghe đọc tiếng gì?</span>
+                  <select value={kind} onChange={(e) => setKind(e.target.value)}>
+                    <option value="en">Tiếng Anh</option>
+                    <option value="ja">Tiếng Nhật</option>
+                    <option value="scientific">Tên khoa học</option>
                   </select>
                 </label>
               </div>
@@ -465,7 +468,7 @@ export function Home({
                         : mode === 'hs' && overview.hsCases < 3
                           ? 'Cần thêm hồ sơ HS để mở lượt.'
                           : mode === 'listening' && overview.items.length < 3
-                            ? 'Cần ít nhất 3 loài có tên theo hướng đã chọn.'
+                            ? 'Cần ít nhất 3 loài để mở lượt.'
                             : mode === 'listening' && !listening && !deviceVoice
                               ? 'Thiết bị chưa có giọng đọc cho ngôn ngữ này.'
                               : null;
@@ -475,7 +478,7 @@ export function Home({
                       className="home-mode"
                       key={mode}
                       disabled={pending || !!unavailable}
-                      onClick={() => void onStart(mode, chosen, kind)}
+                      onClick={() => start(mode)}
                     >
                       <span className="home-mode-port" data-mode={mode}>
                         <Icon size={30} aria-hidden="true" />

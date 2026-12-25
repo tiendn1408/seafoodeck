@@ -7,7 +7,7 @@ import { installSoundUnlock } from '../../sound/sfx';
 import { SoundControl } from '../../sound/SoundControl';
 import { ComboChip } from '../ComboChip';
 import { Summary } from '../HaulSummary';
-import { CORRECT_MS, nextOpen } from '../quick/quickRound';
+import { CORRECT_MS, nextOpen, replayKind } from '../quick/quickRound';
 import { useAutoAdvance } from '../quick/useAutoAdvance';
 import { findSpecies, useSpeciesIndex } from '../species';
 import type { StudyProps } from '../Study';
@@ -28,7 +28,16 @@ const MILESTONES = [3, 5, 10, 15];
  * A name-matching round: the same species over three legs, one language each, so the names build
  * up under each species. A leg without a miss moves on by itself; one with misses waits.
  */
-export function MatchRound({ game, userKind, userId, onChange, onRetry, pending }: StudyProps) {
+export function MatchRound({
+  game,
+  userKind,
+  userId,
+  onChange,
+  onRetry,
+  onReplay,
+  pending,
+  replayed = false,
+}: StudyProps) {
   const { questions } = game;
   // `fresh`: this leg was reached by moving on here, not by opening or reloading the screen.
   const [{ at, fresh }, setStep] = useState(() => ({ at: nextOpen(questions, -1), fresh: false }));
@@ -50,6 +59,13 @@ export function MatchRound({ game, userKind, userId, onChange, onRetry, pending 
       ?.querySelector<HTMLElement>('[data-focus-target]')
       ?.focus({ preventScroll: true });
   }, [at, fresh]);
+  // After "Chơi lại" the button is gone.
+  useEffect(() => {
+    if (replayed)
+      stage.current
+        ?.querySelector<HTMLElement>('[data-focus-target]')
+        ?.focus({ preventScroll: true });
+  }, [replayed]);
 
   // "Góp ý" attaches the leg on screen: ids and the prompt only.
   const questionId = q?.id;
@@ -98,6 +114,7 @@ export function MatchRound({ game, userKind, userId, onChange, onRetry, pending 
           pending={pending}
           bestCombo={combo.best}
           gain={gain}
+          round={{ points: boardPoints(game), onReplay: () => onReplay(replayKind(game)) }}
         />
       </div>
     );

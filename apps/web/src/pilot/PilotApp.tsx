@@ -170,6 +170,7 @@ export default function PilotApp() {
     reviewOf?: string,
     reviewTargets?: { targetId: string; skill: string }[],
     limit?: number,
+    speciesCount?: number,
     replay = false,
   ) {
     // Kinds without the study route never open a learning session.
@@ -179,11 +180,13 @@ export default function PilotApp() {
     try {
       const next = await api<Game>('/learning/sessions', {
         mode,
-        kind,
+        // Name matching asks for all three languages.
+        ...(mode === 'match' ? {} : { kind }),
         ...(revisionId ? { revisionId } : {}),
         ...(reviewOf ? { reviewOf } : {}),
         ...(reviewTargets ? { reviewTargets } : {}),
         ...(limit !== undefined ? { limit } : {}),
+        ...(speciesCount !== undefined ? { speciesCount } : {}),
         // Đoán hình / Dễ nhầm / Nghe with "Tính giờ" on: the server keeps the session clock.
         // Only sent when on: an API that predates the server clock rejects unknown fields.
         ...((mode === 'image' || mode === 'lookalike' || mode === 'listening') && getTimerOn()
@@ -486,7 +489,16 @@ export default function PilotApp() {
                   onChange={changeGame}
                   onRetry={() => start('review', undefined, 'en', game.id)}
                   onReplay={(kind) =>
-                    start(game.mode, undefined, kind, undefined, undefined, undefined, true)
+                    start(
+                      game.mode,
+                      undefined,
+                      kind,
+                      undefined,
+                      undefined,
+                      undefined,
+                      undefined,
+                      true,
+                    )
                   }
                   replayed={replayed === game.id}
                   pending={pending}

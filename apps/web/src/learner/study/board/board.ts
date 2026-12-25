@@ -41,11 +41,13 @@ function firstTryPicks(picks: Picks): boolean[] {
 /** Species matched at the first try: the ones that count for points and review. */
 export const firstTries = (picks: Picks): number => firstTryPicks(picks).filter(Boolean).length;
 
-/** Display only: a miss ends the run, a name found after a miss leaves it as it is. */
-export function boardCombo(picks: Picks): ComboState {
+/**
+ * Display only: a miss ends the run, a name found after a miss leaves it as it is. `current` is
+ * the run the first pick goes on with.
+ */
+export function boardCombo(picks: Picks, current = 0): ComboState {
   const first = firstTryPicks(picks);
-  let current = 0;
-  let best = 0;
+  let best = current;
   picks.forEach(({ correct }, i) => {
     if (!correct) current = 0;
     else if (first[i]) current++;

@@ -846,6 +846,59 @@ describe('PilotApp role-aware routes', () => {
     expect(speak).not.toHaveBeenCalled();
   });
 
+  it('"Chơi lại" after a match round lets the app pick the species', async () => {
+    location.hash = '#study';
+    sessionStorage.setItem(TRIAL_SESSION_KEY, JSON.stringify('m1'));
+    const leg = (id: string, kind: string, done: boolean) => ({
+      id,
+      type: 'match',
+      prompt: 'Ghép tên',
+      left: [{ id: 'a', label: 'Vẹm xanh' }],
+      right: [{ id: id + 'a', label: 'Green mussel' }],
+      unavailable: false,
+      board: {
+        kind,
+        solved: done ? { a: id + 'a' } : {},
+        picks: done ? [{ left: 'a', correct: true }] : [],
+      },
+      ...(done
+        ? {
+            result: {
+              answered: true,
+              skipped: false,
+              correct: true,
+              selfRated: false,
+              questionId: id,
+              targetId: 'matching',
+              skill: 'match:' + kind,
+              contentVersion: 'rel1',
+              explanation: '',
+              items: [{ targetId: 'i1', label: 'Vẹm xanh', correct: true }],
+            },
+          }
+        : {}),
+    });
+    const round = (id: string, done: boolean) => ({
+      ...studyGame(id),
+      mode: 'match',
+      questions: ['en', 'ja', 'scientific'].map((k) => leg(id + k, k, done)),
+    });
+    routes['GET /auth/me'] = () => json(view('student'));
+    routes['GET /learning/sessions/m1'] = () => json(round('m1', true));
+    routes['POST /learning/sessions'] = () => json(round('m2', false));
+    vi.stubGlobal('scrollTo', vi.fn());
+    const host = mount(<PilotApp />);
+    await tick();
+    await tick();
+    await click(button(host, 'Chơi lại'));
+    await tick();
+    const body = JSON.parse(String(inits[calls.indexOf('POST /learning/sessions')]!.body));
+    expect(body).toEqual({ mode: 'match', board: true });
+    expect(host.textContent).toContain('Chặng 1/3');
+    // The button is gone: the focus is on the new board.
+    expect(document.activeElement).toBe(host.querySelector('.board-play'));
+  });
+
   it('image, lookalike and listening starts ask for a timed session when "Tính giờ" is on; other modes never do', async () => {
     vi.stubGlobal('speechSynthesis', {
       getVoices: () => [{ name: 'Samantha', lang: 'en-US' }],
@@ -899,6 +952,17 @@ describe('PilotApp role-aware routes', () => {
       undefined,
       undefined,
       true,
+      undefined,
+    ]);
+    // Species and languages are the app's choice; flashcards ask for a round of three species.
+    for (const b of on) expect(b).not.toHaveProperty('revisionId');
+    expect(on[4]).toEqual({ mode: 'match', board: true });
+    expect(on.map((b) => b.speciesCount)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      3,
+      undefined,
       undefined,
     ]);
     const off = await bodies(false);

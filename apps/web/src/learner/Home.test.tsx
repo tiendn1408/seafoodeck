@@ -49,6 +49,9 @@ const meHome = (extra: Partial<MeHome> = {}): MeHome => ({
   ...extra,
 });
 
+/** reviewOf, reviewTargets and limit, which a practice start leaves out. */
+const NONE = [undefined, undefined, undefined];
+
 let routes: Record<string, () => Promise<Response>>;
 let calls: string[];
 beforeEach(() => {
@@ -149,7 +152,7 @@ describe('Home for students (/me/home)', () => {
     });
     expect(host.textContent).toContain('Bắt đầu với Loài 2');
     await click(button(host, 'Thả lưới'));
-    expect(onStart).toHaveBeenCalledWith('flashcard', 'r2', 'en');
+    expect(onStart).toHaveBeenCalledWith('flashcard', 'r2', 'en', ...NONE, 3);
   });
 
   it('a done cast shows the finished state', async () => {
@@ -161,20 +164,11 @@ describe('Home for students (/me/home)', () => {
     expect(casts).toEqual([]);
   });
 
-  it('a done cast keeps "Luyện ghép tên" disabled until the overview has a species', async () => {
-    let release: (r: Response) => void = () => {};
-    routes['GET /catalog/overview'] = () => new Promise<Response>((r) => (release = r));
+  it('a done cast offers "Luyện ghép tên" with species the app picks', async () => {
     const onStart = vi.fn(async () => {});
     const host = await student(meHome({ haul: [], cast: { kind: 'done' } }), { onStart });
-    const practise = button(host, 'Luyện ghép tên') as HTMLButtonElement;
-    expect(practise.disabled).toBe(true);
-    await click(practise);
-    expect(onStart).not.toHaveBeenCalled();
-    await act(async () => release(new Response(JSON.stringify(overview), { status: 200 })));
-    await tick();
-    expect(practise.disabled).toBe(false);
-    await click(practise);
-    expect(onStart).toHaveBeenCalledWith('match', 'r1', 'en');
+    await click(button(host, 'Luyện ghép tên'));
+    expect(onStart).toHaveBeenCalledExactlyOnceWith('match');
   });
 
   it('an active session shows "Tiếp tục" that resumes the server session id', async () => {
@@ -330,7 +324,7 @@ describe('Home for trial (invite-code) learners', () => {
     expect(onSignIn).toHaveBeenCalledTimes(1);
   });
 
-  it('starts a practice mode for the chosen species', async () => {
+  it('starts a practice mode with the species left to the app', async () => {
     const onStart = vi.fn(async () => {});
     const host = mount(
       <Home
@@ -343,7 +337,7 @@ describe('Home for trial (invite-code) learners', () => {
     );
     await tick();
     await click(button(host, 'Flashcard tên loài'));
-    expect(onStart).toHaveBeenCalledWith('flashcard', 'r1', 'en');
+    expect(onStart).toHaveBeenCalledWith('flashcard', undefined, 'en', ...NONE, 3);
   });
 
   it('a group chip with no species is disabled but keeps its label; others open the library', async () => {
@@ -445,7 +439,7 @@ it('keeps name practice available and disables modes whose content is missing', 
     expect.stringContaining('Nghe và chọn tên'),
   ]);
   (host.querySelector('.home-mode:not(:disabled)') as HTMLButtonElement).click();
-  expect(start).toHaveBeenCalledWith('flashcard', 'r1', 'en');
+  expect(start).toHaveBeenCalledWith('flashcard', undefined, 'en', ...NONE, 3);
 });
 
 it('Home lists the "Dễ nhầm" mode next to "Đoán hình" and starts it', async () => {
@@ -458,13 +452,98 @@ it('Home lists the "Dễ nhầm" mode next to "Đoán hình" and starts it', asy
   expect(labels[image + 1]).toContain('Tối đa 10 câu');
   const tile = [...host.querySelectorAll<HTMLButtonElement>('.home-mode')][image + 1];
   tile.click();
-  expect(start).toHaveBeenLastCalledWith('lookalike', expect.anything(), expect.anything());
+  expect(start).toHaveBeenLastCalledWith('lookalike', undefined, 'en');
 });
 
 const modeButton = (host: HTMLElement, label: string) =>
   [...host.querySelectorAll<HTMLButtonElement>('.home-mode')].find((el) =>
     el.textContent?.includes(label),
   )!;
+
+const picker = (host: HTMLElement, label: string) =>
+  [...host.querySelectorAll('.home-pickers label')]
+    .find((l) => l.querySelector('span')!.textContent === label)!
+    .querySelector('select')!;
+const choose = (select: HTMLSelectElement, value: string) =>
+  act(async () => {
+    const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!;
+    set.call(select, value);
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+
+describe('Home pickers', () => {
+  const MODES = ['Flashcard', 'Ghép tên', 'Đoán hình', 'Dễ nhầm', 'HS theo', 'Nghe và chọn'];
+  async function ready() {
+    routes['GET /catalog/overview'] = () =>
+      json({ ...overview, hsCases: 3, imageQuizAvailable: true, lookalikeAvailable: true });
+    vi.stubGlobal('speechSynthesis', {
+      getVoices: () => ['en-US', 'ja-JP'].map((lang) => ({ name: 'V ' + lang, lang })),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+    vi.stubGlobal('SpeechSynthesisUtterance', class {});
+    const onStart = vi.fn<(...args: unknown[]) => Promise<void>>(async () => {});
+    return { host: await student(meHome(), { onStart }), onStart };
+  }
+  async function startAll(host: HTMLElement) {
+    for (const mode of MODES) await click(modeButton(host, mode));
+  }
+
+  it('ask in plain words, with "Để app chọn" first and chosen', async () => {
+    const { host } = await ready();
+    const species = picker(host, 'Học loài nào?');
+    expect(species.value).toBe('');
+    expect(species.options[0].textContent).toBe('Để app chọn');
+    expect(species.options).toHaveLength(5);
+    const texts = [...picker(host, 'Bài Nghe đọc tiếng gì?').options].map((o) => o.textContent);
+    expect(texts).toEqual(['Tiếng Anh', 'Tiếng Nhật', 'Tên khoa học']);
+  });
+
+  it('send no species in any mode until one is chosen', async () => {
+    const { host, onStart } = await ready();
+    await startAll(host);
+    expect(onStart.mock.calls.map((c) => c.slice(0, 2))).toEqual(
+      ['flashcard', 'match', 'image', 'lookalike', 'hs', 'listening'].map((m) => [m, undefined]),
+    );
+    onStart.mockClear();
+    await choose(picker(host, 'Học loài nào?'), 'r3');
+    await startAll(host);
+    expect(onStart.mock.calls.map((c) => c[1])).toEqual(Array(6).fill('r3'));
+    await choose(picker(host, 'Học loài nào?'), '');
+    onStart.mockClear();
+    await click(modeButton(host, 'Ghép tên'));
+    expect(onStart.mock.calls[0][1]).toBeUndefined();
+  });
+
+  it('use the language for listening only, and ask for three species of flashcards only', async () => {
+    const { host, onStart } = await ready();
+    await choose(picker(host, 'Bài Nghe đọc tiếng gì?'), 'ja');
+    await startAll(host);
+    expect(onStart.mock.calls.map((c) => c[2])).toEqual(['en', 'en', 'en', 'en', 'en', 'ja']);
+    expect(onStart.mock.calls.map((c) => c[6])).toEqual([3, ...Array(5).fill(undefined)]);
+  });
+});
+
+it('names the legs of an open match round, not questions', async () => {
+  const leg = (id: string, done: boolean) => ({
+    id,
+    type: 'match',
+    prompt: '',
+    unavailable: false,
+    board: { kind: 'en', solved: {}, picks: [] },
+    ...(done ? { result: { targetId: 'matching', correct: true, skipped: false } } : {}),
+  });
+  routes['GET /learning/sessions/s9'] = () =>
+    json({
+      id: 's9',
+      mode: 'match',
+      questions: [leg('a', true), leg('b', false), leg('c', false)],
+    });
+  const host = await student(meHome({ activeSessionId: 's9' }));
+  expect(host.querySelector('.home-rope-caption')!.textContent).toBe(
+    'Mẻ đang kéo · đã làm 1 / 3 chặng',
+  );
+});
 
 it('enables Đoán hình but disables Dễ nhầm when no family-mates', async () => {
   routes['GET /catalog/overview'] = () =>
@@ -487,7 +566,7 @@ it('enables Dễ nhầm when the API says so', async () => {
   const lookalike = modeButton(host, 'Dễ nhầm');
   expect(lookalike.disabled).toBe(false);
   lookalike.click();
-  expect(start).toHaveBeenLastCalledWith('lookalike', expect.anything(), expect.anything());
+  expect(start).toHaveBeenLastCalledWith('lookalike', undefined, 'en');
 });
 
 it('older API without lookalikeAvailable keeps Dễ nhầm enabled', async () => {
@@ -496,7 +575,7 @@ it('older API without lookalikeAvailable keeps Dễ nhầm enabled', async () =>
   expect(modeButton(host, 'Dễ nhầm').disabled).toBe(false);
 });
 
-it('practice cards show a game icon, never a species photo, and the 3–5 copy', async () => {
+it('practice cards show a game icon, never a species photo, and what a round holds', async () => {
   routes['GET /catalog/overview'] = () =>
     json({
       ...overview,
@@ -518,8 +597,10 @@ it('practice cards show a game icon, never a species photo, and the 3–5 copy',
   }
   const text = host.querySelector('.home-modes')!.textContent!;
   for (const s of [
-    'Ghép 3–5 cặp bằng chạm hoặc bàn phím.',
-    '3–5 cặp',
+    'Tên Anh, Nhật và khoa học.',
+    '3 loài, 9 thẻ',
+    'Nối đủ 4 tên của 5 loài.',
+    '3 chặng',
     'Ảnh khác gốc. Có thể bỏ qua ảnh lỗi.',
     'Đáp án đều là loài họ hàng.',
     'Tối đa 10 câu',
@@ -545,14 +626,7 @@ describe('Nghe và chọn tên card', () => {
     expect(modeButton(host, 'Nghe và chọn tên').disabled).toBe(false);
     expect(host.querySelector('.home-secondary[disabled], button.home-secondary')).toBeNull();
     expect(host.textContent).not.toContain('Thiết bị chưa có giọng đọc cho ngôn ngữ này.');
-    await act(async () => {
-      const sel = host.querySelector(
-        'select[aria-label="Chọn hướng ghép tên"]',
-      ) as HTMLSelectElement;
-      const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!;
-      set.call(sel, 'ja');
-      sel.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    await choose(picker(host, 'Bài Nghe đọc tiếng gì?'), 'ja');
     expect(modeButton(host, 'Nghe và chọn tên').disabled).toBe(true);
     expect(host.textContent).toContain('Thiết bị chưa có giọng đọc cho ngôn ngữ này.');
   });
@@ -562,7 +636,7 @@ describe('Nghe và chọn tên card', () => {
       json({ ...overview, items: overview.items.slice(0, 2) });
     const host = await student(meHome());
     expect(modeButton(host, 'Nghe và chọn tên').disabled).toBe(true);
-    expect(host.textContent).toContain('Cần ít nhất 3 loài có tên theo hướng đã chọn.');
+    expect(host.textContent).toContain('Cần ít nhất 3 loài để mở lượt.');
   });
   it('enables the card when voices arrive after mount', async () => {
     let voices: { name: string; lang: string }[] = [];

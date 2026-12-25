@@ -782,6 +782,13 @@
     margin-top: var(--space-8);
   }
 }
+/* The narrowest phones: the count goes under the note, which would otherwise get one word a line. */
+@media (max-width: 359px) {
+  .home-mode {
+    grid-template-columns: 64px minmax(0, 1fr);
+    grid-template-areas: 'port name' 'port note' 'port count';
+  }
+}
 
 /* Ambient motion stops when the tab is hidden or motion is reduced. */
 .home.paused .home-rays > div,

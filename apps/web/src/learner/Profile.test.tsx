@@ -67,6 +67,13 @@ describe('Profile study actions', () => {
     await tick();
     expect(host.querySelector('.profile-primary')).not.toBeNull();
   });
+  it('starts the three cards of this species alone', async () => {
+    const onStart = vi.fn(async () => {});
+    const host = mount(<Profile id="x" internal={false} canStudy onStart={onStart} />);
+    await tick();
+    await act(async () => host.querySelector<HTMLButtonElement>('.profile-primary')!.click());
+    expect(onStart).toHaveBeenCalledExactlyOnceWith('flashcard', profileItem.revisionId);
+  });
   it('hides the study actions when the viewer cannot study', async () => {
     const onStart = vi.fn(async () => {});
     const host = mount(<Profile id="x" internal={false} canStudy={false} onStart={onStart} />);

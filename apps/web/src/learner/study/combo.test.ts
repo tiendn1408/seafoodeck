@@ -48,6 +48,18 @@ describe('sessionCombo', () => {
     ];
     expect(sessionCombo(qs)).toEqual({ current: 2, best: 2 });
   });
+  it('counts each pair of a board, and goes on after it', () => {
+    const picks = (...list: [string, boolean][]) =>
+      list.map(([left, correct]) => ({ left, correct }));
+    const board = (id: string, list: ReturnType<typeof picks>): ApiQuestion => ({
+      ...ok(id),
+      board: { kind: 'en', solved: {}, picks: list },
+    });
+    const clean = board('2', picks(['a', true], ['b', true]));
+    expect(sessionCombo([ok('1'), clean, ok('3')])).toEqual({ current: 4, best: 4 });
+    const missed = board('2', picks(['a', true], ['b', false], ['b', true], ['c', true]));
+    expect(sessionCombo([ok('1'), missed, ok('3')])).toEqual({ current: 2, best: 2 });
+  });
   it('ignores questions without a result, also after the last answered one', () => {
     expect(sessionCombo([ok('1'), q('2', null), ok('3'), q('4', null)])).toEqual({
       current: 2,
