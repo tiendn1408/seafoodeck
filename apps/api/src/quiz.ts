@@ -92,6 +92,9 @@ export function clash(target: QuizRow, other: QuizRow, kinds: NameKind[]): boole
   return kinds.some((k) => a[k].some((key) => kinds.some((l) => b[l].includes(key))));
 }
 
+/** One species may be stored under several trade names; two of them must not meet in a question. */
+const sameSpecies = (a: QuizRow, b: QuizRow) => clash(a, b, ['scientific']);
+
 /** A photo shows the species itself, so its Vietnamese names count as asked. */
 function askedKinds(form: QuizForm): NameKind[] {
   if (form.ask === 'name') return [form.from, 'vi'];
@@ -117,11 +120,13 @@ function optionsFor<R extends QuizRow>(
     r.id !== target.id &&
     r.itemId !== target.itemId &&
     keysOf(r).label[form.answer] !== '' &&
+    !sameSpecies(target, r) &&
     !clash(target, r, asked);
+  const together = (a: R, b: R) => !sameSpecies(a, b) && !clash(a, b, answer);
   const wrong: R[] = [];
   for (const r of others) {
     if (wrong.length === size - 1) break;
-    if (fits(r) && !wrong.some((w) => clash(w, r, answer))) wrong.push(r);
+    if (fits(r) && wrong.every((w) => together(w, r))) wrong.push(r);
   }
   if (wrong.length + 1 >= OPTION_MIN) return [target, ...wrong];
   // The first one taken clashes with all the others: look for any two that go together. Species
@@ -129,13 +134,14 @@ function optionsFor<R extends QuizRow>(
   const distinct = new Map<string, R>();
   for (const r of others) {
     if (!fits(r)) continue;
-    const names = [...keysOf(r).all[form.answer]].sort().join('\n');
+    const { all } = keysOf(r);
+    const names = JSON.stringify([[...all[form.answer]].sort(), [...all.scientific].sort()]);
     if (!distinct.has(names)) distinct.set(names, r);
   }
   const rest = [...distinct.values()];
   for (let i = 0; i < rest.length; i++)
     for (let j = i + 1; j < rest.length; j++)
-      if (!clash(rest[i], rest[j], answer)) return [target, rest[i], rest[j]];
+      if (together(rest[i], rest[j])) return [target, rest[i], rest[j]];
   return undefined;
 }
 
@@ -262,6 +268,24 @@ function planInOrder<R extends QuizRow>(
   return round;
 }
 
+/** Takes from both lists in turn, then the rest of the longer one. */
+const interleaved = <T>(a: T[], b: T[]) =>
+  Array.from({ length: Math.max(a.length, b.length) }, (_, i) => [
+    ...a.slice(i, i + 1),
+    ...b.slice(i, i + 1),
+  ]).flat();
+
+/** A fixed round in another order: photo and name questions, and photo answers, still alternate. */
+export function reshuffled<R extends QuizRow, A>(round: QuizPick<R, A>[]): QuizPick<R, A>[] {
+  const some = (test: (form: QuizForm) => boolean) => shuffled(round.filter((p) => test(p.form)));
+  const photos = interleaved(
+    some((f) => f.ask === 'photo' && f.answer === 'vi'),
+    some((f) => f.ask === 'photo' && f.answer !== 'vi'),
+  );
+  const names = some((f) => f.ask === 'name');
+  return interleaved(photos, names).map((p) => ({ ...p, options: shuffled(p.options) }));
+}
+
 /**
  * Plans up to `max` questions, one per species. A random round is never shorter than the fixed one
  * over the same rows, so what the overview counts can be opened. The result may be shorter than
@@ -275,7 +299,7 @@ export function planQuiz<R extends QuizRow>(
     return round;
   const fixed = planInOrder({ ...input, order: 'fixed' });
   if (round.length >= fixed.length) return round;
-  return shuffled(fixed).map((pick) => ({ ...pick, options: shuffled(pick.options) }));
+  return reshuffled(fixed);
 }
 
 /** Size of the round the fixed order gives; 0 when below `ROUND_MIN`. */

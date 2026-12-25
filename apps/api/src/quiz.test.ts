@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   clash,
   planQuiz,
+  reshuffled,
   quizCount,
   type Ask,
   type Lang,
@@ -87,11 +88,15 @@ function check(round: Pick[]) {
     assert.equal(!!asset, form.ask === 'photo');
     if (asset) assert.ok(target.media.some((m) => m.asset === asset));
     if (form.ask === 'name') assert.notEqual(name(target, form.from), name(target, 'vi'));
+    // A photo stands for the Vietnamese names of its species.
+    const told = form.ask === 'name' ? [form.from, form.answer] : ['vi' as const, form.answer];
     for (const o of options) {
-      if (o === target) continue;
-      assert.ok(!clash(target, o, [form.answer]));
-      if (form.ask === 'name') assert.ok(!clash(target, o, [form.from]));
-      for (const p of options) if (p !== o) assert.ok(!clash(o, p, [form.answer]));
+      if (o !== target) assert.ok(!clash(target, o, told), 'one right option');
+      for (const p of options) {
+        if (p === o) continue;
+        assert.ok(!clash(o, p, [form.answer]), 'options differ');
+        assert.ok(!clash(o, p, ['scientific']), 'one species, one option');
+      }
     }
   }
 }
@@ -334,6 +339,43 @@ test('a photo question with foreign answers never offers two species of one Viet
   });
 });
 
+test('one species under two trade names never fills two options', () => {
+  const twins = [
+    sp({ scientific: 'Penaeus monodon', photo: 't1' }),
+    sp({ scientific: 'PENAEUS monodon ', photo: 't2' }),
+  ];
+  const others = deck(3, 3);
+  const rows = [...twins, ...others];
+  for (const ask of ['mix', 'photo', 'name'] as const) {
+    // Twins as targets, then only as wrong options.
+    for (const candidates of [rows, others])
+      times(100, () => {
+        const round = plan(candidates, { pool: rows, ask });
+        check(round);
+        assert.equal(round.length, candidates.length);
+        for (const p of round) assert.ok(!twins.every((t) => p.options.includes(t)));
+      });
+    assert.equal(plan(twins, { pool: [...twins, others[0]], ask }).length, 0);
+  }
+});
+
+test('the search for two options that go together knows the scientific name', () => {
+  // Taken first, the hub fits with nobody. `a` and `b` have the same Vietnamese names but are two
+  // species: only `b` goes with `c`.
+  const hub = sp({ vi: 'H', aliases: ['A', 'C'] });
+  const a = sp({ vi: 'A', scientific: 'S c' });
+  const b = sp({ vi: 'A', scientific: 'S b' });
+  const c = sp({ vi: 'C', scientific: 'S c' });
+  const target = sp();
+  const pool = [hub, a, b, c, target];
+  assert.equal(plan([target], { pool, order: 'fixed' }).length, 1);
+  times(100, () => {
+    const round = plan([target], { pool });
+    check(round);
+    assert.equal(round.length, 1);
+  });
+});
+
 test('a name equal to the answer is not asked; another language takes its place', () => {
   const rows = Array.from({ length: 6 }, (_, i) => sp({ vi: `Basa ${i}`, en: `BASA ${i}` }));
   times(100, () => {
@@ -404,10 +446,18 @@ test('fixed gives the same round whatever the order of the rows', () => {
 });
 
 test('random is never shorter than fixed, over random decks full of clashes', () => {
-  const pick = (n: number) => Math.floor(Math.random() * n);
+  let state = 0;
+  /** mulberry32: a failing deck is rebuilt from its seed. */
+  const pick = (n: number) => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return Math.floor((((t ^ (t >>> 14)) >>> 0) / 2 ** 32) * n);
+  };
   const word = (n: number) => `n${pick(n)}`;
   let short = 0;
-  times(200, () => {
+  const run = (seed: number) => {
+    state = seed;
     const words = 2 + pick(12);
     const rows = Array.from({ length: pick(14) }, () =>
       sp({
@@ -441,7 +491,15 @@ test('random is never shorter than fixed, over random decks full of clashes', ()
         }
       });
     }
-  });
+  };
+  const base = Number(process.env.QUIZ_SEED) || Date.now() % 1e9;
+  for (let seed = base; seed < base + 200; seed++)
+    try {
+      run(seed);
+    } catch (e) {
+      // The planner's own shuffles are not seeded, so a seed may need a few runs.
+      throw new Error(`Deck seed ${seed}: repeat with QUIZ_SEED=${seed}`, { cause: e });
+    }
   assert.ok(short > 50, 'the decks are hard enough to matter');
 });
 
@@ -457,14 +515,35 @@ test('an unlucky random order falls back to the fixed round', () => {
     sp({ vi: 'Cá C', photo: 'f2' }),
   ];
   assert.equal(plan(rows, { order: 'fixed' }).length, 3);
-  const firsts = new Set<string>();
+  const orders = new Set<string>();
   times(300, () => {
     const round = plan(rows);
     check(round);
-    assert.equal(round.length, 3);
-    firsts.add(round[0].target.id);
+    assert.deepEqual(
+      round.map((p) => p.form.ask),
+      ['photo', 'name', 'name'],
+    );
+    orders.add(round.map((p) => p.target.id).join());
   });
-  assert.ok(firsts.size > 1);
+  assert.ok(orders.size > 1);
+});
+
+test('the fallback shuffles a fixed round without breaking its alternation', () => {
+  const rows = deck(20, 20);
+  const fixed = plan(rows, { order: 'fixed' });
+  const kinds = (round: Pick[]) => round.map((p) => `${p.form.ask} ${p.form.answer === 'vi'}`);
+  const orders = new Set<string>();
+  const places = new Set<number>();
+  times(100, () => {
+    const round = reshuffled(fixed);
+    check(round);
+    assert.deepEqual(kinds(round), kinds(fixed));
+    assert.deepEqual(new Set(round.map((p) => p.target)), new Set(fixed.map((p) => p.target)));
+    orders.add(round.map((p) => p.target.id).join());
+    places.add(round[0].options.indexOf(round[0].target));
+  });
+  assert.ok(orders.size > 50);
+  assert.equal(places.size, 4);
 });
 
 test('1000 species are counted quickly', () => {
