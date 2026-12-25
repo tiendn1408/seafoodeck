@@ -388,6 +388,36 @@ test('reading text, outer spaces and Unicode form are no change of a name', asyn
   assert.deepEqual(h.links(saved.id), ALL);
 });
 
+test('names keep their own source until the name or the source of the item changes', async () => {
+  const h = setup();
+  const from = await h.stocked();
+  for (const n of h.mem.t.names)
+    Object.assign(n, { source: `Nguồn ${n.kind}`, acceptedForms: [n.label, `khác ${n.kind}`] });
+  const names = (id: string) =>
+    Object.fromEntries(
+      h.mem.t.names
+        .filter((n) => n.revisionId === id)
+        .map((n) => [n.kind, [n.source, n.acceptedForms]]),
+    );
+  const before = names(from);
+  const hsForms = [{ form: 'Nguyên con', hs6: '0303.63', source: 'HS 2022' }];
+  const edited = await h.save(from, { hsForms, aliases: ['mới'], pronunciation: { en: 'mới' } });
+  assert.deepEqual(names(edited.id), before);
+  const row = (kind: string) =>
+    h.mem.t.names.find((n) => n.revisionId === edited.id && n.kind === kind)!;
+  assert.deepEqual([row('vi').aliases, row('vi').searchText], [['mới'], 'Cá tuyết mới']);
+  assert.deepEqual([row('en').pronunciation, row('ja').pronunciation], ['mới', null]);
+  const renamed = await h.save(edited.id, { en: 'Atlantic cod' });
+  assert.deepEqual(names(renamed.id), { ...before, en: ['FAO', ['Atlantic cod']] });
+  const sourced = await h.save(renamed.id, { en: 'Atlantic cod', source: 'FishBase' });
+  assert.deepEqual(names(sourced.id), {
+    vi: ['FishBase', ['Cá tuyết']],
+    en: ['FishBase', ['Atlantic cod']],
+    ja: ['FishBase', ['タラ']],
+    scientific: ['FishBase', ['Gadus morhua']],
+  });
+});
+
 test('a conflicting commit is tried again; the newer revision then wins', async () => {
   const conflict = () => Object.assign(new Error('conflict'), { code: 'P2034' });
   const h = setup();

@@ -549,7 +549,10 @@ export class Catalog {
       { timeout: 30000, isolationLevel: 'Serializable' },
     );
   }
-  /** A new draft with its names, species and audit row, without media or HS cases. */
+  /**
+   * A new draft with its names, species and audit row, without media or HS cases. A name among
+   * `kept` stays with its own source and accepted forms.
+   */
   private async draft(
     tx: Prisma.TransactionClient,
     itemId: string,
@@ -557,7 +560,9 @@ export class Catalog {
     data: ItemData,
     actorId: string,
     detail: Prisma.InputJsonObject = {},
+    kept: { kind: string; source: string; acceptedForms: string[] }[] = [],
   ) {
+    const own = (kind: Kind) => kept.find((n) => n.kind === kind);
     const revision = await tx.revision.create({
       data: {
         itemId,
@@ -572,9 +577,9 @@ export class Catalog {
               kind,
               label: data[kind],
               aliases: kind === 'vi' ? data.aliases : [],
-              acceptedForms: [data[kind]],
+              acceptedForms: own(kind)?.acceptedForms ?? [data[kind]],
               searchText: data[kind] + ' ' + (kind === 'vi' ? data.aliases.join(' ') : ''),
-              source: data.source,
+              source: own(kind)?.source ?? data.source,
               pronunciation: data.pronunciation[kind] || null,
             })),
         },
@@ -636,10 +641,17 @@ export class Catalog {
           dropped.push({ kind: 'photo', nameKind: asset.nameKind });
         else kept.push(asset.id);
       }
-      const id = await this.draft(tx, from.itemId, from.version + 1, data, actorId, {
-        from: from.id,
-        dropped: dropped.map((d) => ({ ...d })),
-      });
+      // The source of the item stands for all names once it is edited.
+      const sameSource = (from.data as unknown as ItemData).source === data.source;
+      const id = await this.draft(
+        tx,
+        from.itemId,
+        from.version + 1,
+        data,
+        actorId,
+        { from: from.id, dropped: dropped.map((d) => ({ ...d })) },
+        sameSource ? from.names.filter((n) => !renamed(n.kind)) : [],
+      );
       await copyAttachments(tx, from.id, id, kept);
       return { id, unchanged: false, dropped };
     };
