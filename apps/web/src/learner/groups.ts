@@ -14,3 +14,8 @@ export function groupTone(g: string | null | undefined): {
   const key: GroupKey = g && g !== 'none' && Object.hasOwn(TONES, g) ? (g as GroupKey) : 'none';
   return { key, label: TONES[key], css: `var(--group-${key})` };
 }
+/** Name of a group in a list of groups; one this version does not know is not "ungrouped". */
+export function groupName(g: string | null): string {
+  const { key, label } = groupTone(g);
+  return key === 'none' ? 'Nhóm khác' : label;
+}

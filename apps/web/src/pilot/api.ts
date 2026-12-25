@@ -26,6 +26,23 @@ export interface CatalogItem {
   jaKanji?: string | null;
   jaTrade?: string | null;
 }
+/** What each game would hold now, counted by the server; 0 means a start is refused. */
+export interface Scope {
+  /** Null for the whole deck. A newer API may name a group this version does not know. */
+  group: string | null;
+  /** Species that can be studied, not the size of a round. */
+  species: number;
+  /** Cards. */
+  flashcard: number;
+  /** Species on the board. */
+  match: number;
+  /** Here and below: questions (HS: cases). */
+  quiz: Record<Ask, number>;
+  lookalike: number;
+  hs: number;
+  /** `device`: without recordings, this device needs a voice for the language. */
+  listening: Record<MatchKind, { count: number; voice: 'recording' | 'device' }>;
+}
 export interface CatalogOverview {
   releaseId: string;
   internal: boolean;
@@ -34,6 +51,8 @@ export interface CatalogOverview {
   hsCases: number;
   imageQuizAvailable?: boolean;
   lookalikeAvailable?: boolean;
+  /** The whole deck, then each group with species; absent from an older API. */
+  practice?: Scope[];
   items: {
     revisionId: string;
     /** Item row id (uuid): same as the learning targetId. */

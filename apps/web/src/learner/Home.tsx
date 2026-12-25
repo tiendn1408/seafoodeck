@@ -1,27 +1,11 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import {
-  ArrowRight,
-  BookOpen,
-  Headphones,
-  Library,
-  PackageCheck,
-  ScanLine,
-  Split,
-  Tags,
-} from 'lucide-react';
-import {
-  api,
-  type CatalogItem,
-  type CatalogPage,
-  type Game,
-  type MeHome,
-  type StartSession,
-} from '../pilot/api';
-import { pickVoice, type VoiceKind } from '../pilot/speechVoice';
-import { useDeviceVoices } from '../pilot/useDeviceVoices';
+import { ArrowRight, Library } from 'lucide-react';
+import { api, type Game, type MeHome, type StartSession } from '../pilot/api';
 import { ErrorNote } from './ErrorNote';
 import { FloatRope, type RopeFloat } from './FloatRope';
 import { GroupEntry } from './GroupEntry';
+import { OldPractice } from './OldPractice';
+import { PracticeHead, PracticeTiles } from './PracticeTiles';
 import { SpeciesCard } from './SpeciesCard';
 import { Today } from './daily/Today';
 import { groupTone, type GroupKey } from './groups';
@@ -35,50 +19,6 @@ import './home.css';
 
 export type Taxon = Exclude<GroupKey, 'none'>;
 
-const modes = [
-  {
-    mode: 'flashcard',
-    label: 'Flashcard tên loài',
-    note: 'Tên Anh, Nhật và khoa học.',
-    count: '3 loài, 9 thẻ',
-    Icon: BookOpen,
-  },
-  {
-    mode: 'match',
-    label: 'Ghép tên thương mại',
-    note: 'Nối đủ 4 tên của 5 loài.',
-    count: '3 chặng',
-    Icon: Tags,
-  },
-  {
-    mode: 'image',
-    label: 'Đoán hình nguyên liệu',
-    note: 'Ảnh khác gốc. Có thể bỏ qua ảnh lỗi.',
-    count: 'Tối đa 10 câu',
-    Icon: ScanLine,
-  },
-  {
-    mode: 'lookalike',
-    label: 'Dễ nhầm',
-    note: 'Đáp án đều là loài họ hàng.',
-    count: 'Tối đa 10 câu',
-    Icon: Split,
-  },
-  {
-    mode: 'hs',
-    label: 'HS theo dạng hàng',
-    note: 'Đối chiếu quy cách, nhận biết dữ kiện còn thiếu.',
-    count: '3 hồ sơ',
-    Icon: PackageCheck,
-  },
-  {
-    mode: 'listening',
-    label: 'Nghe và chọn tên',
-    note: 'Giọng máy đọc tên, chọn đúng tên.',
-    count: 'Tối đa 10 câu',
-    Icon: Headphones,
-  },
-] as const;
 const taxa: Taxon[] = ['fish', 'crustacean', 'mollusc', 'other'];
 const skillColor: Record<string, string> = {
   en: 'var(--deep-accent)',
@@ -123,23 +63,10 @@ export function Home({
   const me = useMe<MeHome>('/me/home', trial ? undefined : userId);
   const home = trial ? null : me.data;
   const { overview, error: overviewError, retry: retryOverview } = useOverview(ignoreVersion);
-  const [game, setGame] = useState<Game | null>(null),
-    [audioItems, setAudioItems] = useState<CatalogItem[]>([]),
-    [revision, setRevision] = useState(''),
-    [kind, setKind] = useState('en');
-  const voices = useDeviceVoices();
+  const [game, setGame] = useState<Game | null>(null);
   const hidden = usePageHidden();
   const wide = useMedia('(min-width: 900px)');
   const roomy = useMedia('(min-width: 600px)');
-
-  // Pronunciation media is not part of the overview; only "Nghe và chọn tên" needs it.
-  useEffect(() => {
-    const c = new AbortController();
-    api<CatalogPage>('/catalog/items?learnable=true&limit=50', undefined, c.signal)
-      .then((d) => setAudioItems(d.items))
-      .catch(() => {});
-    return () => c.abort();
-  }, []);
 
   // Draw the rope from the server's unfinished session, fetched once per session id.
   const sessionId = home?.activeSessionId ?? null;
@@ -190,46 +117,17 @@ export function Home({
       ? `Mẻ đang kéo · đã làm ${answered} / ${rope.total} ${unit}`
       : `Mẻ vừa kéo · đúng ${rope.done.filter((d) => d.correct).length} / ${rope.total} ${unit}`;
 
-  // Mirror the API: recordings with distinct media and distinct names in the chosen direction.
-  const recordingMedia = new Set<string>();
-  const recordingNames = new Set<string>();
-  for (const i of audioItems) {
-    const name = i.names
-      .find((n) => n.kind === kind)
-      ?.label.normalize('NFKC')
-      .trim()
-      .toLocaleLowerCase();
-    const media = i.media.find(
-      (m) =>
-        m.role === 'pronunciation' &&
-        m.nameKind === kind &&
-        (overview?.internal || m.approved) &&
-        !recordingMedia.has(m.id),
-    );
-    if (!name || !media || recordingNames.has(name)) continue;
-    recordingMedia.add(media.id);
-    recordingNames.add(name);
-  }
-  const listening = recordingNames.size >= 3;
-  const deviceVoice = !!pickVoice(kind as VoiceKind, voices);
-
-  /** A round of three species, starting with this one or with the server's choice. */
-  const startFlashcards = (first?: string) =>
-    onStart('flashcard', { revisionId: first, speciesCount: 3 });
-  function start(mode: string) {
-    // No species chosen: the server picks. Only listening asks for a language.
-    const chosen = revision || undefined;
-    if (mode === 'flashcard') void startFlashcards(chosen);
-    else
-      void onStart(mode, {
-        revisionId: chosen,
-        ...(mode === 'listening' ? { kind: kind as VoiceKind } : {}),
-      });
-  }
+  /** Every start of this page: a refusal means the content changed since it was read. */
+  const begin: StartSession = async (...args) => {
+    const outcome = await onStart(...args);
+    if (outcome === 'refused') retryOverview();
+    return outcome;
+  };
   function cast() {
     // The server picks the due targets itself; the client never sends reviewTargets.
-    if (plan?.kind === 'review') void onStart('review');
-    else if (plan?.kind === 'flashcard') void startFlashcards(plan.revisionId);
+    if (plan?.kind === 'review') void begin('review');
+    else if (plan?.kind === 'flashcard')
+      void begin('flashcard', { revisionId: plan.revisionId, speciesCount: 3 });
   }
   const nextName =
     plan?.kind === 'flashcard'
@@ -238,6 +136,7 @@ export function Home({
       : undefined;
   const minutes = plan?.kind === 'review' ? Math.max(2, Math.ceil(plan.targets.length / 2)) : 2;
 
+  const deck = overview?.practice?.find((s) => s.group === null);
   const grouped = !!overview && taxa.some((t) => overview.groups[t] > 0);
   return (
     <div className={`home${hidden ? ' paused' : ''}`}>
@@ -307,7 +206,7 @@ export function Home({
                 type="button"
                 className="home-cast"
                 disabled={pending}
-                onClick={() => void onStart('match')}
+                onClick={() => void begin('match')}
               >
                 Luyện ghép tên
                 <ArrowRight size={20} aria-hidden="true" />
@@ -421,87 +320,24 @@ export function Home({
         )}
 
         <section className="home-band home-practice" aria-labelledby="practice-title">
-          <div className="home-practice-head">
-            <h2 id="practice-title">Luyện nghiệp vụ</h2>
-            {overview && overview.items.length > 0 && (
-              <div className="home-pickers">
-                <div className="home-picker">
-                  <label>
-                    <span>Học loài nào?</span>
-                    <select
-                      value={revision}
-                      aria-describedby="species-hint"
-                      onChange={(e) => setRevision(e.target.value)}
-                    >
-                      <option value="">Để app chọn</option>
-                      {overview.items.map((i) => (
-                        <option key={i.revisionId} value={i.revisionId}>
-                          {i.vi}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <p id="species-hint">Dùng cho Ghép tên và Flashcard.</p>
-                </div>
-                <div className="home-picker">
-                  <label>
-                    <span>Bài Nghe đọc tiếng gì?</span>
-                    <select value={kind} onChange={(e) => setKind(e.target.value)}>
-                      <option value="en">Tiếng Anh</option>
-                      <option value="ja">Tiếng Nhật</option>
-                      <option value="scientific">Tên khoa học</option>
-                    </select>
-                  </label>
-                </div>
-              </div>
-            )}
-          </div>
-          {!overview && !overviewError ? (
-            <p role="status" className="home-muted">
-              Đang tải danh mục từ máy chủ…
-            </p>
-          ) : !overview ? (
-            <ErrorNote message={overviewError} retry={retryOverview} />
-          ) : !overview.items.length ? (
-            <p className="home-muted">Chưa có mục học trong bộ đã xuất bản.</p>
+          {overview && overview.items.length > 0 ? (
+            deck ? (
+              <PracticeTiles overview={overview} deck={deck} pending={pending} onStart={begin} />
+            ) : (
+              <OldPractice overview={overview} pending={pending} onStart={begin} />
+            )
           ) : (
             <>
-              <div className="home-modes">
-                {modes.map(({ mode, label, note, count, Icon }) => {
-                  const unavailable =
-                    (mode === 'image' || mode === 'lookalike') &&
-                    overview.imageQuizAvailable === false
-                      ? 'Cần thêm ảnh nhận diện để mở lượt.'
-                      : mode === 'lookalike' && overview.lookalikeAvailable === false
-                        ? 'Cần 3 loài có ảnh nhận diện, mỗi loài có 2 loài cùng họ.'
-                        : mode === 'hs' && overview.hsCases < 3
-                          ? 'Cần thêm hồ sơ HS để mở lượt.'
-                          : mode === 'listening' && overview.items.length < 3
-                            ? 'Cần ít nhất 3 loài để mở lượt.'
-                            : mode === 'listening' && !listening && !deviceVoice
-                              ? 'Thiết bị chưa có giọng đọc cho ngôn ngữ này.'
-                              : null;
-                  return (
-                    <button
-                      type="button"
-                      className="home-mode"
-                      key={mode}
-                      disabled={pending || !!unavailable}
-                      onClick={() => start(mode)}
-                    >
-                      <span className="home-mode-port" data-mode={mode}>
-                        <Icon size={30} aria-hidden="true" />
-                      </span>
-                      <span className="home-mode-name">{label}</span>
-                      <span className="home-mode-note">{unavailable ?? note}</span>
-                      <span className="home-mode-count">
-                        {unavailable ? 'Chưa mở' : count}
-                        {!unavailable && <ArrowRight size={16} aria-hidden="true" />}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+              <PracticeHead />
+              {overview ? (
+                <p className="home-muted">Chưa có mục học trong bộ đã xuất bản.</p>
+              ) : overviewError ? (
+                <ErrorNote message={overviewError} retry={retryOverview} />
+              ) : (
+                <p role="status" className="home-muted">
+                  Đang tải danh mục từ máy chủ…
+                </p>
+              )}
             </>
           )}
         </section>
