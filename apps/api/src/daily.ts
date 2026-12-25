@@ -147,7 +147,9 @@ export function roundView(
   const counted = own.filter((r) => !r.skipped);
   const dayRow = counted.length ? counted.reduce((a, b) => (t(b.at) >= t(a.at) ? b : a)) : lastRow;
 
-  const upTo = (m: MarkRow) => isQuestMark(m) && t(m.doneAt!) <= last;
+  // A done quest mark of this session always counts; other sessions' marks are cut at the last row.
+  const upTo = (m: MarkRow) =>
+    isQuestMark(m) && (m.sessionId === sessionId || t(m.doneAt!) <= last);
   const ownRows = own.reduce((s, r) => s + rowPoints(r), 0);
   const ownMarks = marks.filter((m) => m.sessionId === sessionId && upTo(m));
   const ownMarkPoints = ownMarks.reduce((s, m) => s + m.points, 0);

@@ -331,3 +331,38 @@ test('lastDays lists seven Vietnam days, oldest first', () => {
   assert.equal(lastDays(rows, Date.parse('2026-06-01T17:01:30Z'))[6]!.day, '2026-06-02');
   assert.equal(lastDays(rows, Date.parse('2026-06-02T10:00:00Z'), 3).length, 3);
 });
+
+test('planQuests gives exact consecutive pairs, also before 1970', () => {
+  const has = { due: 0, hsCases: 9, imageSpecies: 20 };
+  const slots = (day: string) => planQuests(day, has);
+  assert.deepEqual(slots('2026-06-01'), ['correct15', 'goodRound', 'hs3']);
+  assert.deepEqual(slots('2026-06-02'), ['correct15', 'hs3', 'twoGames']);
+  assert.deepEqual(slots('2026-06-03'), ['correct15', 'twoGames', 'goodRound']);
+  assert.deepEqual(slots('1969-12-30'), ['correct15', 'goodRound', 'hs3']);
+  assert.deepEqual(slots('1969-12-31'), ['correct15', 'hs3', 'twoGames']);
+});
+
+test("roundView always counts the session's own quest mark, even if stamped after its last row", () => {
+  const rows = [
+    ...many(48, (i) => ({ sessionId: 'old', questionId: `e${i}`, at: '2026-05-30T03:00:00Z' })), // 480
+    row({ sessionId: 'A', questionId: 'a', at: '2026-06-01T03:00:00Z' }), // 490
+  ];
+  const marks = [
+    mark({ sessionId: 'A', code: 'correct15', doneAt: '2026-06-01T03:00:02Z' }),
+    // another session's mark after the cut is still ignored
+    mark({ sessionId: 'o', code: 'hs3', doneAt: '2026-06-01T03:00:02Z' }),
+  ];
+  const v = roundView('A', rows, marks)!;
+  assert.deepEqual(v.quests, [{ code: 'correct15', points: 30 }]);
+  assert.equal(v.levelUp, 'Thuyền viên'); // 490 before, 520 after
+});
+
+test("roundView counts another session's row at the same instant as the last row", () => {
+  const rows = [
+    ...many(48, (i) => ({ sessionId: 'old', questionId: `e${i}`, at: '2026-05-30T03:00:00Z' })), // 480
+    row({ sessionId: 'o', questionId: 'o1', at: '2026-06-01T03:00:00Z' }), // 490
+    row({ sessionId: 'A', questionId: 'a', at: '2026-06-01T03:00:00Z' }), // 500
+  ];
+  // before = 490, after = 500 only when the tied row of 'o' is in `after`
+  assert.equal(roundView('A', rows, [])!.levelUp, 'Thuyền viên');
+});
