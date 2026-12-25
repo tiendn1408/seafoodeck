@@ -34,7 +34,7 @@ Chặng 2/3 · Tiếng Nhật         Combo ×4   80 điểm
 ### Một lượt
 
 - Cùng 5 loài, 3 chặng theo thứ tự: tiếng Anh, tiếng Nhật, khoa học. Bộ học không đủ 5 loài thì 4 hoặc 3; dưới 3 báo lỗi như hiện nay.
-- Các loài trong lượt phải khác nhau ở cả bốn tên. Loài đang chọn ở trang chủ luôn có mặt, còn lại ngẫu nhiên.
+- Các loài trong lượt phải khác nhau ở cả bốn tên. Nếu người học tự chọn loài ở trang chủ thì loài đó có mặt, còn lại ngẫu nhiên.
 - Cột trái là tên Việt, bên dưới có các tên đã ghép ở chặng trước. Cột phải là tên của chặng này, xáo trộn, **thêm 1 tên thừa** của một loài ngoài lượt để cặp cuối không tự đúng. Tên thừa cũng phải khác mọi tên trong cột. Không có loài nào phù hợp thì bỏ tên thừa.
 - Thứ tự cột trái giữ nguyên qua ba chặng.
 
@@ -52,32 +52,43 @@ Chặng 2/3 · Tiếng Nhật         Combo ×4   80 điểm
 
 - Đúng hết ngay lần đầu: dải xanh "Xong chặng Anh · 5/5", tự sang sau 1,2 giây.
 - Có cặp từng sai: dải liệt kê các cặp đó với tên đúng, chờ chạm "Tiếp".
-- Tạm dừng, tải lại hoặc mở lại bằng "Tiếp tục phiên học" thì vào đúng chặng, giữ các cặp đã khoá, combo và điểm.
+- Tạm dừng, tải lại hoặc mở lại bằng "Tiếp tục phiên học" thì vào đúng chặng, giữ các cặp đã khoá, combo và điểm. Máy chủ lưu thứ tự các lần chọn để dựng lại combo.
 
 ### Tổng kết
 
 - Giữ khung tổng kết hiện có, tiêu đề "N / 5 loài vào lưới". Loài vào lưới khi cả ba chặng đều đúng lần đầu.
 - Thay danh sách loài bằng **bảng 4 tên**: từ 900 px là bảng 4 cột; hẹp hơn thì mỗi loài một khối gồm tên Việt và ba tên bên dưới. Mỗi tên có dấu đúng hoặc sai (biểu tượng, không chỉ màu) theo lần chọn đầu, kèm ghi chú lịch ôn của loài.
 - Số liệu tính theo cặp: "Cặp được chấm 15", "Đúng lần đầu 87%", điểm, combo cao nhất. Ẩn "Câu bỏ qua".
-- Nút chính "Chơi lại" mở lượt mới với loài ngẫu nhiên. Có cặp sai thì thêm nút phụ "Ôn lỗi": làm lại các chặng có cặp sai, như cơ chế làm lại hiện nay; điểm của lượt làm lại theo quy tắc đang chạy.
+- Nút chính "Chơi lại" mở lượt mới với loài ngẫu nhiên. Có cặp sai thì thêm nút phụ "Ôn lỗi".
+- Bảng 4 tên và "Chơi lại" chỉ có ở lượt Ghép tên đủ ba chặng. Lượt Ôn tập và "Ôn lỗi" giữ danh sách loài như hiện nay, không có "Chơi lại"; số liệu ở đó đếm mỗi cặp ghép là một câu, gộp với các câu khác.
 - Phần điểm, mục tiêu ngày và nhiệm vụ của Đợt 2 giữ nguyên.
 
 ### Trong Ôn tập
 
-Câu ghép tên trong lượt Ôn tập dùng cùng bảng chấm ngay này, chỉ một chặng theo ngôn ngữ đến hạn. Hết chặng thì sang câu kế như mọi câu ôn khác.
+Hiện mỗi mục ghép tên đến hạn mở một bảng 5 cặp riêng, độn thêm loài khác. Một lượt mới tạo tới 15 mục đến hạn vào hôm sau, nên cách đó sẽ thành hàng chục cặp trùng nhau. Đổi lại:
+
+- Các mục ghép tên đến hạn cùng ngôn ngữ gom vào một bảng, tối đa 5 mục mỗi bảng. Cột trái **chỉ có loài đến hạn**, không độn loài khác, nên không loài nào bị ghi nhật ký oan.
+- Cột phải là tên của các loài đó cộng tên thừa, ít nhất 4 ô (3 nếu bộ học không đủ). Một mục đến hạn vẫn chơi được: 1 hàng bên trái, 4 ô bên phải.
+- "Ôn N mục" và giới hạn mỗi lượt vẫn đếm theo mục, không theo bảng. Bảng nằm ở vị trí của mục đến hạn sớm nhất trong bảng.
+- Nhiệm vụ "Ôn tập 5 câu" đếm mỗi mục trên bảng là một câu. Nhiệm vụ khác giữ nguyên.
+- Hết bảng thì sang câu kế như các câu ôn khác.
+
+### Ôn lỗi
+
+Sau lượt Ghép tên, "Ôn lỗi" chỉ hỏi lại các loài đã chọn sai ở từng chặng, cộng tên thừa, theo đúng dạng bảng của Ôn tập. Lần chọn cũ được xoá. Lịch ôn và điểm theo quy tắc làm lại đang chạy.
 
 ### Điểm, mục tiêu, lịch ôn
 
 - Mỗi chặng ghi nhật ký khi xong: một dòng cho mỗi loài với kỹ năng `match:en`, `match:ja`, `match:scientific`, đúng hay sai theo lần chọn đầu. Bỏ ngang giữa chặng thì chặng đó chưa ghi gì, như hiện nay.
 - 10 điểm mỗi cặp đúng lần đầu, tối đa 150 một lượt (Đoán hình tối đa 190). Mỗi cặp là một câu của mục tiêu ngày, nên một lượt đủ 5 loài là 15 câu, đạt luôn mục tiêu 10. Điều này đã đúng với Đoán hình 10 câu.
-- Không đổi quy tắc nhiệm vụ của Đợt 2.
+- Quy tắc nhiệm vụ của Đợt 2 giữ nguyên, trừ cách đếm "Ôn tập 5 câu" ở trên.
 
 ## Flashcard
 
 ### Một lượt
 
 - 3 loài × 3 tên = 9 thẻ. Các thẻ xen kẽ loài: qua mỗi vòng gặp đủ 3 loài, mỗi loài hỏi một ngôn ngữ khác, để thẻ sau không lộ thẻ trước.
-- Loài đầu là loài được chọn hoặc loài "Thả lưới" đề nghị. Học viên: hai loài sau lấy theo thứ tự mẻ lưới hôm nay (đến hạn, rồi chưa học), thiếu thì ngẫu nhiên. Học thử: ngẫu nhiên. Bộ học ít loài thì lượt ngắn hơn.
+- Loài đầu là loài người học tự chọn hoặc loài "Thả lưới" đề nghị. Các chỗ còn lại, với học viên: lấy theo thứ tự mẻ lưới hôm nay (đến hạn, rồi chưa học), thiếu thì ngẫu nhiên. Học thử: ngẫu nhiên. Bộ học ít loài thì lượt ngắn hơn.
 - Học từ trang một loài trong Thư viện vẫn là 3 thẻ của đúng loài đó.
 - Thẻ trong Ôn tập cũng có chạm để lật, tự sang và mặt trước như dưới đây; số thẻ do lịch ôn quyết định.
 
@@ -97,6 +108,8 @@ Câu ghép tên trong lượt Ôn tập dùng cùng bảng chấm ngay này, ch�
 | **Tên nước ngoài**             | tên Anh/Nhật/khoa học, nút nghe               | tên Việt, ảnh, cách đọc                     |
 
 - Nút chọn nằm trong màn flashcard, đổi được ngay giữa lượt cho thẻ chưa lật và các thẻ sau. Trình duyệt nhớ lựa chọn.
+- "Có ảnh" nghĩa là có ảnh bìa mà flashcard đang dùng; đây là thẻ tự chấm nên không đòi ảnh nhận diện đã duyệt.
+- Mặt "Tên nước ngoài" cần gọi máy chủ lấy tên trước khi hiện, nên có trạng thái đang tải và lỗi có nút thử lại; thẻ kế được tải trước.
 - Thẻ không có ảnh mà chọn "Chỉ ảnh" thì thẻ đó dùng mặt trước "Tên Việt". Không lấy ảnh khác thế vào.
 - Khi tên Việt là đáp án, mặt trước không được để lộ qua chữ thay ảnh, tiêu đề hay nhãn trình đọc màn hình.
 - Cả ba mặt trước ghi cùng kỹ năng `name:en|ja|scientific` và cùng lịch ôn: chúng đều hỏi mối nối giữa loài và tên đó.
@@ -104,6 +117,7 @@ Câu ghép tên trong lượt Ôn tập dùng cùng bảng chấm ngay này, ch�
 ## Trang chủ
 
 - Thẻ Ghép tên: "Nối đủ 4 tên của 5 loài.", "3 chặng". Thẻ Flashcard: "3 loài, 9 thẻ".
+- Ô "Loài học tên" có thêm mục đầu "Theo lịch học", là mặc định. Hiện ô này luôn chọn sẵn loài đầu danh mục, khiến lượt nào cũng có cùng một loài.
 - Ô "Hướng ghép tên" đổi thành "Ngôn ngữ nghe" (Anh, Nhật, khoa học), vì chỉ Nghe còn dùng.
 
 ## Ràng buộc
@@ -129,7 +143,8 @@ Với Flashcard, mặt trước do trình duyệt lo (thẻ tự chấm nên kh�
 2. Một lượt Ghép tên là 15 câu, đủ đạt mục tiêu ngày 10 câu.
 3. Hết chặng có cặp sai thì dừng cho xem lại, không tự sang.
 4. "Chỉ ảnh" ở loài chưa có ảnh thì hiện tên Việt.
-5. Ô "Hướng ghép tên" ở trang chủ thành "Ngôn ngữ nghe".
+5. Trang chủ: ô "Hướng ghép tên" thành "Ngôn ngữ nghe"; ô chọn loài mặc định "Theo lịch học".
+6. Ôn tập gom các mục ghép tên cùng ngôn ngữ vào một bảng, chỉ gồm loài đến hạn.
 
 ## Để người làm quyết
 
@@ -137,6 +152,6 @@ Tên trường và chia file, kiểu dáng ô, dải hết chặng và bảng t�
 
 ## Kiểm trước khi giao
 
-- API: lần chọn đầu bất biến, gửi trùng, gửi đồng thời, tên thừa, không lộ đáp án, nhật ký ba chặng, làm lại, phiên và web kiểu cũ, chọn loài cho Flashcard.
+- API: lần chọn đầu bất biến, gửi trùng, gửi đồng thời, tên thừa, không lộ đáp án, nhật ký ba chặng, làm lại, phiên và web kiểu cũ, chọn loài cho Flashcard, gom mục đến hạn trong Ôn tập, ôn lỗi chỉ gồm cặp sai.
 - Web: đúng, sai, chọn lại, hết chặng, tải lại giữa chặng, lỗi mạng, ba mặt trước, không lộ tên Việt, chống chạm nhầm.
 - Chơi thật trên trình duyệt ở 320, 390 và 1280 px với máy chủ thật, đối chiếu điểm với cơ sở dữ liệu. Thử trên điện thoại do chủ dự án làm ở đợt kiểm chung.
