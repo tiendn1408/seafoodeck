@@ -475,6 +475,8 @@ describe('Study timer: expiry', () => {
     const host = await start(imageGame([image('a'), image('b')]));
     settleImage(host);
     for (let i = 0; i < 2; i++) {
+      // A question just moved to ignores the first 300 ms (setTimeout is real here).
+      await act(async () => void (await new Promise((r) => setTimeout(r, 310))));
       await press(button(host, 'Mực ống'));
       await press(button(host, 'Nộp câu trả lời'));
       await flush();

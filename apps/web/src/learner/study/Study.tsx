@@ -106,7 +106,7 @@ function SessionStudy({ game, userKind, userId, onChange, onRetry, pending }: St
 
   // After "Tiếp tục" the old button is gone: start the next screen at the top and give it
   // focus so keyboard and screen-reader users land on the new question or the summary.
-  const advanced = useRef(false);
+  const [advanced, setAdvanced] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
   const upcoming = game.questions[cursor + 1];
   usePrefetch(upcoming);
@@ -273,12 +273,12 @@ function SessionStudy({ game, userKind, userId, onChange, onRetry, pending }: St
 
   const ended = timedOut && allDone;
   useEffect(() => {
-    if (!advanced.current && !ended) return;
+    if (!advanced && !ended) return;
     window.scrollTo(0, 0);
     stage.current
       ?.querySelector<HTMLElement>('[data-focus-target]')
       ?.focus({ preventScroll: true });
-  }, [cursor, ended]);
+  }, [cursor, ended, advanced]);
   // "Tiếp tục" after the time ran out retries the closing; the note (if it is or comes back) takes
   // focus so a phone user sees it even when it is above the fold.
   useEffect(() => {
@@ -291,7 +291,7 @@ function SessionStudy({ game, userKind, userId, onChange, onRetry, pending }: St
   /** The next screen; the effect above gives it the focus. */
   const moveTo = (index: number) => {
     stopAudio();
-    advanced.current = true;
+    setAdvanced(true);
     setCursor(index);
   };
   const lookup = (vi: string | undefined) => findSpecies(speciesIndex, game.releaseId, vi);
@@ -403,6 +403,7 @@ function SessionStudy({ game, userKind, userId, onChange, onRetry, pending }: St
         <QuestionView
           key={q.id}
           ref={shown}
+          fresh={advanced}
           onImageSettled={settleImage}
           onGame={onChange}
           timeUp={timedOut}

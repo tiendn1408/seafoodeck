@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Reveal } from '../../../pilot/api';
 import { apiInTime } from '../submitQueues';
 
@@ -46,6 +46,7 @@ function subscribe(listener: () => void): () => void {
 /**
  * The hidden side of a card, once loaded. `wanted` loads it without a tap (a front that shows it,
  * a card flipped before a reload). `load` is a tap or a retry: true once the name is there.
+ * `drop` gives up on that tap: its `load` answers false and leaves no error.
  */
 export function useReveal(gameId: string, questionId: string, wanted: boolean) {
   const reveal = useSyncExternalStore(
@@ -55,6 +56,8 @@ export function useReveal(gameId: string, questionId: string, wanted: boolean) {
   );
   const [error, setError] = useState('');
   const missing = wanted && !reveal;
+  // Counts the drops: a name still wanted after one is asked for again.
+  const [drops, setDrops] = useState(0);
   useEffect(() => {
     if (!missing) return;
     let alive = true;
@@ -66,19 +69,26 @@ export function useReveal(gameId: string, questionId: string, wanted: boolean) {
       alive = false;
       setError('');
     };
-  }, [missing, gameId, questionId]);
+  }, [missing, gameId, questionId, drops]);
+  const asked = useRef(0);
   const load = useCallback(async () => {
+    const mine = ++asked.current;
     setError('');
     if (peek(gameId, questionId)) return true;
     try {
       await loadReveal(gameId, questionId);
-      return true;
+      return mine === asked.current;
     } catch (e) {
-      setError((e as Error).message);
+      if (mine === asked.current) setError((e as Error).message);
       return false;
     }
   }, [gameId, questionId]);
-  return { reveal, error, load };
+  const drop = useCallback(() => {
+    asked.current++;
+    setError('');
+    setDrops((n) => n + 1);
+  }, []);
+  return { reveal, error, load, drop };
 }
 
 /** Loads a coming card's name early. A failure stays quiet: the card asks again itself. */

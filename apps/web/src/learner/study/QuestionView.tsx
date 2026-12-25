@@ -1,6 +1,7 @@
 import {
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -44,6 +45,7 @@ import { BoardEnd } from './board/LegEnd';
 import { MatchBoard } from './board/MatchBoard';
 import { Flashcard } from './flash/Flashcard';
 import { answerLanguage } from './flash/languages';
+import { TAP_GUARD_MS } from './quick/quickRound';
 
 /**
  * What a self-rating means before the server answers: right for "Đã nhớ", self-rated, never
@@ -191,6 +193,7 @@ export function QuestionView({
   onImageSettled,
   timeUp = false,
   closing = false,
+  fresh = false,
   ref,
 }: {
   game: Game;
@@ -218,6 +221,8 @@ export function QuestionView({
   timeUp?: boolean;
   /** Study is still sending the open questions after the time ran out. */
   closing?: boolean;
+  /** Reached by moving on inside the session, not by opening it: the first clicks are ignored. */
+  fresh?: boolean;
   ref?: Ref<QuestionHandle>;
 }) {
   const draftKey = draftStorageKey(game.id, q.id);
@@ -254,6 +259,19 @@ export function QuestionView({
       behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
     });
   }, [answeredHere, q.type]);
+  // The second tap of a double tap on the last question lands here, where it could submit or skip
+  // for good. Flashcards and boards have a guard of their own.
+  const guarded = useRef(false);
+  const guards = fresh && q.type !== 'flashcard' && !q.board;
+  useLayoutEffect(() => {
+    if (!guards) return;
+    guarded.current = true;
+    const timer = setTimeout(() => (guarded.current = false), TAP_GUARD_MS);
+    return () => {
+      clearTimeout(timer);
+      guarded.current = false;
+    };
+  }, [guards]);
   useEffect(() => {
     writeLocal(tokenKey, token);
   }, [token, tokenKey]);
@@ -600,7 +618,7 @@ export function QuestionView({
     body = (
       <div className="study-card">
         <h1 className="study-card-prompt">{q.prompt}</h1>
-        <MatchBoard game={game} q={q} onGame={onGame} onScore={onScore} />
+        <MatchBoard game={game} q={q} fresh={fresh} onGame={onGame} onScore={onScore} />
         <BoardEnd q={q} />
         {next}
       </div>
@@ -731,7 +749,16 @@ export function QuestionView({
       aria-label={`Câu ${index + 1} / ${game.questions.length}`}
     >
       {error && !timeUp && <ErrorNote message={error} />}
-      <div className="pilot-question-body">{body}</div>
+      <div
+        className="pilot-question-body"
+        onClickCapture={(e) => {
+          if (!guarded.current) return;
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+      >
+        {body}
+      </div>
     </section>
   );
 }

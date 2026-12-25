@@ -81,6 +81,8 @@ let attempts: { id: string; body: { key: string; answer: unknown } }[];
 let revealPlan: Record<string, 'ok' | 'fail' | 'hold'>;
 let held: Record<string, () => void>;
 let saveStatus: number;
+/** Set to keep the next saves open; call it to let them go. */
+let saveGate: Promise<void> | null;
 let itemPlan: 'ok' | 'hold';
 
 beforeEach(() => {
@@ -95,6 +97,7 @@ beforeEach(() => {
   revealPlan = {};
   held = {};
   saveStatus = 200;
+  saveGate = null;
   itemPlan = 'ok';
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
   vi.stubGlobal(
@@ -140,6 +143,7 @@ beforeEach(() => {
       if (path.endsWith('/attempts')) {
         const body = JSON.parse(String(init?.body));
         attempts.push({ id, body });
+        await saveGate;
         return saveStatus === 200
           ? json(scoreOf(id, body.answer.rating === 'known'))
           : json({ message: 'Không hợp lệ.' }, saveStatus);
@@ -160,20 +164,26 @@ const tick = (ms = 0) => act(async () => void (await vi.advanceTimersByTimeAsync
 let latest: Game;
 function Host({ initial }: { initial: Game }) {
   const [g, setG] = useState(initial);
+  const [shown, setShown] = useState(true);
   return (
-    <Study
-      game={g}
-      userKind="trial"
-      onChange={(f) =>
-        setG((x) => {
-          latest = f(x);
-          return latest;
-        })
-      }
-      onRetry={() => {}}
-      onReplay={() => {}}
-      pending={false}
-    />
+    <>
+      <button onClick={() => setShown(!shown)}>Ẩn hiện</button>
+      {shown && (
+        <Study
+          game={g}
+          userKind="trial"
+          onChange={(f) =>
+            setG((x) => {
+              latest = f(x);
+              return latest;
+            })
+          }
+          onRetry={() => {}}
+          onReplay={() => {}}
+          pending={false}
+        />
+      )}
+    </>
   );
 }
 /** A card on screen, past its first 300 ms. */
@@ -290,6 +300,20 @@ describe('flipping', () => {
     expect(host.querySelector('[role=alert]')).toBeNull();
   });
 
+  it('a flipped card whose name failed after a reload asks again on another front', async () => {
+    let host = await open();
+    await flip(host);
+    unmountAll();
+    resetRevealsForTests();
+    revealPlan.q1 = 'fail';
+    host = await open();
+    expect(host.querySelector('[role=alert]')).not.toBeNull();
+    revealPlan.q1 = 'ok';
+    await pick(host, 'Tên nước ngoài');
+    expect(flipped(host)).toBe(true);
+    expect(host.querySelector('[role=alert]')).toBeNull();
+  });
+
   it('a flipped card comes back flipped after a reload', async () => {
     let host = await open();
     await flip(host);
@@ -297,6 +321,124 @@ describe('flipping', () => {
     resetRevealsForTests();
     host = await open();
     expect(flipped(host)).toBe(true);
+  });
+});
+
+describe('a flip still loading', () => {
+  it('says that it is working', async () => {
+    revealPlan.q1 = 'hold';
+    const host = await open();
+    expect(host.querySelector('[aria-busy=true]')).toBeNull();
+    await press(host.querySelector('.cover')!);
+    expect(host.querySelector('.flash-card')!.getAttribute('aria-busy')).toBe('true');
+    expect(host.querySelector('.flash-card [role=status]')!.textContent).toBe('Đang tải tên…');
+    await act(async () => held.q1());
+    await tick();
+    expect(flipped(host)).toBe(true);
+    expect(host.querySelector('[aria-busy=true]')).toBeNull();
+    expect(host.textContent).not.toContain('Đang tải tên…');
+  });
+
+  it.each(['Chỉ ảnh', 'Tên nước ngoài'])('is dropped by choosing "%s"', async (label) => {
+    revealPlan.q1 = 'hold';
+    const host = await open();
+    await press(host.querySelector('.cover')!);
+    await pick(host, label);
+    await act(async () => held.q1());
+    await tick(350);
+    expect(flipped(host)).toBe(false);
+    expect(host.querySelector('[aria-busy=true]')).toBeNull();
+    expect(everywhere()).not.toContain(VI.a);
+    await press(host.querySelector('.cover')!);
+    expect(flipped(host)).toBe(true);
+  });
+
+  it('is dropped by "Tạm dừng": the card comes back on its front', async () => {
+    revealPlan.q1 = 'hold';
+    const host = await open();
+    await press(host.querySelector('.cover')!);
+    await press(button(host, 'Ẩn hiện'));
+    await act(async () => held.q1());
+    await tick();
+    await press(button(host, 'Ẩn hiện'));
+    await tick(350);
+    expect(flipped(host)).toBe(false);
+    await press(host.querySelector('.cover')!);
+    expect(flipped(host)).toBe(true);
+    expect(reveals).toEqual(['q1']);
+  });
+
+  it('an old error goes when another front starts to load', async () => {
+    revealPlan.q1 = 'fail';
+    const host = await open();
+    await press(host.querySelector('.cover')!);
+    expect(host.querySelector('[role=alert]')).not.toBeNull();
+    revealPlan.q1 = 'hold';
+    await pick(host, 'Tên nước ngoài');
+    expect(host.querySelector('[role=alert]')).toBeNull();
+    expect(host.textContent).toContain('Đang tải tên…');
+  });
+});
+
+describe('the question after', () => {
+  beforeEach(() => vi.stubGlobal('matchMedia', () => ({ matches: false })));
+  const image: ApiQuestion = {
+    id: 'i1',
+    type: 'image',
+    prompt: 'Nhìn hình, chọn đúng loài',
+    options: [{ id: 'o1', label: 'Cua' }],
+    image: { url: 'https://img.invalid/i', expiresIn: 120 },
+    unavailable: false,
+  };
+  const board: ApiQuestion = {
+    id: 'b1',
+    type: 'match',
+    prompt: 'Ghép tên tiếng Anh',
+    left: [{ id: 'l1', label: VI.a }],
+    right: ['r1', 'r2', 'r3'].map((id) => ({ id, label: 'Name ' + id })),
+    unavailable: false,
+    board: { kind: 'en', solved: {}, picks: [] },
+  };
+  const cell = (host: HTMLElement) => host.querySelector('[data-cell=l1]')!;
+  const sent = () => attempts.map((a) => a.id);
+
+  it('a photo reached by a rating ignores options and "Bỏ qua" at first', async () => {
+    const host = await open([cards()[0], image], 350, 'review');
+    await flip(host);
+    await press(button(host, 'Đã nhớ'));
+    await press(button(host, 'Bỏ qua ảnh'));
+    await press(button(host, 'Cua'));
+    expect(sent()).toEqual(['q1']);
+    expect(button(host, 'Cua').getAttribute('aria-pressed')).toBe('false');
+    await tick(200);
+    await press(button(host, 'Bỏ qua ảnh'));
+    expect(sent()).toEqual(['q1']);
+    await tick(150);
+    await press(button(host, 'Bỏ qua ảnh'));
+    expect(sent()).toEqual(['q1', 'i1']);
+  });
+
+  it('a board reached by a rating ignores its cells at first', async () => {
+    const host = await open([cards()[0], board], 350, 'review');
+    await flip(host);
+    await press(button(host, 'Đã nhớ'));
+    await press(cell(host));
+    expect(cell(host).getAttribute('aria-pressed')).toBe('false');
+    await tick(350);
+    await press(cell(host));
+    expect(cell(host).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('so does a board reached by "Tiếp tục"; a question just opened takes the first tap', async () => {
+    const host = await open([image, board], 0, 'review');
+    await press(button(host, 'Bỏ qua ảnh'));
+    expect(sent()).toEqual(['i1']);
+    await press(button(host, 'Tiếp tục'));
+    await press(cell(host));
+    expect(cell(host).getAttribute('aria-pressed')).toBe('false');
+    await tick(350);
+    await press(cell(host));
+    expect(cell(host).getAttribute('aria-pressed')).toBe('true');
   });
 });
 
@@ -368,6 +510,31 @@ describe('rating', () => {
     await tick();
     expect(attempts.map((a) => a.body.key)).toEqual([attempts[0].body.key, attempts[0].body.key]);
     expect(host.querySelector('[role=alert]')).toBeNull();
+  });
+
+  it('a save that fails while a later card is open leaves that card alone', async () => {
+    let release = () => {};
+    saveGate = new Promise((r) => (release = r));
+    saveStatus = 400;
+    const host = await open();
+    await flip(host);
+    await rate(host);
+    await flip(host);
+    const at = document.activeElement;
+    await act(async () => release());
+    await tick();
+    expect(count(host)).toBe('Câu 2 / 3');
+    expect(flipped(host)).toBe(true);
+    expect(document.activeElement).toBe(at);
+    expect(host.querySelector('[role=alert]')!.textContent).toContain('Chưa lưu được 1 thẻ');
+    saveStatus = 200;
+    await press(button(host, 'Thử gửi lại'));
+    await tick();
+    expect(attempts.map((a) => a.id)).toEqual(['q1', 'q1']);
+    expect(attempts[1].body).toEqual(attempts[0].body);
+    expect(flipped(host)).toBe(true);
+    await rate(host);
+    expect(attempts.map((a) => a.id)).toEqual(['q1', 'q1', 'q2']);
   });
 
   it('passes over a card that already has its rating', async () => {

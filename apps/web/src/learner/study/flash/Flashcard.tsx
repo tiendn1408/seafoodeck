@@ -95,7 +95,7 @@ export function Flashcard({
   outcome: ReactNode;
 }) {
   const chosen = useFront();
-  const { reveal, error, load } = useReveal(game.id, q.id, turned || chosen === 'foreign');
+  const { reveal, error, load, drop } = useReveal(game.id, q.id, turned || chosen === 'foreign');
   const flipped = turned && !!reveal;
   const looking = catalog.status === 'loading';
   // Without a photo there is nothing to ask about: such a card shows its name.
@@ -130,9 +130,21 @@ export function Flashcard({
       back.current?.focus({ preventScroll: true });
   }, [flips]);
 
+  // Another front, or leaving the screen, gives up on a flip that is still loading.
+  const [flipping, setFlipping] = useState(false);
+  useEffect(
+    () => () => {
+      setFlipping(false);
+      drop();
+    },
+    [chosen, drop],
+  );
   async function flip() {
-    if (flipped || guarded.current || side === 'loading') return;
-    if (!(await load())) return;
+    if (flipped || flipping || guarded.current || side === 'loading') return;
+    setFlipping(true);
+    const ready = await load();
+    setFlipping(false);
+    if (!ready) return;
     onTurned();
     setFlips((n) => n + 1);
   }
@@ -158,7 +170,7 @@ export function Flashcard({
           retry={() => void (front === 'foreign' || turned ? load() : flip())}
         />
       )}
-      <div className="flash-card" onClick={onCardClick}>
+      <div className="flash-card" aria-busy={flipping || undefined} onClick={onCardClick}>
         <SpeciesCover
           item={catalog.item ?? lightItem(vi, group)}
           reveal={{ names: false, vi: flipped || front === 'vi' }}
@@ -234,8 +246,11 @@ export function Flashcard({
                 {front === 'foreign' && <p className="flash-ask">Tên tiếng Việt?</p>}
                 <button type="button" className="pilot-flip study-flip" onClick={() => void flip()}>
                   <Hand size={20} aria-hidden="true" />
-                  Chạm để lật thẻ
+                  {flipping ? 'Đang tải tên…' : 'Chạm để lật thẻ'}
                 </button>
+                <span className="study-visually-hidden" role="status">
+                  {flipping && 'Đang tải tên…'}
+                </span>
               </>
             )}
           </div>

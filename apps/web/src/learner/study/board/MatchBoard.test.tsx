@@ -513,6 +513,7 @@ describe('outside a match round', () => {
     act(() => button(host, 'Tiếp tục').click());
     await tick();
     expect(host.textContent).toContain('Câu 2 / 2');
+    await tick(300);
     await tap(host, 'b', 'q2-b');
     act(() => button(host, 'Xem tổng kết').click());
     await tick();

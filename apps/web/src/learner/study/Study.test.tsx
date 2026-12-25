@@ -510,6 +510,7 @@ describe('Study combo chip', () => {
     );
     await tick();
     async function answer(n: number, correct: boolean) {
+      await tick(TAP_GUARD_MS + 10);
       await click(button(host, 'Mực ống'));
       await click(button(host, 'Nộp câu trả lời'));
       const id = String.fromCharCode(97 + n);
