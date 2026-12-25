@@ -9,12 +9,12 @@
  * previous answer (or session creation) to its own answer, so skipping `shown` cannot buy extra
  * time in a pooled session.
  *
- * Quick rounds (image, lookalike, listening): each question has its own `QUICK_LIMIT_MS`, charged
- * from its `shownAt` (photo visible, or sound started) and never from another question. One never
+ * Quick rounds (image, lookalike, listening, quiz): each question has its own `QUICK_LIMIT_MS`, charged
+ * from its `shownAt` (photo or asked name visible, or sound started) and never from another question. One never
  * reported shown is not on the clock: its answer is graded however late, without speed points.
  */
 export const PER_QUESTION_MS = 15_000;
-/** Per question in a quick round (image, lookalike, listening), clocked one question at a time. */
+/** Per question in a quick round (image, lookalike, listening, quiz), clocked one question at a time. */
 export const QUICK_LIMIT_MS = 10_000;
 /** A late answer within this margin past the budget is still graded normally. */
 export const GRACE_MS = 2_000;

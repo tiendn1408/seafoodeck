@@ -85,6 +85,11 @@ test('itemLabelOf: the item name per question type; HS uses the prompt first lin
     'Tôm sú',
   );
   assert.equal(itemLabelOf({ ...base, type: 'image', options: opts, correct: 'b' }), 'Cá thu');
+  // Options of a mixed round may be foreign names.
+  assert.equal(
+    itemLabelOf({ ...base, type: 'image', targetName: 'Tôm sú', options: opts, correct: 'b' }),
+    'Tôm sú',
+  );
   assert.equal(itemLabelOf({ ...base, type: 'listening', options: opts, correct: 'a' }), 'Cá ngừ');
   assert.equal(
     itemLabelOf({ ...base, type: 'match', prompt: 'Ghép tên thương mại' }),

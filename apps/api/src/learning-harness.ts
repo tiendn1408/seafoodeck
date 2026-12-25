@@ -34,6 +34,8 @@ export interface Spec {
   imageStatus?: string;
   audio?: boolean;
   confusableWith?: string[];
+  /** Taxonomic group. */
+  group?: string;
 }
 function row(s: Spec) {
   const names = [
@@ -86,9 +88,20 @@ function row(s: Spec) {
       identification: `Nhận diện ${s.id}`,
       ...(s.family !== undefined ? { family: s.family } : {}),
       ...(s.confusableWith ? { confusableWith: s.confusableWith } : {}),
+      ...(s.group !== undefined ? { taxonomicGroup: s.group } : {}),
     },
   };
 }
+
+const caseData = (i: number) => ({
+  prompt: `Hồ sơ ${i}`,
+  kind: 'code',
+  options: [
+    { label: `Mã ${i}`, correct: true },
+    { label: 'Mã khác', correct: false },
+  ],
+  explanation: `Giải thích ${i}`,
+});
 
 interface StoredAttempt {
   questionId: string;
@@ -148,8 +161,16 @@ export function harness(specs: Spec[], wrong = false) {
   const marks: StoredMark[] = [];
   const user = { id: 'u1', dailyGoal: 10 };
   const release = { id: 'r1', internal: false };
-  /** HS cases of the deck, counted by the quest plan. */
+  /** HS cases of the deck, in id order. */
   const cases: { revisionId: string; status: string }[] = [];
+  const storedCases = () =>
+    cases.map((c, i) => ({
+      ...c,
+      id: `case-${i}`,
+      tariffId: null,
+      tariff: null,
+      data: caseData(i),
+    }));
   /** How often an answer read the day's log to evaluate marks. */
   const reads = { log: 0 };
   let n = 0;
@@ -283,7 +304,17 @@ export function harness(specs: Spec[], wrong = false) {
         rows.find((r) => r.itemId === where.itemId) ?? null,
     },
     tradeScenario: {
-      findMany: async () => [],
+      findMany: async ({
+        where: w,
+      }: {
+        where: { id?: { in: string[] }; revisionId?: { in: string[] }; status?: string };
+      }) =>
+        storedCases().filter(
+          (c) =>
+            (!w.id || w.id.in.includes(c.id)) &&
+            (!w.revisionId || w.revisionId.in.includes(c.revisionId)) &&
+            (!w.status || c.status === w.status),
+        ),
       count: async ({ where: w }: { where: { revisionId: { in: string[] }; status?: string } }) =>
         cases.filter(
           (c) => w.revisionId.in.includes(c.revisionId) && (!w.status || c.status === w.status),

@@ -27,7 +27,8 @@ import {
   rowPoints,
 } from './daily';
 import type { LevelView, QuestCode } from './daily';
-import { imageQuizChoices, playableCasesWhere, playableWhere } from './quiz-media';
+import { quizCount } from './quiz';
+import { playableCasesWhere, playableWhere } from './quiz-media';
 import { badges, dayKey, figures, recentSessions, streakDays } from './progress-achievements';
 import type { LogRow } from './progress-achievements';
 import { learnerMetrics } from './progress-manager';
@@ -280,7 +281,7 @@ export class ProgressService {
     return planQuests(dayKey(new Date(now).toISOString()), {
       due: dueTargets(rows, now, rows.length).length,
       hsCases,
-      imageSpecies: imageQuizChoices(playable, release.internal, playable.length).length,
+      quizQuestions: quizCount(playable, playable, 'mix', release.internal),
     });
   }
 

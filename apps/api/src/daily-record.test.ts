@@ -317,10 +317,16 @@ test('questPlan offers goodRound and hs3 only for what the release can play', as
   };
   assert.deepEqual(await seen(setup(species(8))), ['correct15', 'goodRound', 'twoGames']);
   assert.deepEqual(await seen(setup(species(7))), ['correct15', 'twoGames']);
-  // Draft photos and cases count in an internal release only, as in the rounds themselves.
-  const h = setup(species(8, { imageStatus: 'draft' }));
+  // A mixed round asks by name as well, so photos are not needed for eight questions.
+  assert.deepEqual(await seen(setup(species(8, { image: false }))), [
+    'correct15',
+    'goodRound',
+    'twoGames',
+  ]);
+  // Draft cases count in an internal release only, as in the rounds themselves.
+  const h = setup(species(8));
   h.cases.push(...['S0', 'S1', 'S2'].map((id) => ({ revisionId: `rev-${id}`, status: 'draft' })));
-  assert.deepEqual(await seen(h), ['correct15', 'twoGames']);
+  assert.deepEqual(await seen(h), ['correct15', 'goodRound', 'twoGames']);
   h.release.internal = true;
   assert.deepEqual(await seen(h), ['correct15', 'goodRound', 'hs3', 'twoGames']);
 });

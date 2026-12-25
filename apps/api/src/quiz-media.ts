@@ -22,14 +22,19 @@ export interface ImageAsset {
   status: string;
 }
 
+const assetUsable = (a: ImageAsset, internal: boolean) =>
+  !a.revokedAt && (internal || a.status === 'approved');
+export function usableAudio(
+  a: ImageAsset & { nameKind?: string | null },
+  kind: string,
+  internal: boolean,
+): boolean {
+  return a.role === 'pronunciation' && a.nameKind === kind && assetUsable(a, internal);
+}
+
 /** Profile photos and AI illustrations cannot be used to score a quiz. */
 export function usableImage(asset: ImageAsset, internal: boolean): boolean {
-  return (
-    asset.role === 'identification' &&
-    !asset.aiGenerated &&
-    !asset.revokedAt &&
-    (internal || asset.status === 'approved')
-  );
+  return asset.role === 'identification' && !asset.aiGenerated && assetUsable(asset, internal);
 }
 
 function originalImageKey(asset: { metadata: unknown; hash: string }): string {

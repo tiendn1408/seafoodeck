@@ -3020,7 +3020,8 @@
               "hs",
               "full",
               "review",
-              "listening"
+              "listening",
+              "quiz"
             ]
           },
           "kind": {
@@ -3053,7 +3054,7 @@
           },
           "timed": {
             "type": "boolean",
-            "description": "Image, lookalike and listening modes: run the server clock (10 s per question). Ignored for other modes."
+            "description": "Quiz, image, lookalike and listening modes: run the server clock (10 s per question). Ignored for other modes."
           },
           "board": {
             "type": "boolean",
@@ -3067,6 +3068,26 @@
               3
             ],
             "description": "Flashcard mode only (400 otherwise): species in the round, three cards each; fewer when the deck is small. Starts with `revisionId` when given; account students then get due and new species first. Without it: one species."
+          },
+          "ask": {
+            "type": "string",
+            "enum": [
+              "mix",
+              "photo",
+              "name"
+            ],
+            "default": "mix",
+            "description": "Quiz mode only (400 otherwise): photo and name questions mixed, or one kind. Never switched: a deck without enough data for it is a 400."
+          },
+          "group": {
+            "type": "string",
+            "enum": [
+              "fish",
+              "crustacean",
+              "mollusc",
+              "other"
+            ],
+            "description": "Ask only species of this group; wrong options may come from others, except in listening. Not with `revisionId`, `reviewOf`, `reviewTargets` or review mode (400)."
           }
         },
         "required": [
@@ -3147,6 +3168,59 @@
         "required": [
           "limitMs",
           "remainingMs"
+        ]
+      },
+      "RoundSetupResponse": {
+        "type": "object",
+        "properties": {
+          "ask": {
+            "type": "string",
+            "enum": [
+              "mix",
+              "photo",
+              "name"
+            ],
+            "description": "Quiz only."
+          },
+          "group": {
+            "type": "string",
+            "enum": [
+              "fish",
+              "crustacean",
+              "mollusc",
+              "other"
+            ],
+            "description": "The group the round was limited to."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "en",
+              "ja",
+              "scientific"
+            ],
+            "description": "Listening only."
+          }
+        }
+      },
+      "AskedNameResponse": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "lang": {
+            "type": "string",
+            "enum": [
+              "en",
+              "ja",
+              "scientific"
+            ]
+          }
+        },
+        "required": [
+          "text",
+          "lang"
         ]
       },
       "PointsResponse": {
@@ -3267,16 +3341,23 @@
                 },
                 "ja": {
                   "type": "string"
+                },
+                "scientific": {
+                  "type": "string"
                 }
               }
             },
-            "description": "Quick rounds only, not skipped: secondary names by option id (en and ja, or vi for listening)."
+            "description": "Quick rounds only, not skipped: secondary names by option id (en and ja; vi for listening; in a quiz every language but the one of the options)."
           },
           "questionId": {
             "type": "string"
           },
           "targetId": {
             "type": "string"
+          },
+          "targetLabel": {
+            "type": "string",
+            "description": "The Vietnamese name in a quiz; else the front, the right option or the prompt."
           },
           "skill": {
             "type": "string"
@@ -3321,6 +3402,7 @@
           "selfRated",
           "questionId",
           "targetId",
+          "targetLabel",
           "skill",
           "contentVersion",
           "at",
@@ -3467,12 +3549,38 @@
             ]
           },
           "quick": {
-            "description": "Quick rounds only (image, lookalike, listening): this question's own clock.",
+            "description": "Quick rounds only (image, lookalike, listening, quiz): this question's own clock.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/QuickResponse"
               }
             ]
+          },
+          "setup": {
+            "description": "What to send to play such a round again, the same on every question. Quiz, listening and rounds of one group only; not on retries and reviews.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RoundSetupResponse"
+              }
+            ]
+          },
+          "asked": {
+            "description": "Questions of type `name` only: the name to find the species of.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AskedNameResponse"
+              }
+            ]
+          },
+          "answerLang": {
+            "type": "string",
+            "enum": [
+              "vi",
+              "en",
+              "ja",
+              "scientific"
+            ],
+            "description": "Quiz questions only: language of the options."
           },
           "unavailable": {
             "type": "boolean"

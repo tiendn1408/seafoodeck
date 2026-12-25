@@ -55,12 +55,23 @@ import { validateHs, validateSteps, type HsData } from './hs';
 import { AccessGuard, ActorRequest, requireRole, AdminOnlyGuard, EditingGuard } from './security';
 import { Catalog, csvHeader, readCsv, validateItem, Kind } from './catalog';
 import { Media, discard, MediaInfo } from './media';
-import { Learning } from './learning';
+import { ASKS, Learning, type RoundChoice } from './learning';
+import { GROUPS, type Group } from './groups';
+import type { Ask } from './quiz';
+const START_MODES = [
+  'flashcard',
+  'match',
+  'image',
+  'lookalike',
+  'hs',
+  'full',
+  'review',
+  'listening',
+  'quiz',
+];
 class StartDto {
-  @ApiProperty({
-    enum: ['flashcard', 'match', 'image', 'lookalike', 'hs', 'full', 'review', 'listening'],
-  })
-  @IsIn(['flashcard', 'match', 'image', 'lookalike', 'hs', 'full', 'review', 'listening'])
+  @ApiProperty({ enum: START_MODES })
+  @IsIn(START_MODES)
   mode!: string;
   @ApiProperty({ required: false, enum: ['en', 'ja', 'scientific'] })
   @IsOptional()
@@ -92,7 +103,7 @@ class StartDto {
   @ApiProperty({
     required: false,
     description:
-      'Image, lookalike and listening modes: run the server clock (10 s per question). Ignored for other modes.',
+      'Quiz, image, lookalike and listening modes: run the server clock (10 s per question). Ignored for other modes.',
   })
   @IsOptional()
   @IsBoolean()
@@ -114,6 +125,25 @@ class StartDto {
   @IsOptional()
   @IsIn([1, 2, 3])
   speciesCount?: 1 | 2 | 3;
+  @ApiProperty({
+    required: false,
+    enum: ASKS,
+    default: 'mix',
+    description:
+      'Quiz mode only (400 otherwise): photo and name questions mixed, or one kind. Never switched: a deck without enough data for it is a 400.',
+  })
+  @IsOptional()
+  @IsIn(ASKS)
+  ask?: Ask;
+  @ApiProperty({
+    required: false,
+    enum: GROUPS,
+    description:
+      'Ask only species of this group; wrong options may come from others, except in listening. Not with `revisionId`, `reviewOf`, `reviewTargets` or review mode (400).',
+  })
+  @IsOptional()
+  @IsIn(GROUPS)
+  group?: Group;
 }
 class AnswerDto {
   @ApiProperty() @IsString() @MaxLength(100) key!: string;
@@ -212,10 +242,16 @@ export class LearningController {
   @Post('sessions')
   start(@Req() req: ActorRequest, @Body() dto: StartDto) {
     // Only sent when asked for: a start without them is the same call as before.
-    const extra: [board?: boolean, speciesCount?: number] =
-      dto.board === true || dto.speciesCount
-        ? [dto.board === true, dto.speciesCount ?? undefined]
-        : [];
+    const choice: RoundChoice = {
+      ...(dto.ask ? { ask: dto.ask } : {}),
+      ...(dto.group ? { group: dto.group } : {}),
+    };
+    const extra: [board?: boolean, speciesCount?: number, choice?: RoundChoice] =
+      dto.ask || dto.group
+        ? [dto.board === true, dto.speciesCount ?? undefined, choice]
+        : dto.board === true || dto.speciesCount
+          ? [dto.board === true, dto.speciesCount ?? undefined]
+          : [];
     return this.learning.start(
       req.actor,
       dto.mode,

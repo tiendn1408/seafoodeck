@@ -68,30 +68,30 @@ test('levelOf', () => {
 });
 
 test('planQuests slot 1 depends on due items', () => {
-  const has = { hsCases: 9, imageSpecies: 20 };
+  const has = { hsCases: 9, quizQuestions: 20 };
   assert.equal(planQuests('2026-06-01', { ...has, due: 4 })[0], 'correct15');
   assert.equal(planQuests('2026-06-01', { ...has, due: 5 })[0], 'review5');
   assert.equal(planQuests('2026-06-01', { ...has, due: 5 }).length, 3);
 });
 
 test('planQuests rotates slots 2-3 by day, drops unavailable, never duplicates', () => {
-  const has = { due: 0, hsCases: 9, imageSpecies: 20 };
+  const has = { due: 0, hsCases: 9, quizQuestions: 20 };
   const a = planQuests('2026-06-01', has).slice(1);
   const b = planQuests('2026-06-02', has).slice(1);
   assert.notDeepEqual(a, b);
   assert.deepEqual(
-    planQuests('2026-06-01', { due: 0, hsCases: 2, imageSpecies: 20 }).includes('hs3'),
+    planQuests('2026-06-01', { due: 0, hsCases: 2, quizQuestions: 20 }).includes('hs3'),
     false,
   );
-  assert.equal(planQuests('2026-06-01', { due: 0, hsCases: 2, imageSpecies: 8 }).length, 3);
-  assert.equal(planQuests('2026-06-01', { due: 0, hsCases: 2, imageSpecies: 7 }).length, 2);
-  const one = planQuests('2026-06-01', { due: 0, hsCases: 2, imageSpecies: 7 });
+  assert.equal(planQuests('2026-06-01', { due: 0, hsCases: 2, quizQuestions: 8 }).length, 3);
+  assert.equal(planQuests('2026-06-01', { due: 0, hsCases: 2, quizQuestions: 7 }).length, 2);
+  const one = planQuests('2026-06-01', { due: 0, hsCases: 2, quizQuestions: 7 });
   assert.deepEqual(one, ['correct15', 'twoGames']);
-  assert.equal(planQuests('2026-06-01', { due: 0, hsCases: 3, imageSpecies: 0 }).length, 3);
+  assert.equal(planQuests('2026-06-01', { due: 0, hsCases: 3, quizQuestions: 0 }).length, 3);
   for (const has2 of [
     has,
-    { due: 5, hsCases: 0, imageSpecies: 20 },
-    { due: 5, hsCases: 0, imageSpecies: 0 },
+    { due: 5, hsCases: 0, quizQuestions: 20 },
+    { due: 5, hsCases: 0, quizQuestions: 0 },
   ]) {
     for (let d = 1; d <= 30; d++) {
       const day = `2026-06-${String(d).padStart(2, '0')}`;
@@ -103,7 +103,7 @@ test('planQuests rotates slots 2-3 by day, drops unavailable, never duplicates',
 
 test('planQuests with a list of one gives one entry', () => {
   // Only twoGames remains; slot 1 plus that one.
-  assert.deepEqual(planQuests('2026-06-05', { due: 0, hsCases: 0, imageSpecies: 0 }), [
+  assert.deepEqual(planQuests('2026-06-05', { due: 0, hsCases: 0, quizQuestions: 0 }), [
     'correct15',
     'twoGames',
   ]);
@@ -373,7 +373,7 @@ test('lastDays lists seven Vietnam days, oldest first', () => {
 });
 
 test('planQuests gives exact consecutive pairs, also before 1970', () => {
-  const has = { due: 0, hsCases: 9, imageSpecies: 20 };
+  const has = { due: 0, hsCases: 9, quizQuestions: 20 };
   const slots = (day: string) => planQuests(day, has);
   assert.deepEqual(slots('2026-06-01'), ['correct15', 'goodRound', 'hs3']);
   assert.deepEqual(slots('2026-06-02'), ['correct15', 'hs3', 'twoGames']);

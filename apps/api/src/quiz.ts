@@ -13,7 +13,7 @@ export type Lang = 'en' | 'ja' | 'scientific';
 export type QuizForm =
   { ask: 'photo'; answer: 'vi' | Lang } | { ask: 'name'; from: Lang; answer: 'vi' };
 type NameKind = 'vi' | Lang;
-type Order = 'random' | 'fixed';
+export type Order = 'random' | 'fixed';
 
 export type QuizAsset = ImageAsset & { metadata: unknown; hash: string };
 /** The least a loaded revision must carry. Rows are read once and must not be changed after. */
@@ -145,7 +145,7 @@ function optionsFor<R extends QuizRow>(
   return undefined;
 }
 
-const byId = <R extends QuizRow>(rows: R[]) =>
+export const byId = <R extends { id: string }>(rows: R[]) =>
   [...rows].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
 /** The first `size` rows that pass, without testing the others. */

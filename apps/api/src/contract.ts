@@ -1,5 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { GOALS } from './daily';
+import { GROUPS, type Group } from './groups';
+import type { Ask, Lang } from './quiz';
 export class NameResponse {
   @ApiProperty() kind!: string;
   @ApiProperty() label!: string;
@@ -163,14 +165,23 @@ export class ScoreResponse {
     type: 'object',
     additionalProperties: {
       type: 'object',
-      properties: { vi: { type: 'string' }, en: { type: 'string' }, ja: { type: 'string' } },
+      properties: {
+        vi: { type: 'string' },
+        en: { type: 'string' },
+        ja: { type: 'string' },
+        scientific: { type: 'string' },
+      },
     },
     description:
-      'Quick rounds only, not skipped: secondary names by option id (en and ja, or vi for listening).',
+      'Quick rounds only, not skipped: secondary names by option id (en and ja; vi for listening; in a quiz every language but the one of the options).',
   })
-  optionNames?: Record<string, { vi?: string; en?: string; ja?: string }>;
+  optionNames?: Record<string, { vi?: string; en?: string; ja?: string; scientific?: string }>;
   @ApiProperty() questionId!: string;
   @ApiProperty() targetId!: string;
+  @ApiProperty({
+    description: 'The Vietnamese name in a quiz; else the front, the right option or the prompt.',
+  })
+  targetLabel!: string;
   @ApiProperty() skill!: string;
   @ApiProperty() contentVersion!: string;
   @ApiProperty() at!: string;
@@ -227,6 +238,26 @@ export class QuickResponse {
   })
   remainingMs!: number | null;
 }
+export class RoundSetupResponse {
+  @ApiProperty({ required: false, enum: ['mix', 'photo', 'name'], description: 'Quiz only.' })
+  ask?: Ask;
+  @ApiProperty({
+    required: false,
+    enum: GROUPS,
+    description: 'The group the round was limited to.',
+  })
+  group?: Group;
+  @ApiProperty({
+    required: false,
+    enum: ['en', 'ja', 'scientific'],
+    description: 'Listening only.',
+  })
+  kind?: Lang;
+}
+export class AskedNameResponse {
+  @ApiProperty() text!: string;
+  @ApiProperty({ enum: ['en', 'ja', 'scientific'] }) lang!: Lang;
+}
 export class QuestionResponse {
   @ApiProperty() id!: string;
   @ApiProperty() type!: string;
@@ -253,9 +284,29 @@ export class QuestionResponse {
   @ApiProperty({
     type: QuickResponse,
     required: false,
-    description: "Quick rounds only (image, lookalike, listening): this question's own clock.",
+    description:
+      "Quick rounds only (image, lookalike, listening, quiz): this question's own clock.",
   })
   quick?: QuickResponse;
+  @ApiProperty({
+    type: RoundSetupResponse,
+    required: false,
+    description:
+      'What to send to play such a round again, the same on every question. Quiz, listening and rounds of one group only; not on retries and reviews.',
+  })
+  setup?: RoundSetupResponse;
+  @ApiProperty({
+    type: AskedNameResponse,
+    required: false,
+    description: 'Questions of type `name` only: the name to find the species of.',
+  })
+  asked?: AskedNameResponse;
+  @ApiProperty({
+    required: false,
+    enum: ['vi', 'en', 'ja', 'scientific'],
+    description: 'Quiz questions only: language of the options.',
+  })
+  answerLang?: 'vi' | Lang;
   @ApiProperty() unavailable!: boolean;
   @ApiProperty({
     type: ScoreResponse,

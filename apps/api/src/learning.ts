@@ -31,8 +31,18 @@ import {
 import { dayKey } from './progress-achievements';
 import { GOAL_MARK, type QuestCode } from './daily';
 import { validateSteps, type HsStep } from './hs';
-import { imageQuizChoices, playableCasesWhere, playableWhere } from './quiz-media';
-import { buildLookalikeIndex, lookalikeChoices, lookalikeSiblingGroups } from './lookalike';
+import { playableCasesWhere, playableWhere, usableAudio } from './quiz-media';
+import { buildLookalikeIndex } from './lookalike';
+import { GROUPS, inGroup, type Group } from './groups';
+import { planQuiz, type Ask, type Lang, type QuizForm } from './quiz';
+import {
+  labelOf,
+  planFlashcards,
+  planImages,
+  planListening,
+  planMatch,
+  selectHsCases,
+} from './round-plans';
 import {
   budgetFor,
   clockOf,
@@ -62,6 +72,7 @@ import {
   type ReviewBoard,
 } from './match-board';
 export { distinctNames, shuffled, OPTION_COUNT, QUICK_ROUND_MAX, ROUND_MAX, ROUND_MIN };
+export { selectHsCases, usableAudio };
 type Option = { id: string; label: string };
 /** A guide step in a question's private JSON; `picked` is the learner's first, final pick. */
 export interface PrivateStep {
@@ -95,6 +106,20 @@ export interface PairResult {
   board: BoardView;
   allSolved: boolean;
 }
+type OtherNames = { vi?: string; en?: string; ja?: string; scientific?: string };
+export interface RoundSetup {
+  ask?: Ask;
+  group?: Group;
+  /** Language of a listening round. */
+  kind?: Lang;
+}
+/** What a learner may choose besides the mode. */
+export interface RoundChoice {
+  /** Quiz only. */
+  ask?: Ask;
+  /** Ask species of this group only. */
+  group?: Group;
+}
 export interface PrivateQuestion {
   type: string;
   targetId: string;
@@ -122,7 +147,15 @@ export interface PrivateQuestion {
   /** A learner's own quick round: per-question limit (null = untimed). Absent in review. */
   quick?: { limitMs: number | null };
   /** Secondary names by option id; shown only once the question has a graded result. */
-  optionNames?: Record<string, { vi?: string; en?: string; ja?: string }>;
+  optionNames?: Record<string, OtherNames>;
+  /** Vietnamese name of a mixed round's species, read only when grading; the view never has it. */
+  targetName?: string;
+  /** The foreign name a name question asks about. */
+  asked?: { text: string; lang: Lang };
+  /** Language of the options of a mixed round's question. */
+  answerLang?: 'vi' | Lang;
+  /** What the learner chose for this round, so that it can be played again after a reload. */
+  setup?: RoundSetup;
 }
 export function pickPool(ids: string[], focusId: string | undefined, size = 100): string[] {
   const focus = focusId && ids.includes(focusId) ? focusId : undefined;
@@ -141,40 +174,6 @@ export function orderPoolIds(
   const mediaSet = new Set(media);
   const rest = shuffled(allIds.filter((id) => id !== focus && !mediaSet.has(id)));
   return [...(focus ? [focus] : []), ...media, ...rest].slice(0, size);
-}
-interface AssetLike {
-  role: string;
-  nameKind?: string | null;
-  aiGenerated?: boolean;
-  revokedAt?: Date | null;
-  status: string;
-}
-const assetUsable = (a: AssetLike, internal: boolean) =>
-  !a.revokedAt && (internal || a.status === 'approved');
-export function usableAudio(a: AssetLike, kind: string, internal: boolean): boolean {
-  return a.role === 'pronunciation' && a.nameKind === kind && assetUsable(a, internal);
-}
-export function selectHsCases<
-  T extends { id: string; revisionId: string; tariffId: string | null; data: unknown },
->(rows: T[], focusId?: string): T[] {
-  if (focusId) {
-    const focus = rows.find((row) => row.id === focusId);
-    if (!focus) throw new BadRequestException('Hồ sơ HS không còn trong bộ hiện hành.');
-    return [focus, ...rows.filter((row) => row.id !== focusId)].slice(0, 3);
-  }
-  const kind = (row: T) => (row.data as { kind?: string })?.kind;
-  const missing = rows.find((row) => kind(row) === 'insufficient');
-  const codes = rows.filter((row) => kind(row) === 'code' && row.tariffId);
-  for (const first of codes) {
-    const second = codes.find(
-      (row) =>
-        row.id !== first.id &&
-        row.revisionId === first.revisionId &&
-        row.tariffId !== first.tariffId,
-    );
-    if (second && missing) return [first, second, missing];
-  }
-  return rows.slice(0, 3);
 }
 /** Session copy of a case's guide steps: options shuffled, random ids, nothing picked yet. */
 export function buildPrivateSteps(steps: HsStep[]): PrivateStep[] {
@@ -224,7 +223,11 @@ export function canonical(value: unknown): string {
     );
   return JSON.stringify(value);
 }
-const QUICK_MODES = ['image', 'lookalike', 'listening'];
+const QUICK_MODES = ['image', 'lookalike', 'listening', 'quiz'];
+export const ASKS: Ask[] = ['mix', 'photo', 'name'];
+const NAME_KINDS = ['vi', ...LEGS] as const;
+/** Modes that need no other species than the ones they ask. */
+const NO_DISTRACTORS = ['flashcard', 'hs'];
 /** When a stored attempt was answered (server clock), or null while the question is open. */
 const answeredAt = (attempt: { result: unknown; createdAt?: Date } | null): Date | null => {
   if (!attempt) return null;
@@ -367,6 +370,21 @@ function matchItems(q: PrivateQuestion, answer: Record<string, unknown>) {
     correct: (answer.pairs as Record<string, string>)[left] === right,
   }));
 }
+/** A match answered with all pairs at once. */
+function pairsQuestion(species: NamedRow[], kind: Lang): PrivateQuestion {
+  const seats = species.map((r) => ({ r, left: randomUUID(), right: randomUUID() }));
+  return {
+    type: 'match',
+    targetId: 'matching',
+    skill: `match:${kind}`,
+    prompt: 'Ghép tên thương mại',
+    left: seats.map((s) => ({ id: s.left, label: labelOf(s.r, 'vi') })),
+    right: shuffled(seats.map((s) => ({ id: s.right, label: labelOf(s.r, kind) }))),
+    pairs: Object.fromEntries(seats.map((s) => [s.left, s.right])),
+    targets: Object.fromEntries(seats.map((s) => [s.left, s.r.itemId])),
+    explanation: 'Các cặp thuộc cùng một định danh; tên nhóm hàng không thay tên loài.',
+  };
+}
 const boardSpecies = (r: {
   itemId: string;
   names: { kind: string; label: string }[];
@@ -379,6 +397,82 @@ const boardSpecies = (r: {
     names: { en: label('en'), ja: label('ja'), scientific: label('scientific') },
   };
 };
+const PHOTO_PROMPTS: Record<'vi' | Lang, string> = {
+  vi: 'Nhìn hình, chọn đúng loài',
+  en: 'Nhìn hình, chọn tên tiếng Anh',
+  ja: 'Nhìn hình, chọn tên tiếng Nhật',
+  scientific: 'Nhìn hình, chọn tên khoa học',
+};
+const QUIZ_TOO_SMALL: Record<Ask, string> = {
+  mix: 'Chưa đủ 3 loài có tên không trùng nhau để chơi Đố nhanh.',
+  photo:
+    'Chưa đủ 3 loài có ảnh nhận diện để chơi kiểu Nhìn hình. Có thể chọn kiểu Trộn hoặc Nhìn tên.',
+  name: 'Chưa đủ 3 loài có tên không trùng nhau để chơi kiểu Nhìn tên.',
+};
+interface NamedRow {
+  id: string;
+  itemId: string;
+  data: unknown;
+  names: { kind: string; label: string; source?: string }[];
+}
+/** Options with random ids; `names` are the secondary names shown after the answer. */
+function optionsOf(
+  target: { id: string },
+  rows: NamedRow[],
+  answer: 'vi' | Lang,
+  names: readonly (keyof OtherNames)[],
+) {
+  const opts = rows.map((row) => ({ id: randomUUID(), row }));
+  return {
+    options: opts.map((o) => ({ id: o.id, label: labelOf(o.row, answer) })),
+    correct: opts.find((o) => o.row.id === target.id)!.id,
+    optionNames: Object.fromEntries(
+      opts.map((o) => [o.id, Object.fromEntries(names.map((k) => [k, labelOf(o.row, k)]))]),
+    ),
+  };
+}
+function photoSource(asset: { metadata: unknown }) {
+  const { credit, rights, source } = asset.metadata as Record<string, string>;
+  return `${credit} · ${rights}\n${source}`;
+}
+/** A question of a mixed round; `options` include the target. */
+function quizQuestion(
+  target: NamedRow,
+  form: QuizForm,
+  options: NamedRow[],
+  asset?: { id: string; metadata: unknown },
+): PrivateQuestion {
+  const common = {
+    targetId: target.itemId,
+    targetName: labelOf(target, 'vi'),
+    answerLang: form.answer,
+    ...optionsOf(
+      target,
+      options,
+      form.answer,
+      NAME_KINDS.filter((k) => k !== form.answer),
+    ),
+    explanation: (target.data as { identification: string }).identification,
+  };
+  if (form.ask === 'photo')
+    return {
+      ...common,
+      type: 'image',
+      skill: form.answer === 'vi' ? 'image' : `match:${form.answer}`,
+      prompt: PHOTO_PROMPTS[form.answer],
+      assetId: asset!.id,
+      source: photoSource(asset!),
+    };
+  const name = target.names.find((n) => n.kind === form.from)!;
+  return {
+    ...common,
+    type: 'name',
+    skill: `match:${form.from}`,
+    prompt: `“${name.label}” là loài nào?`,
+    asked: { text: name.label, lang: form.from },
+    source: name.source,
+  };
+}
 /** Counts a newly stored attempt in the session's log; sessions started before the log have none. */
 async function logAnswer(
   tx: Prisma.TransactionClient,
@@ -446,6 +540,7 @@ export class Learning {
     userAgent?: string | string[],
     board = false,
     speciesCount?: number,
+    choice: RoundChoice = {},
   ) {
     if (board && mode !== 'match' && mode !== 'review')
       throw new BadRequestException('Chỉ bài Ghép tên và Ôn tập có bảng ghép từng cặp.');
@@ -453,6 +548,16 @@ export class Learning {
       if (mode !== 'flashcard') throw new BadRequestException('Chỉ Flashcard chọn được số loài.');
       if (![1, 2, 3].includes(speciesCount))
         throw new BadRequestException('Số loài phải từ 1 đến 3.');
+    }
+    const { ask, group } = choice;
+    if (ask !== undefined && (mode !== 'quiz' || !ASKS.includes(ask)))
+      throw new BadRequestException('Chỉ Đố nhanh chọn được kiểu câu: Trộn, Nhìn hình, Nhìn tên.');
+    if (group !== undefined) {
+      if (!GROUPS.includes(group)) throw new BadRequestException('Nhóm loài không hợp lệ.');
+      if (revisionId || reviewOf || reviewTargets || mode === 'review')
+        throw new BadRequestException(
+          'Không chọn nhóm loài cùng với một loài, làm lại câu sai hoặc Ôn tập.',
+        );
     }
     const built = await this.build(
       actor,
@@ -468,6 +573,7 @@ export class Learning {
       mode !== 'review' && !reviewOf,
       board,
       speciesCount,
+      choice,
     );
     const userId = studentId(actor);
     if (userId) {
@@ -515,7 +621,7 @@ export class Learning {
   private async build(
     actor: AuthSession,
     mode: string,
-    kind: Kind,
+    language: Kind,
     revisionId: string | undefined,
     reviewOf: string | undefined,
     reviewTargets: { targetId: string; skill: string }[] | undefined,
@@ -526,12 +632,12 @@ export class Learning {
     own: boolean,
     board = false,
     speciesCount?: number,
+    { ask = 'mix', group }: RoundChoice = {},
   ): Promise<{ id: string; timeBudgetMs: number | null; questionCount: number }> {
+    const kind = LEGS.find((k) => k === language);
     if (
-      !['flashcard', 'match', 'image', 'lookalike', 'hs', 'full', 'review', 'listening'].includes(
-        mode,
-      ) ||
-      !['en', 'ja', 'scientific'].includes(kind)
+      ![...QUICK_MODES, 'flashcard', 'match', 'hs', 'full', 'review'].includes(mode) ||
+      kind === undefined
     )
       throw new BadRequestException('Chế độ/hướng học không hợp lệ.');
     const release = await this.catalog.current(actor);
@@ -630,8 +736,8 @@ export class Learning {
         .map((q) =>
           q.steps ? { ...q, steps: q.steps.map((st) => ({ ...st, picked: undefined })) } : q,
         )
-        // A retry is not a quick round: no per-question clock.
-        .map((q) => ({ ...q, quick: undefined }))
+        // A retry is not a quick round, nor one to play again: no per-question clock, no setup.
+        .map((q) => ({ ...q, quick: undefined, setup: undefined }))
         .map((q) => (q.board ? retryBoard(q) : q));
       if (!questions.length) throw new BadRequestException('Không có câu cần làm lại.');
       if (old.releaseId !== release.id)
@@ -649,258 +755,192 @@ export class Learning {
         select: { id: true, itemId: true },
       });
       const eligibleIds = playable.map((r) => r.id);
-      // Media-bearing ids are placed first so large releases cannot drop them from the pool;
-      // the remaining rows still fill the pool as distractor names.
+      const askedIds = group
+        ? inGroup(
+            await this.db.revision.findMany({ where: base, select: { id: true, data: true } }),
+            group,
+          ).map((r) => r.id)
+        : eligibleIds;
+      const inScope = new Set(askedIds);
+      /** Too little data; every such message starts with "Chưa". */
+      const tooSmall = (message: string) =>
+        new BadRequestException(
+          group
+            ? message.replace(/^Chưa/, 'Nhóm loài này chưa').replace(' cho bộ này', '')
+            : message,
+        );
+      // The overview counts rounds over the whole deck, so a learner's own round plans over it too.
+      // Review builds make one question each and keep a sample of 100.
+      const whole = mode === 'lookalike' || (own && !NO_DISTRACTORS.includes(mode));
+      // In a sample, media-bearing ids are placed first so large releases cannot drop them;
+      // the remaining rows still fill it as distractor names.
       const statusFilter = release.internal ? {} : { status: 'approved' };
       const mediaAsset =
         mode === 'listening'
           ? { role: 'pronunciation', nameKind: kind, revokedAt: null, ...statusFilter }
-          : mode === 'image' || mode === 'lookalike'
+          : mode === 'image'
             ? { role: 'identification', aiGenerated: false, revokedAt: null, ...statusFilter }
             : undefined;
-      const mediaIds = mediaAsset
-        ? (
-            await this.db.revision.findMany({
-              where: { ...base, media: { some: { asset: mediaAsset } } },
-              select: { id: true },
-            })
-          ).map((r) => r.id)
-        : [];
-      // Lookalike siblings are looked up in the whole release, not a random 100-row sample.
+      const mediaIds =
+        mediaAsset && !whole
+          ? (
+              await this.db.revision.findMany({
+                where: { ...base, media: { some: { asset: mediaAsset } } },
+                select: { id: true },
+              })
+            ).map((r) => r.id)
+          : [];
       // A flashcard round over several species loads exactly those, in playing order.
-      const pool = speciesCount
-        ? await this.flashcardIds(actor, playable, revisionId, speciesCount)
-        : orderPoolIds(
-            eligibleIds,
-            mediaIds,
+      const poolIds = speciesCount
+        ? await this.flashcardIds(
+            actor,
+            playable.filter((r) => inScope.has(r.id)),
             revisionId,
-            mode === 'lookalike' ? eligibleIds.length : 100,
-          );
-      const loaded = await this.db.revision.findMany({ where: { id: { in: pool } }, include });
-      const rows = pool.flatMap((id) =>
-        loaded.filter((r) => r.id === id).map((r) => ({ ...r, externalId: r.item.externalId })),
+            speciesCount,
+          )
+        : whole
+          ? orderPoolIds(eligibleIds, [], revisionId, eligibleIds.length)
+          : orderPoolIds(askedIds, mediaIds, revisionId);
+      const loaded = new Map(
+        (await this.db.revision.findMany({ where: { id: { in: poolIds } }, include })).map((r) => [
+          r.id,
+          r,
+        ]),
       );
-      const selected = revisionId ? rows.find((r) => r.id === revisionId) : rows[0];
-      if (!selected) throw new BadRequestException('Chưa có mục đủ bốn tên để học.');
-      const label = (r: typeof selected, k: string) => r.names.find((n) => n.kind === k)!.label;
+      const pool = poolIds.flatMap((id) => {
+        const r = loaded.get(id);
+        return r ? [{ ...r, externalId: r.item.externalId }] : [];
+      });
+      const candidates = pool.filter((r) => inScope.has(r.id));
+      const selected = revisionId ? candidates.find((r) => r.id === revisionId) : candidates[0];
+      if (!selected) throw tooSmall('Chưa có mục đủ bốn tên để học.');
+      const first = focusTarget ? selected : undefined;
+      const order = 'random' as const;
       if (mode === 'flashcard' || mode === 'full') {
-        const species = speciesCount ? rows : [selected];
-        // Each round asks every species once, each in another language, so that a card does not
-        // give away the next one.
-        for (let round = 0; round < LEGS.length; round++)
-          species.forEach((r, i) => {
-            const k = LEGS[(i + round) % LEGS.length];
-            const n = r.names.find((n) => n.kind === k)!;
-            const audio = r.media.find((m) => usableAudio(m.asset, k, release.internal));
-            questions.push({
-              type: 'flashcard',
-              targetId: r.itemId,
-              skill: `name:${k}`,
-              front: label(r, 'vi'),
-              prompt: `Tên ${k === 'en' ? 'tiếng Anh' : k === 'ja' ? 'tiếng Nhật' : 'khoa học'}`,
-              reveal: {
-                label: n.label,
-                pronunciation: n.pronunciation,
-                source: n.source,
-                audioAssetId: audio?.assetId ?? null,
-              },
-              explanation: 'Tự đánh giá, không tính vào tỷ lệ chấm tự động.',
-            });
+        for (const { species: r, kind: k } of planFlashcards(speciesCount ? pool : [selected])) {
+          const n = r.names.find((n) => n.kind === k)!;
+          const audio = r.media.find((m) => usableAudio(m.asset, k, release.internal));
+          questions.push({
+            type: 'flashcard',
+            targetId: r.itemId,
+            skill: `name:${k}`,
+            front: labelOf(r, 'vi'),
+            prompt: `Tên ${k === 'en' ? 'tiếng Anh' : k === 'ja' ? 'tiếng Nhật' : 'khoa học'}`,
+            reveal: {
+              label: n.label,
+              pronunciation: n.pronunciation,
+              source: n.source,
+              audioAssetId: audio?.assetId ?? null,
+            },
+            explanation: 'Tự đánh giá, không tính vào tỷ lệ chấm tự động.',
           });
-      }
-      if (board && mode === 'match') {
-        const distinct = distinctNames(
-          [selected, ...shuffled(rows.filter((r) => r.id !== selected.id))],
-          (r) => ['vi', ...LEGS].map((k) => label(r, k)),
-        );
-        const chosen = distinct.slice(0, BOARD_SPECIES);
-        if (chosen.length < ROUND_MIN)
-          throw new BadRequestException('Chưa đủ 3 cặp tên không mơ hồ.');
-        const species = chosen.map(boardSpecies);
-        const spare = distinct.slice(BOARD_SPECIES);
-        LEGS.forEach((k, leg) => {
-          const decoys = spare.length ? [label(spare[leg % spare.length], k)] : [];
-          questions.push(boardQuestion(k, species, decoys));
-        });
-      } else if (mode === 'match' || mode === 'full') {
-        const chosen = distinctNames(
-          [selected, ...shuffled(rows.filter((r) => r.id !== selected.id))],
-          (r) => [label(r, 'vi'), label(r, kind)],
-        ).slice(0, mode === 'match' ? ROUND_MAX : FULL_MATCH_PAIRS);
-        if (chosen.length < ROUND_MIN)
-          throw new BadRequestException('Chưa đủ 3 cặp tên không mơ hồ.');
-        const pairs: Record<string, string> = {};
-        const targets: Record<string, string> = {};
-        const left: Option[] = [],
-          right: Option[] = [];
-        for (const r of chosen) {
-          const l = randomUUID(),
-            rr = randomUUID();
-          pairs[l] = rr;
-          targets[l] = r.itemId;
-          left.push({ id: l, label: label(r, 'vi') });
-          right.push({ id: rr, label: label(r, kind) });
         }
-        questions.push({
-          type: 'match',
-          targetId: 'matching',
-          skill: `match:${kind}`,
-          prompt: 'Ghép tên thương mại',
-          left,
-          right: shuffled(right),
-          pairs,
-          targets,
-          explanation: 'Các cặp thuộc cùng một định danh; tên nhóm hàng không thay tên loài.',
+      }
+      if (mode === 'match' || mode === 'full') {
+        const boards = board && mode === 'match';
+        const { species, spare } = planMatch({
+          candidates,
+          pool,
+          kinds: boards ? LEGS : [kind],
+          max: boards ? BOARD_SPECIES : mode === 'match' ? ROUND_MAX : FULL_MATCH_PAIRS,
+          order,
+          first: revisionId || mode === 'full' ? selected : undefined,
         });
+        if (species.length < ROUND_MIN) throw tooSmall('Chưa đủ 3 cặp tên không mơ hồ.');
+        if (boards) {
+          const seats = species.map(boardSpecies);
+          LEGS.forEach((k, leg) => {
+            const decoys = spare.length ? [labelOf(spare[leg % spare.length], k)] : [];
+            questions.push(boardQuestion(k, seats, decoys));
+          });
+        } else questions.push(pairsQuestion(species, kind));
       }
       // Throwaway builds of a review keep the short round; a learner's own quick round is longer.
       const roundMax = own && QUICK_MODES.includes(mode) ? QUICK_ROUND_MAX : ROUND_MAX;
+      if (mode === 'quiz') {
+        const round = planQuiz({
+          candidates,
+          pool,
+          ask,
+          internal: release.internal,
+          max: roundMax,
+          order,
+        });
+        if (round.length < ROUND_MIN) throw tooSmall(QUIZ_TOO_SMALL[ask]);
+        for (const { target, form, options, asset } of round)
+          questions.push(quizQuestion(target, form, options, asset));
+      }
       if (mode === 'listening') {
-        /** Vietnamese names of listening options (secondary names shown after the answer). */
-        const viNames = (opts: { id: string; revisionId: string }[], from: (typeof selected)[]) =>
-          Object.fromEntries(
-            opts.map((o) => [
-              o.id,
-              {
-                vi: label(
-                  from.find((r) => r.id === o.revisionId)!,
-                  'vi',
-                ),
-              },
-            ]),
+        const { voice, round } = planListening({
+          candidates,
+          kind,
+          internal: release.internal,
+          max: roundMax,
+          order,
+          first,
+        });
+        if (round.length < ROUND_MIN) throw tooSmall('Chưa đủ 3 tên khác nhau để luyện nghe.');
+        for (const { row: r, asset } of round) {
+          const others = shuffled(round.filter((o) => o.row.id !== r.id)).slice(
+            0,
+            OPTION_COUNT - 1,
           );
-        const hashes = new Set<string>();
-        const eligible = distinctNames(
-          (focusTarget
-            ? [selected, ...shuffled(rows.filter((r) => r.id !== selected.id))]
-            : shuffled(rows)
-          ).flatMap((r) => {
-            const asset = r.media.find((m) => usableAudio(m.asset, kind, release.internal))?.asset;
-            if (!asset || hashes.has(asset.hash)) return [];
-            hashes.add(asset.hash);
-            return [{ r, asset }];
-          }),
-          ({ r }) => [label(r, kind)],
-        ).slice(0, roundMax);
-        if (eligible.length < ROUND_MIN) {
-          // Not enough approved recordings: fall back to the on-device machine voice.
-          const named = distinctNames(
-            focusTarget
-              ? [selected, ...shuffled(rows.filter((r) => r.id !== selected.id))]
-              : shuffled(rows),
-            (r) => [label(r, kind)],
-          ).slice(0, roundMax);
-          if (named.length < ROUND_MIN)
-            throw new BadRequestException('Chưa đủ 3 tên khác nhau để luyện nghe.');
-          for (const r of named) {
-            const others = shuffled(named.filter((s) => s.id !== r.id)).slice(0, OPTION_COUNT - 1);
-            const opts = shuffled([r, ...others]).map((s) => ({
-              id: randomUUID(),
-              label: label(s, kind),
-              revisionId: s.id,
-            }));
-            questions.push({
-              type: 'listening',
-              targetId: r.itemId + '/listening/' + kind,
-              skill: 'listening',
-              prompt: 'Nghe giọng máy, chọn đúng tên',
-              voice: { kind: kind as VoiceKind, text: label(r, kind) },
-              options: opts.map((o) => ({ id: o.id, label: o.label })),
-              correct: opts.find((o) => o.revisionId === r.id)!.id,
-              optionNames: viNames(opts, named),
-              explanation: 'Giọng máy trên thiết bị, chỉ để tham khảo cách đọc.',
-            });
-          }
-        } else {
-          for (const { r, asset } of eligible) {
-            const others = shuffled(eligible.filter((s) => s.r.id !== r.id)).slice(
-              0,
-              OPTION_COUNT - 1,
-            );
-            const opts = shuffled([{ r, asset }, ...others]).map((s) => ({
-              id: randomUUID(),
-              label: label(s.r, kind),
-              revisionId: s.r.id,
-            }));
-            questions.push({
-              type: 'listening',
-              targetId: r.itemId + '/listening/' + kind,
-              skill: 'listening',
-              prompt: 'Nghe bản thu, chọn đúng tên',
-              assetId: asset.id,
-              options: opts.map((o) => ({ id: o.id, label: o.label })),
-              correct: opts.find((o) => o.revisionId === r.id)!.id,
-              optionNames: viNames(
-                opts,
-                eligible.map((e) => e.r),
-              ),
-              explanation: 'Đối chiếu bản thu với tên đã được cấp quyền trong bộ học.',
-              source: (asset.metadata as { source: string }).source,
-            });
-          }
+          questions.push({
+            type: 'listening',
+            targetId: r.itemId + '/listening/' + kind,
+            skill: 'listening',
+            ...optionsOf(r, shuffled([r, ...others.map((o) => o.row)]), kind, ['vi']),
+            ...(voice === 'recording' && asset
+              ? {
+                  prompt: 'Nghe bản thu, chọn đúng tên',
+                  assetId: asset.id,
+                  explanation: 'Đối chiếu bản thu với tên đã được cấp quyền trong bộ học.',
+                  source: (asset.metadata as { source: string }).source,
+                }
+              : {
+                  prompt: 'Nghe giọng máy, chọn đúng tên',
+                  voice: { kind, text: labelOf(r, kind) },
+                  explanation: 'Giọng máy trên thiết bị, chỉ để tham khảo cách đọc.',
+                }),
+          });
         }
       }
       if (mode === 'image' || mode === 'lookalike') {
-        // Lookalike: only species with two named family-mates are targets, and those
-        // family-mates are the only distractors (never padded with random names).
-        const lookalike = mode === 'lookalike';
-        const ordered = focusTarget
-          ? [selected, ...shuffled(rows.filter((r) => r.id !== selected.id))]
-          : shuffled(rows);
-        const lookalikeIndex = lookalike ? buildLookalikeIndex(rows) : undefined;
-        const choices = lookalike
-          ? lookalikeChoices(ordered, rows, release.internal, lookalikeIndex, roundMax)
-          : imageQuizChoices(ordered, release.internal, roundMax);
-        if (choices.length < ROUND_MIN)
-          throw new BadRequestException(
-            lookalike
+        const round = planImages({
+          candidates,
+          pool,
+          internal: release.internal,
+          max: roundMax,
+          order,
+          first,
+          lookalike: mode === 'lookalike' ? buildLookalikeIndex(pool) : undefined,
+        });
+        if (round.length < ROUND_MIN)
+          throw tooSmall(
+            mode === 'lookalike'
               ? 'Chưa đủ 3 loài có ảnh nhận diện và họ hàng để luyện Dễ nhầm. Có thể học Đoán hình.'
               : 'Chưa đủ 3 ảnh gốc hợp lệ của 3 mục. Có thể học Ghép tên.',
           );
-        for (const { r, asset } of choices) {
-          // Lookalike: curated siblings first, then the other family-mates.
-          const groups = lookalike ? lookalikeSiblingGroups(r, rows, lookalikeIndex) : undefined;
-          const distractors = groups
-            ? [...shuffled(groups.curated), ...shuffled(groups.mates)]
-            : shuffled(rows.filter((s) => s.id !== r.id));
-          const namedOptions = distinctNames([r, ...distractors], (s) => [label(s, 'vi')]).slice(
-            0,
-            OPTION_COUNT,
-          );
-          if (namedOptions.length < 3)
-            throw new BadRequestException('Chưa đủ 3 tên Việt không mơ hồ. Có thể học Flashcard.');
-          const opts = shuffled(namedOptions).map((s) => ({
-            id: randomUUID(),
-            label: label(s, 'vi'),
-            revision: s.id,
-          }));
+        for (const { target: r, asset, options } of round)
           questions.push({
             type: 'image',
             targetId: r.itemId,
             skill: 'image',
-            prompt: 'Nhìn hình, chọn đúng loài',
+            prompt: PHOTO_PROMPTS.vi,
             assetId: asset.id,
-            options: opts.map((o) => ({ id: o.id, label: o.label })),
-            correct: opts.find((o) => o.revision === r.id)!.id,
-            optionNames: Object.fromEntries(
-              opts.map((o) => {
-                const s = namedOptions.find((n) => n.id === o.revision)!;
-                return [o.id, { en: label(s, 'en'), ja: label(s, 'ja') }];
-              }),
-            ),
+            ...optionsOf(r, options, 'vi', ['en', 'ja']),
             explanation: (r.data as { identification: string }).identification,
-            source: `${(asset.metadata as { credit: string }).credit} · ${(asset.metadata as { rights: string }).rights}\n${(asset.metadata as { source: string }).source}`,
+            source: photoSource(asset),
           });
-        }
       }
       if (mode === 'hs' || mode === 'full') {
         const availableScenarios = await this.db.tradeScenario.findMany({
-          where: playableCasesWhere(eligibleIds, release.internal),
+          where: playableCasesWhere(askedIds, release.internal),
           include: { tariff: true },
           orderBy: { id: 'asc' },
         });
         const scenarios = selectHsCases(availableScenarios, focusCaseId);
-        if (scenarios.length < 3) throw new BadRequestException('Chưa đủ 3 hồ sơ HS cho bộ này.');
+        if (scenarios.length < ROUND_MIN) throw tooSmall('Chưa đủ 3 hồ sơ HS cho bộ này.');
         for (const s of scenarios) {
           const data = s.data as unknown as {
             prompt: string;
@@ -951,6 +991,14 @@ export class Learning {
         ...q,
         quick: { limitMs: timed ? QUICK_LIMIT_MS : null },
       }));
+    if (own && (group || mode === 'quiz' || mode === 'listening')) {
+      const setup: RoundSetup = {
+        ...(mode === 'quiz' ? { ask } : {}),
+        ...(group ? { group } : {}),
+        ...(mode === 'listening' ? { kind } : {}),
+      };
+      questions = questions.map((q) => ({ ...q, setup }));
+    }
     const timeBudgetMs = quickRound
       ? timed
         ? QUICK_LIMIT_MS * questions.length
@@ -1080,6 +1128,9 @@ export class Learning {
                   },
                 }
               : {}),
+            ...(q.setup ? { setup: q.setup } : {}),
+            ...(q.asked ? { asked: q.asked } : {}),
+            ...(q.answerLang ? { answerLang: q.answerLang } : {}),
             unavailable,
             result: row.attempt?.result,
             ...(q.steps?.length ? { steps: viewSteps(q.steps, !!row.attempt) } : {}),
@@ -1356,7 +1407,10 @@ export class Learning {
       row: row.position,
       targetId: q.targetId,
       targetLabel:
-        q.front ?? q.options?.find((o) => o.id === q.correct)?.label ?? q.prompt.split('\n')[0],
+        q.targetName ??
+        q.front ??
+        q.options?.find((o) => o.id === q.correct)?.label ??
+        q.prompt.split('\n')[0],
       skill: q.skill,
       contentVersion: s.releaseId,
       explanation: scored.skipped

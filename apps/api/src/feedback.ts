@@ -58,6 +58,7 @@ export const FEEDBACK_SERVER_KEYS = ['targetId', 'itemLabel'] as const;
 export interface LabelledQuestion {
   type: string;
   targetId: string;
+  targetName?: string;
   front?: string;
   prompt: string;
   options?: { id: string; label: string }[];
@@ -72,5 +73,5 @@ export interface LabelledQuestion {
 export function itemLabelOf(q: LabelledQuestion): string {
   const firstLine = q.prompt.split('\n')[0];
   if (q.type === 'hs') return firstLine;
-  return q.front ?? q.options?.find((o) => o.id === q.correct)?.label ?? firstLine;
+  return q.targetName ?? q.front ?? q.options?.find((o) => o.id === q.correct)?.label ?? firstLine;
 }

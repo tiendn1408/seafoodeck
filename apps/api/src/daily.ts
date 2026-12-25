@@ -87,11 +87,13 @@ const dayNumber = (key: string) => Math.floor(Date.parse(key + 'T00:00:00Z') / D
 /** Three quests at most: slot 1 by due items, slots 2-3 rotate by day over what the deck supports. */
 export function planQuests(
   day: string,
-  has: { due: number; hsCases: number; imageSpecies: number },
+  has: { due: number; hsCases: number; quizQuestions: number },
 ): QuestCode[] {
   const plan: QuestCode[] = [has.due >= 5 ? 'review5' : 'correct15'];
   const pool = (['twoGames', 'goodRound', 'hs3'] as const).filter(
-    (c) => !(c === 'hs3' && has.hsCases < 3) && !(c === 'goodRound' && has.imageSpecies < 8),
+    (c) =>
+      !(c === 'hs3' && has.hsCases < 3) &&
+      !(c === 'goodRound' && has.quizQuestions < TARGETS.goodRound),
   );
   const start = ((dayNumber(day) % pool.length) + pool.length) % pool.length;
   for (let k = 0; k < Math.min(2, pool.length); k++) plan.push(pool[(start + k) % pool.length]!);
