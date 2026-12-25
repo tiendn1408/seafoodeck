@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { Pause, Timer, TimerOff } from 'lucide-react';
 import { api, ApiError, type Game, type Score } from '../../pilot/api';
 import { stopAudio } from '../../pilot/Media';
+import { useRoundGain } from '../daily/useRoundGain';
 import { ErrorNote } from '../ErrorNote';
 import { setFeedbackContext, useFeedbackOpen } from '../feedbackContext';
 import { FloatRope, type RopeFloat } from '../FloatRope';
@@ -252,6 +253,7 @@ function SessionStudy({ game, userKind, onChange, onRetry, pending }: StudyProps
     game.id,
     userKind === 'student' && restored && !q && !saving && !failures.length,
   );
+  const gain = useRoundGain(game, userKind === 'student');
   const timeNotice =
     timedOut || game.questions.some((x) => x.result?.explanation?.startsWith('Hết giờ'));
 
@@ -310,6 +312,7 @@ function SessionStudy({ game, userKind, onChange, onRetry, pending }: StudyProps
             pending={pending}
             bestCombo={combo.best}
             timedOut={timeNotice}
+            gain={gain}
           />
         </div>
       </>

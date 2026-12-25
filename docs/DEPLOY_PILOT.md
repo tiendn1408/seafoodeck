@@ -170,6 +170,16 @@ Backup trước, và diễn tập trên bản sao DB trước khi chạy trên V
 - Giới hạn nằm trong bộ nhớ API (khởi động lại là xóa): mỗi IP 40 yêu cầu gửi mã mỗi giờ (đủ cho một lớp dùng chung wifi), mỗi email 5 thư mỗi giờ, 90 lần nhập mã mỗi giờ mỗi IP, cùng trần `SIGNUP_DAILY_CAP` mỗi ngày.
 - `MAIL_TRANSPORT=capture` chỉ để thử trên máy local: nó in cả mã đăng nhập vào log API; không dùng trên máy dùng chung.
 
+## Bản điểm, cấp và mục tiêu ngày (có migration)
+
+Bản này có migration `202612250001_daily_goal`, chỉ cộng thêm: cột điểm tốc độ trong `LearningAttempt`, cột mục tiêu ngày trong `User`, bảng `DailyMark`. Đổi ảnh API và web học viên; nếu phát hành ảnh Studio cùng đợt thì đổi như thường lệ.
+
+1. Backup DB và object như mục "Những lần nâng cấp tiếp theo".
+2. Chạy `migrate` **trước** khi lên API mới và chờ thoát mã 0. Dừng lại nếu lỗi: API mới đọc các cột này ở mọi câu trả lời, nên không chạy được trên DB chưa migrate.
+3. Lên API, chờ healthy, rồi lên web học viên. Web mới gặp API cũ thì chỉ ẩn các phần điểm và mục tiêu.
+
+**Quay lại:** chỉ trả ảnh web học viên rồi ảnh API về digest cũ. Không gỡ migration và không phục hồi DB: API cũ chạy bình thường trên schema mới. Câu trả lời lưu trong lúc chạy API cũ vẫn có điểm cơ bản khi lên lại bản mới, chỉ thiếu điểm tốc độ.
+
 ## Backup và phục hồi
 
 Script backup xuất SQL, manifest object và bytes kèm SHA-256, image refs. Secrets/config phải lưu riêng cùng snapshot, vì dump không chứa khóa S3 hay env. Phục hồi vào project/volume mới: khởi động db/storage; `psql` SQL vào DB trống trước khi chạy migration; chạy `node dist/objects.js restore` trong API image với `BACKUP_DIR` trỏ thư mục backup đã bind mount; migrate, bootstrap nếu cần, up API/web. So sánh item count/release, manifest SHA-256, đọc ảnh qua signed URL và chơi thử. Không mở bản backup ra internet.

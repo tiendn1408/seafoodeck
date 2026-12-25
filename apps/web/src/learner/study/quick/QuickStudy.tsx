@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pause, Timer, TimerOff } from 'lucide-react';
 import { api, type Game } from '../../../pilot/api';
 import { stopAudio } from '../../../pilot/Media';
+import { useRoundGain } from '../../daily/useRoundGain';
 import { FloatRope, type RopeFloat } from '../../FloatRope';
 import { installSoundUnlock } from '../../sound/sfx';
 import { SoundControl } from '../../sound/SoundControl';
@@ -98,6 +99,7 @@ export function QuickStudy({
   // Results restored after a reload carry no review rows: a student's summary asks for the days.
   const restored = questions.some((x) => x.result && !x.result.progress?.length);
   const server = useSessionSummary(game.id, userKind === 'student' && restored && !q && !retrying);
+  const gain = useRoundGain(game, userKind === 'student');
 
   async function refresh(id: string) {
     const view = await api<Game>('/learning/sessions/' + game.id);
@@ -142,6 +144,7 @@ export function QuickStudy({
           onRetry={onRetry}
           pending={pending}
           bestCombo={combo.best}
+          gain={gain}
           quick={{
             points: totalPoints(questions),
             onReplay: () => onReplay(replayKind(game)),

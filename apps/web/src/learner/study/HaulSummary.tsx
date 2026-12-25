@@ -2,6 +2,8 @@ import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { RotateCcw } from 'lucide-react';
 import type { Game, ProgressEntry, SessionSummaryResponse } from '../../pilot/api';
 import { SignedImage } from '../../pilot/Media';
+import { RoundGain } from '../daily/RoundGain';
+import type { RoundGainState } from '../daily/useRoundGain';
 import { playSfx } from '../sound/sfx';
 import { MissingPhoto } from '../MissingPhoto';
 import { coverPhoto } from '../SpeciesCover';
@@ -78,6 +80,7 @@ export function Summary({
   pending,
   bestCombo = 0,
   timedOut = false,
+  gain = null,
   quick,
 }: {
   game: Game;
@@ -96,6 +99,8 @@ export function Summary({
   bestCombo?: number;
   /** The image-mode clock ran out in this session: say why the open questions count as wrong. */
   timedOut?: boolean;
+  /** What the round earned (account students only). */
+  gain?: RoundGainState;
   /** A quick round: its score, a replay instead of the review of misses, and the question list. */
   quick?: { points: number; onReplay: () => void; review: ReactNode };
 }) {
@@ -173,7 +178,7 @@ export function Summary({
       <h2 className="haul-heading">Tổng kết lượt học</h2>
       <dl className="haul-figures">
         <div>
-          <dt>Câu đã trả lời</dt>
+          <dt>Câu được chấm</dt>
           <dd>{answered.length}</dd>
         </div>
         <div>
@@ -189,6 +194,7 @@ export function Summary({
           <dd>{skipped.length}</dd>
         </div>
       </dl>
+      <RoundGain gain={gain} />
       {bestCombo >= 2 && <p className="haul-combo">Combo cao nhất: ×{bestCombo}</p>}
       {!quick && (
         <p className="haul-fineprint">

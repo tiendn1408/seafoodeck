@@ -135,6 +135,9 @@ describe('ManagerLearnerDetail', () => {
     expect(host.querySelector('.review-action button')).toBeNull();
     expect(host.querySelector('a[href="#library"]')).toBeNull();
     expect(host.querySelector('a[href="#home"]')).toBeNull();
+    // Points, level and the daily figures are the learner's own.
+    expect(host.querySelector('.level-board, .week-bars')).toBeNull();
+    expect(host.textContent).not.toMatch(/7 ngày gần nhất|điểm/);
   });
 
   it('only reads /manager/learners/<id>... and the catalogue: no /me, no writes', async () => {
@@ -189,7 +192,7 @@ describe('ManagerLearnerDetail', () => {
     await tick();
     await tick();
     expect(host.querySelector('h1')?.textContent).toBe('Học viên: Lan Nguyễn');
-    expect(host.textContent).toContain('Câu đã trả lời11');
+    expect(host.textContent).toContain('Câu được chấm11');
     let release: () => void = () => {};
     routes['GET /manager/learners/binh/progress'] = () =>
       new Promise<Response>((res) => {
@@ -198,17 +201,17 @@ describe('ManagerLearnerDetail', () => {
     act(() => go('binh'));
     await tick();
     expect(host.textContent).not.toContain('Lan Nguyễn');
-    expect(host.textContent).not.toContain('Câu đã trả lời11');
+    expect(host.textContent).not.toContain('Câu được chấm11');
     expect(host.textContent).not.toContain('10 loài đầu tiên');
     release();
     await tick();
     expect(host.querySelector('h1')?.textContent).toBe('Học viên: binh');
-    expect(host.textContent).toContain('Câu đã trả lời77');
+    expect(host.textContent).toContain('Câu được chấm77');
     // Back to the first learner: its own cache entry, not the second one's.
     act(() => go('lan'));
     await tick();
     await tick();
-    expect(host.textContent).toContain('Câu đã trả lời11');
-    expect(host.textContent).not.toContain('Câu đã trả lời77');
+    expect(host.textContent).toContain('Câu được chấm11');
+    expect(host.textContent).not.toContain('Câu được chấm77');
   });
 });

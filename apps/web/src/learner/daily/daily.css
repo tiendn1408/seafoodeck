@@ -185,3 +185,195 @@
 .today > * {
   max-width: 36rem;
 }
+
+/* ---------- Round summary (ice): what the round earned ---------- */
+.round-gain {
+  --line: 1.875rem;
+  margin-top: var(--space-5);
+  color: var(--ice-ink);
+}
+/* Still loading when the summary opened: points, bar and the most lines a round can earn (goal,
+   three quests, level). Kept once loaded, so the actions below never move. */
+.round-gain[data-reserved] {
+  min-height: calc(1.75rem + var(--space-2) + 26px + var(--space-3) + 5 * var(--line));
+}
+/* Where the bar and the two longest quests take a second line. */
+@media (max-width: 359px) {
+  .round-gain[data-reserved] {
+    min-height: calc(1.75rem + var(--space-2) + 48px + var(--space-3) + 5 * var(--line) + 1.5rem);
+  }
+}
+/* Quiet stand-in for the points line. */
+.round-gain-wait {
+  display: block;
+  width: 11rem;
+  height: 1.75rem;
+  border-radius: var(--radius-sm);
+  background: var(--ice-raised);
+}
+.round-gain-body:not([data-live]) {
+  visibility: hidden;
+}
+.round-gain-points {
+  margin: 0 0 var(--space-2);
+  line-height: 1.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.round-gain-points strong {
+  font-size: var(--text-lg);
+  font-weight: 800;
+}
+.round-gain ul {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.round-gain li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--line);
+  font-weight: 700;
+  line-height: 1.25;
+}
+.round-gain li strong {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+/* Each reward carries a small buoy: teal, and salmon for a new level. */
+.round-gain li svg {
+  flex: none;
+  padding: 4px;
+  border-radius: 50%;
+  background: var(--ice-buoy);
+  color: var(--ice-cap);
+  stroke-width: 3;
+}
+.round-gain li[data-level] {
+  font-weight: 800;
+}
+.round-gain li[data-level] svg {
+  background: var(--action);
+  color: var(--action-ink);
+}
+/* A new level surfaces like a float: one bob and one ripple. */
+.round-gain [data-level] svg {
+  animation: level-up 800ms var(--ease-out) 1 both;
+}
+@keyframes level-up {
+  0% {
+    transform: translateY(10px) scale(0.6);
+    box-shadow: 0 0 0 0 var(--action);
+  }
+  45% {
+    transform: translateY(-4px) scale(1.15);
+  }
+  100% {
+    transform: none;
+    box-shadow: 0 0 0 14px transparent;
+  }
+}
+
+/* ---------- Progress (ice): level and the last seven days ---------- */
+.level-board {
+  display: grid;
+  gap: var(--space-7);
+  margin-bottom: var(--space-6);
+}
+/* The board's own height while it loads, so the skills below stay put. */
+.level-board[aria-hidden='true'] {
+  min-height: 31rem;
+}
+.level-now {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  margin: 0 0 var(--space-3);
+}
+.level-now strong {
+  font-size: var(--text-2xl);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+.level-now span,
+.level-next {
+  color: var(--ice-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.level-next {
+  margin: var(--space-2) 0 0;
+}
+.level-card .ice-gauge {
+  display: block;
+}
+.week-bars {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+.week-bars li {
+  position: relative;
+  text-align: center;
+}
+.week-plot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  height: 128px;
+  border-bottom: 1px solid var(--ice-line);
+}
+.week-plot b {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.week-bar {
+  width: 22px;
+  height: calc(var(--fill) * 100px);
+  border-radius: 4px 4px 0 0;
+  background: var(--ice-focus);
+}
+.week-day {
+  display: block;
+  padding-top: var(--space-2);
+  color: var(--ice-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.week-day strong {
+  display: block;
+  color: var(--ice-ink);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+@media (min-width: 900px) {
+  .ice-panel.level-board {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    column-gap: clamp(var(--space-8), 6vw, 96px);
+    padding: var(--space-7) var(--space-8);
+  }
+  .level-board[aria-hidden='true'] {
+    min-height: 21.5rem;
+  }
+  .week {
+    padding-left: clamp(var(--space-7), 4vw, var(--space-9));
+    border-left: 1px solid var(--ice-line);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .round-gain [data-level] svg {
+    animation: none;
+  }
+}

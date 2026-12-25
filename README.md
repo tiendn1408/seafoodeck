@@ -27,7 +27,7 @@ Swagger (`/api/v1/docs`, `/api/v1/openapi.json`) mặc định tắt: API chỉ 
 
 ## Tài khoản học viên (phase 2.5a, API; giao diện từ 2.5b/2.5c)
 
-Quản trị tạo tài khoản `student` (mật khẩu ≥ 8 ký tự) hoặc `manager` ở màn Người dùng của Studio (`#admin/users` trên host Studio, có nhập CSV hàng loạt; từ 2.5e các route này không còn ở host học viên) hoặc qua `POST /api/v1/admin/users`, có thể bật `mustChangePassword`. Tên đăng nhập không phân biệt hoa/thường. Manager xem bảng học viên ở `#manager` (host Studio). Với `student`, mỗi lượt chấm ghi nhật ký và lịch ôn trên server (`/me/home`, `/me/review`, `/me/progress`, `/me/mastery`); học viên mã mời không đổi. Từ 2.5b trình duyệt dùng các route này (xem mục dưới). Dựng lại lịch ôn từ nhật ký (chỉ in số lượng):
+Quản trị tạo tài khoản `student` (mật khẩu ≥ 8 ký tự) hoặc `manager` ở màn Người dùng của Studio (`#admin/users` trên host Studio, có nhập CSV hàng loạt; từ 2.5e các route này không còn ở host học viên) hoặc qua `POST /api/v1/admin/users`, có thể bật `mustChangePassword`. Tên đăng nhập không phân biệt hoa/thường. Manager xem bảng học viên ở `#manager` (host Studio). Với `student`, mỗi lượt chấm ghi nhật ký và lịch ôn trên server (`/me/home`, `/me/review`, `/me/progress`, `/me/mastery`, `/me/daily`); học viên mã mời không đổi. Từ 2.5b trình duyệt dùng các route này (xem mục dưới). Dựng lại lịch ôn từ nhật ký (chỉ in số lượng):
 
 ```sh
 docker compose --env-file .local/pilot.env run --rm --no-deps api node dist/rebuild-progress.js
@@ -81,6 +81,17 @@ Ba chế độ này chơi theo lượt tối đa 10 câu (ít nhất 3), mỗi c
 - **Tổng kết:** tổng điểm, tỷ lệ đúng lần đầu, combo cao nhất, và "Xem lại từng câu" có đáp án, ghi chú, nguồn ảnh. Câu sai được lên lịch ôn; câu chỉ bị hết giờ ghi "Hết giờ · chưa lên lịch ôn". "Chơi lại" mở lượt mới cùng chế độ và cùng loại tên.
 
 **Phiên mở trước khi cập nhật** (sống tối đa 120 phút) giữ màn cũ và quỹ giờ chung cho cả phiên: 15 giây mỗi câu gộp lại, hiện dạng `mm:ss`; hết quỹ thì các câu chưa làm tính là chưa chính xác.
+
+## Điểm, cấp, mục tiêu ngày và thưởng thêm
+
+Chỉ có ở tài khoản học viên và chỉ người đó thấy: người học thử bằng mã mời không có, Studio và báo cáo lớp không hiện. Điểm không ảnh hưởng lịch ôn, mức nhớ, chuỗi ngày hay huy hiệu, và không bao giờ bị trừ.
+
+- **Điểm:** 10 điểm mỗi câu đúng ở mọi kiểu bài (Ghép tên tính từng cặp, HS tính theo hồ sơ), cộng điểm tốc độ 0–9 ở lượt chơi nhanh. Flashcard 5 điểm mỗi thẻ đã chấm, nhớ hay chưa nhớ như nhau. Sai, bỏ qua, hết giờ và phần "Làm lại câu sai" được 0. Tổng điểm luôn cộng lại từ nhật ký học, nên các câu đã làm trước bản này cũng có điểm (trừ điểm tốc độ, vì trước đây không lưu).
+- **Cấp:** Tập sự 0, Thuyền viên 500, Thủy thủ trưởng 2.000, Thuyền phó 6.000, Thuyền trưởng 15.000 điểm.
+- **Mục tiêu ngày:** 10 câu (mặc định), 20 hoặc 30, đổi ở trang Tài khoản. Đếm mọi câu đã trả lời trong ngày theo giờ Việt Nam, đúng hay sai, gồm cả thẻ flashcard và từng cặp ghép; bỏ qua và hết giờ không tính. Đạt mục tiêu không cộng điểm. Chuỗi ngày vẫn chỉ cần 1 câu.
+- **Thưởng thêm hôm nay:** tối đa 3 nhiệm vụ tùy chọn mỗi ngày, mỗi nhiệm vụ xong tự cộng 30 điểm. Danh sách chốt ở câu trả lời đầu tiên trong ngày; không làm cũng không mất gì.
+- **Hiện ở đâu:** khối "Hôm nay" ở Trang chủ; tổng kết của mọi kiểu bài (điểm của lượt, tổng điểm, mục tiêu, nhiệm vụ và cấp mới đạt trong lượt đó); Tiến độ (cấp và 7 ngày gần nhất).
+- **"Câu được chấm"** ở tổng kết và Tiến độ là số khác: chỉ câu máy chấm, không gồm thẻ flashcard tự đánh giá.
 
 ## Câu HS nhiều bước
 

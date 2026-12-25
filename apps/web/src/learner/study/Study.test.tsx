@@ -214,7 +214,10 @@ describe('Study self-rated cards', () => {
     expect(host.querySelector('#haul-title')?.textContent).toBe('1 / 1 loài vào lưới');
     expect(host.querySelectorAll('.haul-row')).toHaveLength(1);
     expect(host.querySelector('.haul-note')?.textContent).toContain('ôn lại sau 3 ngày');
-    expect(calls.filter((c) => c.includes('/summary') || c.includes('/me'))).toEqual([]);
+    // The days came with the answers; only what the round earned is asked for.
+    expect(calls.filter((c) => c.includes('/summary') || c.includes('/me'))).toEqual([
+      'GET /me/daily?session=g1',
+    ]);
   });
 
   it('pause and return keeps the days, the pending save and its queue', async () => {

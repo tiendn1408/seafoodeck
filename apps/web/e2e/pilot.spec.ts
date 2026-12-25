@@ -1,7 +1,7 @@
 // Learner app on the learner origin (projects `desktop` and `mobile`). Staff, manager and admin
 // flows live in studio.spec.ts and run against the Studio origin.
 import { test, expect, type BrowserContextOptions, type Page } from '@playwright/test';
-import type { Game } from '../src/pilot/api';
+import type { Game, MeDaily } from '../src/pilot/api';
 import {
   LEARNER,
   STUDIO,
@@ -24,6 +24,7 @@ const QA_ACCOUNTS = {
   student: { role: 'student' },
   second: { role: 'student' },
   persist: { role: 'student' },
+  gain: { role: 'student' },
   must: { role: 'student', must: true },
 };
 let users: Record<keyof typeof QA_ACCOUNTS, QaUser>;
@@ -361,11 +362,11 @@ test('invite code through "Học thử bằng mã mời" opens the reduced trial
   // Account-only routes fall back to Home.
   await page.goto('/#progress');
   await expect(page).toHaveURL(/#home$/);
-  // The trial still learns.
+  // The trial still learns, and its summary has no points, level or goal.
   await start(page, 'Flashcard tên loài');
-  await page.getByRole('button', { name: 'Chạm để lật thẻ' }).click();
-  await page.getByRole('button', { name: 'Đã nhớ', exact: true }).click();
-  await expect(page.getByText('Đã lưu tự đánh giá', { exact: true })).toBeVisible();
+  await rateAll(page);
+  await expect(page.locator('.haul-figures')).toBeVisible();
+  await expect(page.locator('.round-gain, .goal-bar')).toHaveCount(0);
   await page.goto('/#library');
   await expect(page.locator('.library-card').first()).toBeVisible();
   expect(meRequests).toEqual([]);
@@ -479,10 +480,32 @@ test('logging out and in as another student never shows the first student’s da
   await expect(page.getByText('Chưa có phiên nào.', { exact: false })).toBeVisible();
   await expect(page.locator('.progress-sessions-list')).toHaveCount(0);
   await expect(figure('Thẻ tự đánh giá')).toHaveText('0');
-  await expect(figure('Câu đã trả lời')).toHaveText('0');
+  await expect(figure('Câu được chấm')).toHaveText('0');
   await expect(figure('Loài đã vào lịch')).toHaveText(/^0 \//);
   await page.goto('/#review');
   await expect(page.getByRole('heading', { name: 'Chưa có mục ôn tập' })).toBeVisible();
+});
+
+test('a round shows what it earned; Home and Progress then agree with it', async ({ page }) => {
+  await login(page, users.gain);
+  await expect(page.locator('.goal-bar')).toContainText('Hôm nay 0/10 câu');
+  const game = await start(page, 'Flashcard tên loài');
+  await rateAll(page);
+  // 5 points per rated card, whatever the rating; this is the account's first round.
+  const cards = game.questions.length,
+    points = 5 * cards;
+  const gain = page.locator('.round-gain');
+  await expect(gain.locator('.round-gain-points')).toHaveText(`+${points} điểm · tổng ${points}`);
+  await expect(gain.locator('.goal-bar')).toContainText(`Hôm nay ${cards}/10 câu`);
+  await page.reload();
+  await expect(gain.locator('.round-gain-points')).toHaveText(`+${points} điểm · tổng ${points}`);
+  expect(await me<MeDaily>(page, 'daily')).toMatchObject({ points, answeredToday: cards });
+  await page.getByRole('link', { name: 'Về học tập', exact: true }).click();
+  await expect(page.locator('.today-level')).toHaveText(`Tập sự · ${points} điểm`);
+  await expect(page.locator('.goal-bar')).toContainText(`Hôm nay ${cards}/10 câu`);
+  await page.getByRole('link', { name: 'Tiến độ', exact: true }).click();
+  await expect(page.locator('.level-card')).toContainText(`còn ${500 - points} điểm`);
+  await expect(page.locator('.week-bars li').last()).toContainText(`${cards} câu`);
 });
 
 // ---------------------------------------------------------------------------------------------

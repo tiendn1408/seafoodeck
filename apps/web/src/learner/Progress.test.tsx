@@ -3,7 +3,7 @@ import { act } from 'react';
 import { Progress } from './Progress';
 import { clearMe } from './meStore';
 import { button, mount, unmountAll } from './testDom';
-import type { CatalogOverview, MeMastery, MeProgress } from '../pilot/api';
+import type { CatalogOverview, MeDaily, MeMastery, MeProgress } from '../pilot/api';
 
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status }));
@@ -64,6 +64,14 @@ const progress: MeProgress = {
   },
   figures: { answered: 12, firstTryPercent: 67, selfRated: 5 },
 };
+const daily: MeDaily = {
+  goal: 10,
+  answeredToday: 7,
+  points: 1240,
+  level: { name: 'Thuyền viên', from: 500, next: { name: 'Thủy thủ trưởng', from: 2000 } },
+  days: [19, 20, 21, 22, 23, 24, 25].map((d) => ({ day: `2026-12-${d}`, answered: d - 18 })),
+  quests: [],
+};
 
 let routes: Record<string, () => Promise<Response>>;
 let calls: string[];
@@ -74,6 +82,7 @@ beforeEach(() => {
     'GET /catalog/overview': () => json(overview),
     'GET /me/mastery': () => json(mastery),
     'GET /me/progress': () => json(progress),
+    'GET /me/daily': () => json(daily),
   };
   vi.stubGlobal(
     'fetch',
@@ -103,7 +112,7 @@ describe('Progress from /me/progress', () => {
     const host = await show();
     const figures = host.querySelector('.progress-figures')!;
     expect(figures.textContent).toBe(
-      'Loài đã vào lịch2 / 3Câu đã trả lời12Đúng lần đầu67%Thẻ tự đánh giá5',
+      'Loài đã vào lịch2 / 3Câu được chấm12Đúng lần đầu67%Thẻ tự đánh giá5',
     );
     const skills = host.querySelectorAll('.progress-skills li');
     expect(skills).toHaveLength(4);
@@ -164,10 +173,32 @@ describe('Progress from /me/progress', () => {
     await show();
     expect([...new Set(calls)].sort()).toEqual([
       'GET /catalog/overview',
+      'GET /me/daily',
       'GET /me/mastery',
       'GET /me/progress',
     ]);
     expect(getItem).not.toHaveBeenCalled();
+  });
+
+  it('shows the level and the last seven days', async () => {
+    const host = await show();
+    const board = host.querySelector('.level-board')!;
+    expect(board.textContent).toContain('Thuyền viên');
+    expect(board.textContent).toContain('còn 760 điểm');
+    expect(board.querySelectorAll('.week-bars li')).toHaveLength(7);
+    expect(board.textContent).toContain('T6 25/12: 7 câu');
+  });
+
+  it('holds the place of the level board while it loads and drops it on failure', async () => {
+    let fail!: (r: Response) => void;
+    routes['GET /me/daily'] = () => new Promise((r) => (fail = r));
+    const host = await show();
+    expect(host.querySelector('.level-board')!.getAttribute('aria-hidden')).toBe('true');
+    fail(new Response('{"message":"hỏng"}', { status: 500 }));
+    await tick();
+    expect(host.querySelector('.level-board')).toBeNull();
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.textContent).toContain('Bốn kỹ năng');
   });
 
   it('shows the empty history and a loading state before data', async () => {
@@ -207,6 +238,8 @@ describe('Progress with a custom source, read-only', () => {
       'GET /manager/learners/x/mastery',
       'GET /manager/learners/x/progress',
     ]);
+    expect(host.querySelector('.level-board, .week-bars')).toBeNull();
+    expect(host.textContent).not.toMatch(/7 ngày gần nhất|điểm/);
     expect(host.textContent).toContain('Thành tích');
     expect(host.textContent).toContain('10 phiên ôn');
     expect(host.querySelector('h1')).toBeNull();

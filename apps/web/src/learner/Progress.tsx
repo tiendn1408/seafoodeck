@@ -1,9 +1,12 @@
 import type { CSSProperties, ReactNode } from 'react';
-import type { MeMastery, MeProgress, MeSessionRow } from '../pilot/api';
+import type { MeDaily, MeMastery, MeProgress, MeSessionRow } from '../pilot/api';
 import { Achievements, modeLabel, vnDateTime } from './Achievements';
 import { ErrorNote } from './ErrorNote';
+import { Gauge } from './Gauge';
 import { MasteryScales, type MasteryLevel } from './MasteryScales';
 import { SpeciesCard } from './SpeciesCard';
+import { LevelCard } from './daily/LevelCard';
+import { WeekBars } from './daily/WeekBars';
 import { groupTone, type GroupKey } from './groups';
 import { ME_SOURCE, useMe, type LearnerSource } from './meStore';
 import { SKILL_COUNT_NOTE } from './skillLabel';
@@ -24,20 +27,6 @@ const skillColor: Record<string, string> = {
 };
 
 const GROUPS: GroupKey[] = ['fish', 'crustacean', 'mollusc', 'other', 'none'];
-
-/** A skill as a short rope: the hauled-in length in the skill colour, a buoy marks how far. */
-function Gauge({ value, color }: { value: number; color: string }) {
-  return (
-    <span
-      className="ice-gauge"
-      aria-hidden="true"
-      style={{ '--fill': value, '--bar': color } as CSSProperties}
-    >
-      <i />
-      <b />
-    </span>
-  );
-}
 
 /** The last few sessions: one line each, the first-try share as a short rope. */
 function History({ rows, readOnly }: { rows: MeSessionRow[]; readOnly: boolean }) {
@@ -109,7 +98,8 @@ function Floats({ entries }: { entries: Entry[] }) {
 /**
  * Progress on the ice surface, all from the server: the four skills, how many species sit at
  * each memory milestone (`/me/progress`), each species' own level (`/me/mastery`, names from
- * the catalogue overview), achievements and the latest sessions.
+ * the catalogue overview), achievements and the latest sessions. The learner's own page also has
+ * the level and the last seven days (`/me/daily`).
  */
 export function Progress({
   userId,
@@ -124,6 +114,8 @@ export function Progress({
   const { overview } = useOverview(ignoreVersion);
   const progress = useMe<MeProgress>(source.progress, userId);
   const levels = useMe<MeMastery>(source.mastery, userId).data;
+  // Points, level and the daily figures belong to the learner alone: never asked for anyone else.
+  const daily = useMe<MeDaily>('/me/daily', readOnly ? undefined : userId);
   const data = progress.data;
   const hero = (figures: ReactNode) => (
     <header className="ice-hero">
@@ -182,7 +174,7 @@ export function Progress({
             </dd>
           </div>
           <div>
-            <dt>Câu đã trả lời</dt>
+            <dt>Câu được chấm</dt>
             <dd>{figures.answered}</dd>
           </div>
           <div>
@@ -196,6 +188,14 @@ export function Progress({
         </dl>,
       )}
       {progress.error && <ErrorNote message={progress.error} retry={progress.refresh} />}
+      {daily.data ? (
+        <div className="ice-panel level-board">
+          <LevelCard points={daily.data.points} level={daily.data.level} />
+          <WeekBars days={daily.data.days} />
+        </div>
+      ) : (
+        !readOnly && !daily.error && <div className="ice-panel level-board" aria-hidden="true" />
+      )}
       <div className="ice-panel progress-board">
         <section className="progress-skills-col" aria-labelledby="progress-skills">
           <h2 id="progress-skills" className="ice-h2">
