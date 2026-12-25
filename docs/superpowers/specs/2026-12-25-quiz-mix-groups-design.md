@@ -109,7 +109,7 @@ Học loài nào?
 - Học thử bằng mã mời chơi được, không có lịch ôn. Studio không đổi.
 - Đáp án không có trong dữ liệu gửi xuống trước khi trả lời. Từ 320 px, vùng chạm 44 px, bàn phím, trình đọc màn hình (tên nước ngoài có gắn ngôn ngữ), tắt chuyển động.
 
-## Đề xuất cần chủ dự án xem
+## Đề xuất đã được chủ dự án duyệt ngày 25/12
 
 1. Có câu nhìn hình chọn tên khoa học, không chỉ Anh và Nhật.
 2. Câu hỏi bằng tên và câu nhìn hình chọn tên nước ngoài ghi vào lịch ôn của Ghép tên. Nhìn nhầm hình ở dạng sau cũng làm tên đó phải ôn lại từ đầu.
