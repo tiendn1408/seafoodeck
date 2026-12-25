@@ -45,6 +45,7 @@ import {
 import { afterAnswer, clipUserAgent } from './session-log';
 import { shuffled } from './shuffle';
 import { distinctNames } from './distinct';
+import { OPTION_COUNT, QUICK_ROUND_MAX, ROUND_MAX, ROUND_MIN } from './rounds';
 import {
   allSolved,
   applyPick,
@@ -60,7 +61,7 @@ import {
   type PrivateBoard,
   type ReviewBoard,
 } from './match-board';
-export { distinctNames, shuffled };
+export { distinctNames, shuffled, OPTION_COUNT, QUICK_ROUND_MAX, ROUND_MAX, ROUND_MIN };
 type Option = { id: string; label: string };
 /** A guide step in a question's private JSON; `picked` is the learner's first, final pick. */
 export interface PrivateStep {
@@ -223,12 +224,6 @@ export function canonical(value: unknown): string {
     );
   return JSON.stringify(value);
 }
-/** Rounds hold up to ROUND_MAX questions/pairs when data allows, never fewer than ROUND_MIN. */
-export const ROUND_MAX = 5;
-export const ROUND_MIN = 3;
-/** A learner's own image, lookalike or listening round: up to 10 questions of 4 options. */
-export const QUICK_ROUND_MAX = 10;
-export const OPTION_COUNT = 4;
 const QUICK_MODES = ['image', 'lookalike', 'listening'];
 /** When a stored attempt was answered (server clock), or null while the question is open. */
 const answeredAt = (attempt: { result: unknown; createdAt?: Date } | null): Date | null => {

@@ -8,6 +8,7 @@ import { Prisma, type AuthSession } from './generated/prisma/client';
 import { parse } from 'csv-parse/sync';
 import { Db } from './db';
 import { alternateNameIdsSql, ungroupedIdsSql } from './search-sql';
+import { GROUPS, type Group } from './groups';
 import { hash } from './security';
 import { validateHs, type HsData } from './hs';
 import { EXTERNAL_ID_PATTERN } from './import-state';
@@ -50,7 +51,7 @@ export interface ItemData {
   identification: string;
   note: string;
   pronunciation: Partial<Record<Kind, string>>;
-  taxonomicGroup?: 'fish' | 'crustacean' | 'mollusc' | 'other';
+  taxonomicGroup?: Group;
   family?: string;
   familyVi?: string;
   enAliases?: string[];
@@ -89,7 +90,6 @@ export const extendedKeys: readonly string[] = [
   'confusableWith',
   'provenance',
 ];
-const taxonomicGroups = ['fish', 'crustacean', 'mollusc', 'other'];
 const rarities = ['common', 'uncommon', 'rare', 'legendary'];
 const text = (v: unknown) => typeof v === 'string' && v.length <= 3000;
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -99,8 +99,7 @@ function validateExtended(row: Record<string, unknown>) {
     throw new BadRequestException(`Sai ${key}.`);
   };
   const has = (key: string) => key in row;
-  if (has('taxonomicGroup') && !taxonomicGroups.includes(row.taxonomicGroup as string))
-    bad('taxonomicGroup');
+  if (has('taxonomicGroup') && !GROUPS.includes(row.taxonomicGroup as Group)) bad('taxonomicGroup');
   if (has('rarity') && !rarities.includes(row.rarity as string)) bad('rarity');
   for (const key of ['family', 'familyVi']) if (has(key) && !text(row[key])) bad(key);
   for (const key of ['jaKanji', 'jaTrade', 'tradeRestriction'])
