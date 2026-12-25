@@ -109,6 +109,9 @@ export function citesOf(data: unknown): Cites | null {
     ...(note ? { note } : {}),
   };
 }
+/** Codes and CITES of an unapproved revision are for internal releases only. */
+export const showsTrade = (row: { status: string }, internal: boolean): boolean =>
+  internal || row.status === 'approved';
 /** Whether there is anything to confirm, valid or not. */
 export const hasTrade = (data: unknown): boolean => {
   const { hsForms, cites } = stored(data);

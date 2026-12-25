@@ -29,6 +29,7 @@ const asset = (id: string, role: string) => ({
 });
 const row = {
   id: 'r1',
+  status: 'approved',
   data: item,
   names: [],
   media: [

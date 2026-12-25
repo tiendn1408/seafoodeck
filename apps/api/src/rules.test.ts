@@ -229,6 +229,7 @@ test('HS round includes its paired forms and missing facts; due review can targe
 test('learner DTO exposes names/taxonomy but never unsourced fields', () => {
   const dto = new Catalog(null as never).dto({
     id: 'r1',
+    status: 'approved',
     data: { ...item, ...extended },
     names: [],
     media: [],
@@ -241,9 +242,46 @@ test('learner DTO exposes names/taxonomy but never unsourced fields', () => {
   assert.ok(!/USD|đ\/kg|0306\.17/.test(JSON.stringify(dto)));
 });
 test('legacy item DTO has empty extended fields', () => {
-  const dto = new Catalog(null as never).dto({ id: 'r1', data: item, names: [], media: [] });
+  const dto = new Catalog(null as never).dto({
+    id: 'r1',
+    status: 'approved',
+    data: item,
+    names: [],
+    media: [],
+  });
   assert.equal(dto.family, null);
   assert.deepEqual(dto.enAliases, []);
+  assert.deepEqual([dto.hsForms, dto.cites, dto.tradeReviewed], [[], null, true]);
+});
+test('DTO: valid codes and CITES only, hidden while unapproved outside an internal release', () => {
+  const good = { form: 'Phi lê đông lạnh', hs6: '0304.87', source: 'HS 2022' };
+  const other = { ...good, hs6: '0304.89' };
+  const cites = { status: 'listed', appendix: 'II', source: 'EU', checkedAt: '2026-12-26' };
+  const dto = (status: string, internal: boolean, data: object) =>
+    new Catalog(null as never).dto(
+      { id: 'r1', status, data: { ...item, ...data } as never, names: [], media: [] },
+      false,
+      internal,
+    );
+  const stored = { hsForms: [good, { ...good, hs6: '030487' }, null, other], cites };
+  for (const [status, internal, reviewed] of [
+    ['approved', false, true],
+    ['approved', true, true],
+    ['draft', true, false],
+    ['review', true, false],
+  ] as const) {
+    const shown = dto(status, internal, stored);
+    // Rows that contradict each other are both shown.
+    assert.deepEqual(shown.hsForms, [good, other]);
+    assert.deepEqual(shown.cites, cites);
+    assert.equal(shown.tradeReviewed, reviewed);
+  }
+  for (const status of ['draft', 'review']) {
+    const hidden = dto(status, false, stored);
+    assert.deepEqual([hidden.hsForms, hidden.cites, hidden.tradeReviewed], [[], null, false]);
+  }
+  const broken = dto('approved', false, { hsForms: 'x', cites: { ...cites, appendix: 'IV' } });
+  assert.deepEqual([broken.hsForms, broken.cites], [[], null]);
 });
 
 const publicNames = ['vi', 'en', 'ja', 'scientific'].map((kind) => ({ kind, source: 'src' }));

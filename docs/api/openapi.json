@@ -2745,6 +2745,63 @@
           "pronunciation"
         ]
       },
+      "HsFormResponse": {
+        "type": "object",
+        "properties": {
+          "form": {
+            "type": "string",
+            "description": "Product form."
+          },
+          "hs6": {
+            "type": "string",
+            "example": "0304.87"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "form",
+          "hs6",
+          "source"
+        ]
+      },
+      "CitesResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "listed",
+              "not_listed"
+            ]
+          },
+          "appendix": {
+            "type": "string",
+            "enum": [
+              "I",
+              "II",
+              "III"
+            ],
+            "description": "Only when listed."
+          },
+          "source": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": "string",
+            "description": "YYYY-MM-DD"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "source",
+          "checkedAt"
+        ]
+      },
       "MediaResponse": {
         "type": "object",
         "properties": {
@@ -2828,6 +2885,27 @@
             "type": "string",
             "nullable": true
           },
+          "hsForms": {
+            "description": "HS codes by product form; empty while unapproved outside an internal release.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HsFormResponse"
+            }
+          },
+          "cites": {
+            "nullable": true,
+            "description": "Null when not checked, or unapproved outside an internal release.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CitesResponse"
+              }
+            ]
+          },
+          "tradeReviewed": {
+            "type": "boolean",
+            "description": "The revision is approved; otherwise its codes and CITES are drafts."
+          },
           "media": {
             "type": "array",
             "items": {
@@ -2844,6 +2922,9 @@
           "forms",
           "identification",
           "note",
+          "hsForms",
+          "cites",
+          "tradeReviewed",
           "media"
         ]
       },
@@ -3058,6 +3139,11 @@
             "type": "integer",
             "minimum": 0
           },
+          "codes": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Questions of an `hsform` round."
+          },
           "listening": {
             "$ref": "#/components/schemas/ListeningCountsResponse"
           }
@@ -3070,6 +3156,7 @@
           "quiz",
           "lookalike",
           "hs",
+          "codes",
           "listening"
         ]
       },
@@ -3152,7 +3239,8 @@
               "full",
               "review",
               "listening",
-              "quiz"
+              "quiz",
+              "hsform"
             ]
           },
           "kind": {
@@ -3354,6 +3442,31 @@
           "lang"
         ]
       },
+      "GoodsResponse": {
+        "type": "object",
+        "properties": {
+          "vi": {
+            "type": "string"
+          },
+          "scientific": {
+            "type": "string"
+          },
+          "form": {
+            "type": "string",
+            "description": "Product form."
+          },
+          "reviewed": {
+            "type": "boolean",
+            "description": "The code comes from an approved revision."
+          }
+        },
+        "required": [
+          "vi",
+          "scientific",
+          "form",
+          "reviewed"
+        ]
+      },
       "PointsResponse": {
         "type": "object",
         "properties": {
@@ -3480,6 +3593,13 @@
             },
             "description": "Quick rounds only, not skipped: secondary names by option id (en and ja; vi for listening; in a quiz every language but the one of the options)."
           },
+          "optionUses": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Questions of type `code` only, not skipped: by option id, a species and product form the code is for."
+          },
           "questionId": {
             "type": "string"
           },
@@ -3488,7 +3608,7 @@
           },
           "targetLabel": {
             "type": "string",
-            "description": "The Vietnamese name in a quiz; else the front, the right option or the prompt."
+            "description": "The Vietnamese name in a quiz, with the code after it in an hsform round; else the front, the right option or the prompt."
           },
           "skill": {
             "type": "string"
@@ -3680,7 +3800,7 @@
             ]
           },
           "quick": {
-            "description": "Quick rounds only (image, lookalike, listening, quiz): this question's own clock.",
+            "description": "Quick rounds only (image, lookalike, listening, quiz, hsform): this question's own clock.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/QuickResponse"
@@ -3713,8 +3833,17 @@
             ],
             "description": "Quiz questions only: language of the options."
           },
+          "goods": {
+            "description": "Questions of type `code` only: the goods to find the HS code of.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoodsResponse"
+              }
+            ]
+          },
           "unavailable": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "The photo or sound is gone; never for type `code`, whose photo is an extra."
           },
           "result": {
             "description": "Present only after this question was submitted.",

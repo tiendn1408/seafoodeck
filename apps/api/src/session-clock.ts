@@ -12,6 +12,7 @@
  * Quick rounds (image, lookalike, listening, quiz): each question has its own `QUICK_LIMIT_MS`, charged
  * from its `shownAt` (photo or asked name visible, or sound started) and never from another question. One never
  * reported shown is not on the clock: its answer is graded however late, without speed points.
+ * A round of HS codes (hsform) is a quick round that is never timed.
  */
 export const PER_QUESTION_MS = 15_000;
 /** Per question in a quick round (image, lookalike, listening, quiz), clocked one question at a time. */

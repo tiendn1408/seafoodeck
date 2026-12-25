@@ -14,6 +14,19 @@ export class MediaResponse {
   @ApiProperty({ nullable: true }) nameKind!: string | null;
   @ApiProperty() approved!: boolean;
 }
+export class HsFormResponse {
+  @ApiProperty({ description: 'Product form.' }) form!: string;
+  @ApiProperty({ example: '0304.87' }) hs6!: string;
+  @ApiProperty() source!: string;
+}
+export class CitesResponse {
+  @ApiProperty({ enum: ['listed', 'not_listed'] }) status!: 'listed' | 'not_listed';
+  @ApiProperty({ required: false, enum: ['I', 'II', 'III'], description: 'Only when listed.' })
+  appendix?: 'I' | 'II' | 'III';
+  @ApiProperty() source!: string;
+  @ApiProperty({ description: 'YYYY-MM-DD' }) checkedAt!: string;
+  @ApiProperty({ required: false }) note?: string;
+}
 export class CatalogItemResponse {
   @ApiProperty() revisionId!: string;
   @ApiProperty() externalId!: string;
@@ -29,6 +42,21 @@ export class CatalogItemResponse {
   @ApiProperty({ required: false, type: [String] }) enAliases!: string[];
   @ApiProperty({ required: false, nullable: true, type: String }) jaKanji!: string | null;
   @ApiProperty({ required: false, nullable: true, type: String }) jaTrade!: string | null;
+  @ApiProperty({
+    type: [HsFormResponse],
+    description: 'HS codes by product form; empty while unapproved outside an internal release.',
+  })
+  hsForms!: HsFormResponse[];
+  @ApiProperty({
+    type: CitesResponse,
+    nullable: true,
+    description: 'Null when not checked, or unapproved outside an internal release.',
+  })
+  cites!: CitesResponse | null;
+  @ApiProperty({
+    description: 'The revision is approved; otherwise its codes and CITES are drafts.',
+  })
+  tradeReviewed!: boolean;
   @ApiProperty({ type: [MediaResponse] }) media!: MediaResponse[];
 }
 export class OverviewGroupsResponse {
@@ -90,6 +118,7 @@ export class PracticeScopeResponse {
   @ApiProperty({ type: QuizCountsResponse }) quiz!: QuizCountsResponse;
   @Count() lookalike!: number;
   @Count() hs!: number;
+  @Count('Questions of an `hsform` round.') codes!: number;
   @ApiProperty({ type: ListeningCountsResponse }) listening!: ListeningCountsResponse;
 }
 export class CatalogOverviewResponse {
@@ -214,10 +243,19 @@ export class ScoreResponse {
       'Quick rounds only, not skipped: secondary names by option id (en and ja; vi for listening; in a quiz every language but the one of the options).',
   })
   optionNames?: Record<string, { vi?: string; en?: string; ja?: string; scientific?: string }>;
+  @ApiProperty({
+    selfRequired: false,
+    type: 'object',
+    additionalProperties: { type: 'string' },
+    description:
+      'Questions of type `code` only, not skipped: by option id, a species and product form the code is for.',
+  })
+  optionUses?: Record<string, string>;
   @ApiProperty() questionId!: string;
   @ApiProperty() targetId!: string;
   @ApiProperty({
-    description: 'The Vietnamese name in a quiz; else the front, the right option or the prompt.',
+    description:
+      'The Vietnamese name in a quiz, with the code after it in an hsform round; else the front, the right option or the prompt.',
   })
   targetLabel!: string;
   @ApiProperty() skill!: string;
@@ -296,6 +334,12 @@ export class AskedNameResponse {
   @ApiProperty() text!: string;
   @ApiProperty({ enum: ['en', 'ja', 'scientific'] }) lang!: Lang;
 }
+export class GoodsResponse {
+  @ApiProperty() vi!: string;
+  @ApiProperty() scientific!: string;
+  @ApiProperty({ description: 'Product form.' }) form!: string;
+  @ApiProperty({ description: 'The code comes from an approved revision.' }) reviewed!: boolean;
+}
 export class QuestionResponse {
   @ApiProperty() id!: string;
   @ApiProperty() type!: string;
@@ -323,7 +367,7 @@ export class QuestionResponse {
     type: QuickResponse,
     required: false,
     description:
-      "Quick rounds only (image, lookalike, listening, quiz): this question's own clock.",
+      "Quick rounds only (image, lookalike, listening, quiz, hsform): this question's own clock.",
   })
   quick?: QuickResponse;
   @ApiProperty({
@@ -345,7 +389,16 @@ export class QuestionResponse {
     description: 'Quiz questions only: language of the options.',
   })
   answerLang?: 'vi' | Lang;
-  @ApiProperty() unavailable!: boolean;
+  @ApiProperty({
+    type: GoodsResponse,
+    required: false,
+    description: 'Questions of type `code` only: the goods to find the HS code of.',
+  })
+  goods?: GoodsResponse;
+  @ApiProperty({
+    description: 'The photo or sound is gone; never for type `code`, whose photo is an extra.',
+  })
+  unavailable!: boolean;
   @ApiProperty({
     type: ScoreResponse,
     required: false,

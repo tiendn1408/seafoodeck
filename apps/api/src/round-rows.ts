@@ -17,6 +17,8 @@ const ASSET = {
 } satisfies Prisma.MediaAssetSelect;
 
 export interface RoundRow extends PlanRow {
+  /** Review status, read when unapproved content must be told apart. */
+  status: string;
   names: {
     kind: string;
     label: string;
@@ -29,7 +31,7 @@ export interface RoundRow extends PlanRow {
 
 /** `group` is asked for when the species must be told apart by group. */
 export function roundSelect(mode: string, kind: Lang, group?: Group) {
-  const photos = ['quiz', 'image', 'lookalike'].includes(mode);
+  const photos = ['quiz', 'image', 'lookalike', 'hsform'].includes(mode);
   const media: Prisma.MediaAssetWhereInput | undefined = photos
     ? { role: 'identification' }
     : mode === 'listening'
@@ -40,6 +42,7 @@ export function roundSelect(mode: string, kind: Lang, group?: Group) {
   return {
     id: true,
     itemId: true,
+    status: mode === 'hsform',
     data: photos || !!group,
     // HS questions name no species.
     names:
@@ -57,6 +60,7 @@ export const roundRows = (rows: unknown[]): RoundRow[] =>
   (rows as (Partial<RoundRow> & { item?: { externalId: string } })[]).map((r) => ({
     id: r.id!,
     itemId: r.itemId!,
+    status: r.status ?? '',
     externalId: r.item?.externalId ?? '',
     data: r.data ?? {},
     names: r.names ?? [],

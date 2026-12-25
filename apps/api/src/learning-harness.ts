@@ -53,6 +53,8 @@ export interface Spec {
   confusableWith?: string[];
   /** Taxonomic group. */
   group?: string;
+  /** Review status of the revision (default approved). */
+  status?: string;
 }
 function row(s: Spec) {
   const names = [
@@ -103,6 +105,7 @@ function row(s: Spec) {
   return {
     id: `rev-${s.id}`,
     itemId: `item-${s.id}`,
+    status: s.status ?? 'approved',
     item: { externalId: s.id },
     names,
     media,

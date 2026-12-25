@@ -68,6 +68,7 @@ const START_MODES = [
   'review',
   'listening',
   'quiz',
+  'hsform',
 ];
 class StartDto {
   @ApiProperty({ enum: START_MODES })

@@ -50,6 +50,14 @@ function setup(specs: Spec[]) {
     );
   return { ...h, catalog, overview, practice, start };
 }
+/** A species with two product forms and codes of its own. */
+const codes = (i: number) => ({
+  hsForms: ['Tươi', 'Đông lạnh'].map((form, n) => ({
+    form,
+    hs6: `0307.${10 + 2 * i + n}`,
+    source: 'HS 2022',
+  })),
+});
 const deck = (size: number, over: (i: number) => Partial<Spec> = () => ({})): Spec[] =>
   Array.from({ length: size }, (_, i) => ({
     id: `S${i}`,
@@ -62,7 +70,7 @@ const deck = (size: number, over: (i: number) => Partial<Spec> = () => ({})): Sp
 
 test('the deck, then its groups in order; a group without species is not listed', async () => {
   const h = setup([
-    ...deck(4, () => ({ group: 'mollusc' })),
+    ...deck(4, (i) => ({ group: 'mollusc', data: codes(i) })),
     ...deck(9, (i) => ({ id: `F${i}`, vi: `Cá ${i}`, group: 'fish', image: i < 2, audio: false })),
     ...deck(1, () => ({ id: 'N', vi: 'Không nhóm', audio: false })),
   ]);
@@ -83,6 +91,7 @@ test('the deck, then its groups in order; a group without species is not listed'
       quiz: { mix: 10, photo: 7, name: 10, mixPhotos: 5 },
       lookalike: 7,
       hs: 3,
+      codes: 8,
       listening: {
         en: { count: 4, voice: 'recording' },
         ja: device(10),
@@ -97,6 +106,7 @@ test('the deck, then its groups in order; a group without species is not listed'
       quiz: { mix: 9, photo: 0, name: 9, mixPhotos: 2 },
       lookalike: 0,
       hs: 3,
+      codes: 0,
       listening: { en: device(9), ja: device(9), scientific: device(9) },
     },
     {
@@ -107,6 +117,7 @@ test('the deck, then its groups in order; a group without species is not listed'
       quiz: { mix: 4, photo: 4, name: 4, mixPhotos: 2 },
       lookalike: 4,
       hs: 0,
+      codes: 8,
       listening: { en: { count: 4, voice: 'recording' }, ja: device(4), scientific: device(4) },
     },
   ]);
@@ -175,12 +186,14 @@ test('every count opens and every 0 is refused, over random decks, scopes, modes
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return Math.floor((((t ^ (t >>> 14)) >>> 0) / 2 ** 32) * n);
   };
-  const seen = { open: 0, refused: 0, groups: 0, recording: 0 };
+  const seen = { open: 0, refused: 0, groups: 0, recording: 0, codes: 0 };
   const run = async (seed: number) => {
     state = seed;
     const words = 2 + pick(40);
     const photos = pick(4);
     const families = 1 + pick(8);
+    const coded = 1 + pick(4);
+    const kinds = 1 + pick(20);
     const word = (prefix: string, own: string) =>
       // The database takes a label of spaces for a name.
       pick(15) === 0 ? ' ' : pick(3) ? `${prefix}${own}` : `${prefix}${pick(words)}`;
@@ -206,7 +219,13 @@ test('every count opens and every 0 is refused, over random decks, scopes, modes
       data: {
         ...(pick(4) ? {} : { enAliases: [`e${pick(words)}`] }),
         ...(pick(4) ? {} : { jaTrade: `j${pick(words)}` }),
+        hsForms: Array.from({ length: pick(coded) }, () => ({
+          form: `d${pick(4)}`,
+          hs6: pick(9) ? `0304.${10 + pick(kinds)}` : 'hỏng',
+          source: 'HS 2022',
+        })),
       },
+      status: pick(4) ? 'approved' : 'draft',
       audio: LANGS.filter(() => pick(2) === 0),
       sound: pick(3) ? undefined : `a${pick(3)}`,
     }));
@@ -264,6 +283,7 @@ test('every count opens and every 0 is refused, over random decks, scopes, modes
       await agrees(scope.match, 'match');
       await agrees(scope.lookalike, 'lookalike');
       await agrees(scope.hs, 'hs');
+      if ((await agrees(scope.codes, 'hsform')).length) seen.codes++;
       for (const ask of ASKS) await agrees(scope.quiz[ask], 'quiz', { ask });
       for (const kind of LANGS) {
         const { count, voice } = scope.listening[kind];
@@ -282,7 +302,7 @@ test('every count opens and every 0 is refused, over random decks, scopes, modes
       throw new Error(`Deck seed ${seed}: repeat with DECK_SEED=${seed}`, { cause: e });
     }
   assert.ok(
-    Math.min(seen.open, seen.refused, seen.groups, seen.recording) > 50,
+    Math.min(seen.open, seen.refused, seen.groups, seen.recording, seen.codes) > 50,
     JSON.stringify(seen),
   );
 });
@@ -310,7 +330,12 @@ test('1000 species are counted quickly, also when their names hardly differ', ()
     'one photo': () => ({ photos: [{ hash: 'p' }] }),
   };
   for (const [title, make] of Object.entries(decks)) {
-    const rows = deck(1000, (i) => ({ group: GROUPS[i % 4], audio: LANGS, ...make(i) }));
+    const rows = deck(1000, (i) => ({
+      group: GROUPS[i % 4],
+      audio: LANGS,
+      data: codes(i % 40),
+      ...make(i),
+    }));
     const loaded = harness(rows).rows.map((r) => ({ ...r, externalId: r.item.externalId }));
     const start = performance.now();
     const scopes = practiceOf(loaded, [], false, buildLookalikeIndex(loaded));

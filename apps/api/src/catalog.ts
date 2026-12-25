@@ -15,7 +15,15 @@ import { EXTERNAL_ID_PATTERN } from './import-state';
 import { practiceOf } from './availability';
 import { imageQuizChoices, playableCasesWhere, playableWhere } from './quiz-media';
 import { buildLookalikeIndex, lookalikeChoices, type LookalikeIndex } from './lookalike';
-import { validateCites, validateHsForms, type Cites, type HsForm } from './trade';
+import {
+  citesOf,
+  hsFormsOf,
+  showsTrade,
+  validateCites,
+  validateHsForms,
+  type Cites,
+  type HsForm,
+} from './trade';
 import { groupTotals, summarizeOverview, toOverviewRow, type GroupTotals } from './overview';
 
 export const kinds = ['vi', 'en', 'ja', 'scientific'] as const;
@@ -357,7 +365,7 @@ export class Catalog {
       page,
       limit,
       total: taxon ? groups[taxon as keyof GroupTotals] : all,
-      items: rows.map((r) => this.dto(r, seesIdentification(actor.role))),
+      items: rows.map((r) => this.dto(r, seesIdentification(actor.role), release.internal)),
       groups,
     };
   }
@@ -420,6 +428,7 @@ export class Catalog {
   dto(
     row: {
       id: string;
+      status: string;
       data: Prisma.JsonValue;
       names: { kind: string; label: string; source: string; pronunciation: string | null }[];
       media: {
@@ -433,8 +442,10 @@ export class Catalog {
       }[];
     },
     staff = false,
+    internal = false,
   ) {
     const d = row.data as unknown as ItemData;
+    const trade = showsTrade(row, internal);
     return {
       revisionId: row.id,
       externalId: d.externalId,
@@ -455,6 +466,9 @@ export class Catalog {
       enAliases: d.enAliases ?? [],
       jaKanji: d.jaKanji ?? null,
       jaTrade: d.jaTrade ?? null,
+      hsForms: trade ? hsFormsOf(d) : [],
+      cites: trade ? citesOf(d) : null,
+      tradeReviewed: row.status === 'approved',
       media: row.media
         .filter((m) => !m.asset.revokedAt && (staff || m.asset.role !== 'identification'))
         .map((m) => ({
@@ -475,7 +489,7 @@ export class Catalog {
       include: { names: true, media: { include: { asset: true } } },
     });
     if (!row) throw new NotFoundException();
-    return this.dto(row, seesIdentification(actor.role));
+    return this.dto(row, seesIdentification(actor.role), release.internal);
   }
   async import(items: ItemData[], actorId: string) {
     return this.db.$transaction(

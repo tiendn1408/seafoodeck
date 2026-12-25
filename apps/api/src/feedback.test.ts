@@ -105,6 +105,17 @@ test('itemLabelOf: the item name per question type; HS uses the prompt first lin
     }),
     'Lô cá ngừ đông lạnh nguyên con',
   );
+  assert.equal(
+    itemLabelOf({
+      ...base,
+      type: 'code',
+      prompt: 'Cá ngừ vây vàng · Phi lê đông lạnh',
+      targetName: 'Cá ngừ vây vàng · 0304.87',
+      options: [{ id: 'c', label: '0304.87' }],
+      correct: 'c',
+    }),
+    'Cá ngừ vây vàng · Phi lê đông lạnh',
+  );
   // No front and no matching option: the prompt's first line.
   assert.equal(
     itemLabelOf({ ...base, type: 'image', options: opts, correct: 'zz' }),

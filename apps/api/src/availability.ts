@@ -2,6 +2,7 @@
  * What a learner can open now: for the whole deck and for each group, the size of the round every
  * game would start. Counted with the plans a start uses, so the web needs no rules of its own.
  */
+import { codeCount } from './codes';
 import { GROUPS, inGroup, type Group } from './groups';
 import type { LookalikeIndex } from './lookalike';
 import { BOARD_SPECIES, LEGS } from './match-board';
@@ -16,6 +17,7 @@ import {
   type PlanRow,
 } from './round-plans';
 import { FLASHCARD_SPECIES, openSize, QUICK_ROUND_MAX } from './rounds';
+import { showsTrade } from './trade';
 
 export interface Scope {
   /** Null for the whole deck. */
@@ -29,6 +31,8 @@ export interface Scope {
   quiz: Record<Ask, number> & { mixPhotos: number };
   lookalike: number;
   hs: number;
+  /** Questions on the HS code of a product form. */
+  codes: number;
   /** `voice` is what the round would play; whether a device can speak is for the web to find out. */
   listening: Record<Lang, { count: number; voice: 'recording' | 'device' }>;
 }
@@ -37,13 +41,14 @@ export interface Scope {
  * The whole deck first, then each group that has species. `rows` are all playable species of the
  * release and `lookalike` their index; `cases` are its playable HS cases in id order.
  */
-export function practiceOf<R extends PlanRow>(
+export function practiceOf<R extends PlanRow & { status: string }>(
   rows: R[],
   cases: HsCase[],
   internal: boolean,
   lookalike: LookalikeIndex<R>,
 ): Scope[] {
   const order = 'fixed' as const;
+  const withCodes = rows.filter((r) => showsTrade(r, internal));
   const scope = (group: Group | null, candidates: R[]): Scope => {
     const from = { candidates, pool: rows, internal, order };
     const quiz = (ask: Ask) => quizCounts(candidates, rows, ask, internal);
@@ -66,6 +71,7 @@ export function practiceOf<R extends PlanRow>(
       },
       lookalike: openSize(planImages({ ...from, max: QUICK_ROUND_MAX, lookalike })),
       hs: hsCount(cases.filter((c) => ids.has(c.revisionId))),
+      codes: codeCount(candidates, withCodes),
       listening: {
         en: listening('en'),
         ja: listening('ja'),

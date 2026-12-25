@@ -67,11 +67,11 @@ export interface LabelledQuestion {
 
 /**
  * The item a question is about, built like the attempt's targetLabel in learning.ts, except for HS
- * cases: their correct option is the answer code (or "Chưa đủ thông tin"), not a name, so the first
- * line of the case prompt is used.
+ * cases and codes: that label holds the answer (a code, or "Chưa đủ thông tin"), so the first line
+ * of the prompt is used.
  */
 export function itemLabelOf(q: LabelledQuestion): string {
   const firstLine = q.prompt.split('\n')[0];
-  if (q.type === 'hs') return firstLine;
+  if (q.type === 'hs' || q.type === 'code') return firstLine;
   return q.targetName ?? q.front ?? q.options?.find((o) => o.id === q.correct)?.label ?? firstLine;
 }

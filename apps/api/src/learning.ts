@@ -31,7 +31,8 @@ import {
 import { dayKey } from './progress-achievements';
 import { GOAL_MARK, type QuestCode } from './daily';
 import { validateSteps, type HsStep } from './hs';
-import { playableCasesWhere, playableWhere, usableAudio } from './quiz-media';
+import { byFile, playableCasesWhere, playableWhere, usableAudio, usableImage } from './quiz-media';
+import { planCodes, type CodePick } from './codes';
 import { buildLookalikeIndex } from './lookalike';
 import { GROUPS, inGroup, type Group } from './groups';
 import { planQuiz, quizCount, type Ask, type Lang, type QuizForm } from './quiz';
@@ -56,6 +57,8 @@ import {
 import { afterAnswer, clipUserAgent } from './session-log';
 import { shuffled } from './shuffle';
 import { distinctNames } from './distinct';
+import { codeTarget } from './targets';
+import { hsFormsOf, showsTrade } from './trade';
 import {
   openSize,
   OPTION_COUNT,
@@ -156,10 +159,17 @@ export interface PrivateQuestion {
   quick?: { limitMs: number | null };
   /** Secondary names by option id; shown only once the question has a graded result. */
   optionNames?: Record<string, OtherNames>;
-  /** Vietnamese name of a mixed round's species, read only when grading; the view never has it. */
+  /**
+   * Vietnamese name of a mixed round's species, with the code in a code question. Read only when
+   * grading; the view never has it.
+   */
   targetName?: string;
   /** The foreign name a name question asks about. */
   asked?: { text: string; lang: Lang };
+  /** What a code question asks the HS code of. */
+  goods?: { vi: string; scientific: string; form: string; reviewed: boolean };
+  /** A species and product form for the code of each option; shown only once answered. */
+  optionUses?: Record<string, string>;
   /** Language of the options of a mixed round's question. */
   answerLang?: 'vi' | Lang;
   /** What the learner chose for this round, so that it can be played again after a reload. */
@@ -226,7 +236,7 @@ export function canonical(value: unknown): string {
     );
   return JSON.stringify(value);
 }
-const QUICK_MODES = ['image', 'lookalike', 'listening', 'quiz'];
+const QUICK_MODES = ['image', 'lookalike', 'listening', 'quiz', 'hsform'];
 export const ASKS: Ask[] = ['mix', 'photo', 'name'];
 const NAME_KINDS = ['vi', ...LEGS] as const;
 /** Modes that need no other species than the ones they ask. */
@@ -476,6 +486,44 @@ function quizQuestion(
     source: name.source,
   };
 }
+/** Other product forms an explanation names at most. */
+const OTHER_FORMS_MAX = 3;
+/** A question on the HS code of one product form; the photo is only an extra. */
+function codeQuestion(
+  { target, form, hs6, options, others }: CodePick<RoundRow>,
+  internal: boolean,
+): PrivateQuestion {
+  const vi = labelOf(target, 'vi');
+  const opts = options.map((o) => ({ ...o, id: randomUUID() }));
+  const photo = target.media
+    .map((m) => m.asset)
+    .filter((a) => usableImage(a, internal))
+    .sort(byFile)[0];
+  const named = others.slice(0, OTHER_FORMS_MAX).map((o) => `${o.form} là ${o.hs6}`);
+  return {
+    type: 'code',
+    targetId: codeTarget(target.itemId, hs6),
+    skill: 'hs',
+    targetName: `${vi} · ${hs6}`,
+    prompt: `${vi} · ${form}`,
+    goods: {
+      vi,
+      scientific: labelOf(target, 'scientific'),
+      form,
+      reviewed: target.status === 'approved',
+    },
+    options: opts.map((o) => ({ id: o.id, label: o.hs6 })),
+    correct: opts.find((o) => o.hs6 === hs6)!.id,
+    optionUses: Object.fromEntries(opts.map((o) => [o.id, `${labelOf(o.row, 'vi')} · ${o.form}`])),
+    explanation: named.length
+      ? `Cùng loài này: ${named.join('; ')}.`
+      : `Mã ${hs6} dùng cho: ${form}.`,
+    source: hsFormsOf(target.data).find((f) => f.form === form && f.hs6 === hs6)?.source,
+    ...(photo ? { assetId: photo.id } : {}),
+  };
+}
+/** Whether a question cannot be answered without its photo or sound. */
+const needsMedia = (q: PrivateQuestion) => q.type !== 'code';
 /** Counts a newly stored attempt in the session's log; sessions started before the log have none. */
 async function logAnswer(
   tx: Prisma.TransactionClient,
@@ -646,6 +694,8 @@ export class Learning {
       kind === undefined
     )
       throw new BadRequestException('Chế độ/hướng học không hợp lệ.');
+    // A code is worked out, not recognised at a glance.
+    if (mode === 'hsform') timed = false;
     const release = await this.catalog.current(actor);
     let questions: PrivateQuestion[] = [];
     let retryOf: string | undefined;
@@ -887,6 +937,16 @@ export class Learning {
         for (const { target, form, options, asset } of round)
           questions.push(quizQuestion(target, form, options, asset));
       }
+      if (mode === 'hsform') {
+        const round = planCodes({
+          candidates,
+          pool: pool.filter((r) => showsTrade(r, release.internal)),
+          max: roundMax,
+          order,
+        });
+        if (round.length < ROUND_MIN) throw tooSmall('Chưa đủ mã HS theo dạng hàng để mở lượt.');
+        for (const pick of round) questions.push(codeQuestion(pick, release.internal));
+      }
       if (mode === 'listening') {
         const { voice, round } = planListening({
           candidates,
@@ -1124,7 +1184,7 @@ export class Learning {
             unavailable = false;
           if (q.assetId) {
             const a = await this.db.mediaAsset.findUnique({ where: { id: q.assetId } });
-            if (!a || a.revokedAt) unavailable = true;
+            if (!a || a.revokedAt) unavailable = needsMedia(q);
             else image = await this.media.url(a);
           }
           // The code options wait until every guide step is committed (or the case is answered).
@@ -1153,6 +1213,7 @@ export class Learning {
             ...(q.setup ? { setup: q.setup } : {}),
             ...(q.asked ? { asked: q.asked } : {}),
             ...(q.answerLang ? { answerLang: q.answerLang } : {}),
+            ...(q.goods ? { goods: q.goods } : {}),
             unavailable,
             result: row.attempt?.result,
             ...(q.steps?.length ? { steps: viewSteps(q.steps, !!row.attempt) } : {}),
@@ -1394,7 +1455,7 @@ export class Learning {
     }
     const q = row.private as unknown as PrivateQuestion;
     let unavailable = false;
-    if (q.assetId) {
+    if (q.assetId && needsMedia(q)) {
       const asset = await this.db.mediaAsset.findUnique({ where: { id: q.assetId } });
       unavailable = !asset || !!asset.revokedAt;
     }
@@ -1450,6 +1511,7 @@ export class Learning {
             ...(scored.skipped ? {} : { optionNames: q.optionNames }),
           }
         : {}),
+      ...(q.optionUses && !scored.skipped ? { optionUses: q.optionUses } : {}),
       ...(q.steps?.length && !scored.skipped
         ? { steps: q.steps.map((st) => ({ prompt: st.prompt, ...stepFeedback(st) })) }
         : {}),
