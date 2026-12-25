@@ -1,7 +1,7 @@
 // The end of a match round, and the figures of a review with boards.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
-import type { ApiQuestion, Game, MatchKind, Score } from '../../../pilot/api';
+import type { ApiQuestion, Game, MatchKind, RoundSetup, Score } from '../../../pilot/api';
 import { button, click, mount, unmountAll } from '../../testDom';
 import { Study } from '../Study';
 import { disposeAll } from '../submitQueues';
@@ -100,7 +100,7 @@ const thirteen = (student = true) =>
 
 let wide: boolean;
 let calls: string[];
-let replays: string[];
+let replays: RoundSetup[];
 let retries: number;
 beforeEach(() => {
   wide = false;
@@ -134,7 +134,7 @@ async function open(g: Game, userKind: 'student' | 'trial' = 'student') {
       userId={userKind === 'student' ? 'u1' : undefined}
       onChange={() => {}}
       onRetry={() => void retries++}
-      onReplay={(kind) => void replays.push(kind)}
+      onReplay={(setup) => void replays.push(setup)}
       pending={false}
     />,
   );
@@ -240,7 +240,7 @@ describe('the summary of a match round', () => {
     expect(button(host, 'Ôn lỗi').textContent).toBe('Ôn lỗi');
     expect(button(host, 'Ôn lỗi').className).toContain('secondary');
     await click(button(host, 'Chơi lại'));
-    expect(replays).toEqual(['en']);
+    expect(replays).toEqual([{}]);
     await click(button(host, 'Ôn lỗi'));
     expect(retries).toBe(1);
   });

@@ -72,7 +72,7 @@ export function provisionalScore(game: Game, q: ApiQuestion, rating: 'known' | '
 /** The Vietnamese species name a question is about, when the question tells us. */
 export function coverName(q: ApiQuestion): string | undefined {
   if (q.type === 'flashcard') return q.front;
-  if (q.type === 'image') return q.result?.targetLabel;
+  if (q.type === 'image' || q.type === 'name') return q.result?.targetLabel;
   return undefined;
 }
 

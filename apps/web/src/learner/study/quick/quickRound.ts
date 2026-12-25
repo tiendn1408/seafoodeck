@@ -1,4 +1,4 @@
-import type { ApiQuestion, Game, Score } from '../../../pilot/api';
+import type { ApiQuestion, Game, MatchKind, RoundSetup, Score } from '../../../pilot/api';
 
 /** How long the sheet of a correct (or skipped) answer stays before the next question. */
 export const CORRECT_MS = 1200;
@@ -69,16 +69,31 @@ export function retryScore({ result }: ApiQuestion, optionId: string): Score | u
 const TIMEOUT_LEAD = /^Hết giờ, tính là chưa chính xác\.\s*/;
 export const resultNote = (result: Score) => result.explanation.replace(TIMEOUT_LEAD, '');
 
-export type ReplayKind = 'en' | 'ja' | 'scientific';
-/** The kind of names "Chơi lại" asks for: listening says it in its target ids. */
-export function replayKind(game: Game): ReplayKind {
-  if (game.mode !== 'listening') return 'en';
+/**
+ * What "Chơi lại" starts the same mode with: the round's own choices. An older API sends none;
+ * listening then has its language in the target ids.
+ */
+export function replaySetup(game: Game): RoundSetup {
+  const setup = game.questions.find((q) => q.setup)?.setup;
+  if (setup) return setup;
+  if (game.mode !== 'listening') return {};
   for (const { result } of game.questions) {
     const kind = result?.targetId.split('/listening/')[1];
-    if (kind === 'en' || kind === 'ja' || kind === 'scientific') return kind;
+    if (kind === 'en' || kind === 'ja' || kind === 'scientific') return { kind };
   }
-  return 'en';
+  return { kind: 'en' };
 }
+
+/** The `lang` attribute of a name of this kind. */
+export const htmlLang = (kind: 'vi' | MatchKind) => (kind === 'scientific' ? 'la' : kind);
+/** `lang` of a question's options; undefined for Vietnamese, the language of the page. */
+export function optionLang(q: ApiQuestion): string | undefined {
+  const kind = q.answerLang ?? q.voice?.kind;
+  return kind && kind !== 'vi' ? htmlLang(kind) : undefined;
+}
+/** The species in Vietnamese, when an answered quiz question had its options in another language. */
+export const speciesBeside = (q: ApiQuestion, result = q.result): string | undefined =>
+  q.answerLang && q.answerLang !== 'vi' ? result?.targetLabel : undefined;
 
 export function shuffled<T>(list: T[]): T[] {
   const out = [...list];

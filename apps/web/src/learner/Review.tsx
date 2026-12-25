@@ -1,9 +1,14 @@
 import { RotateCcw } from 'lucide-react';
 import { INTERVAL_DAYS } from '../domain/review';
-import type { CatalogOverview, MeMastery, MeReview, MeReviewEntry } from '../pilot/api';
+import type {
+  CatalogOverview,
+  MeMastery,
+  MeReview,
+  MeReviewEntry,
+  StartSession,
+} from '../pilot/api';
 import { SignedImage } from '../pilot/Media';
 import { ErrorNote } from './ErrorNote';
-import type { StartSession } from './Home';
 import { MasteryScales, type MasteryLevel } from './MasteryScales';
 import { MissingPhoto } from './MissingPhoto';
 import { SpeciesCard } from './SpeciesCard';
@@ -238,14 +243,7 @@ export function Review({
                   className="ice-primary"
                   disabled={!due.length || pending}
                   onClick={() =>
-                    void onStart?.(
-                      'review',
-                      undefined,
-                      'en',
-                      undefined,
-                      undefined,
-                      Math.min(due.length, MAX_BATCH),
-                    )
+                    void onStart?.('review', { limit: Math.min(due.length, MAX_BATCH) })
                   }
                 >
                   <RotateCcw size={18} aria-hidden="true" />

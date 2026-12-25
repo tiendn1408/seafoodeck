@@ -9,7 +9,14 @@ import {
   Split,
   Tags,
 } from 'lucide-react';
-import { api, type CatalogItem, type CatalogPage, type Game, type MeHome } from '../pilot/api';
+import {
+  api,
+  type CatalogItem,
+  type CatalogPage,
+  type Game,
+  type MeHome,
+  type StartSession,
+} from '../pilot/api';
 import { pickVoice, type VoiceKind } from '../pilot/speechVoice';
 import { useDeviceVoices } from '../pilot/useDeviceVoices';
 import { ErrorNote } from './ErrorNote';
@@ -26,17 +33,6 @@ import { useMedia } from './useMedia';
 import { ignoreVersion, useOverview } from './useOverview';
 import './home.css';
 
-type Target = { targetId: string; skill: string };
-export type StartSession = (
-  mode: string,
-  revisionId?: string,
-  kind?: string,
-  reviewOf?: string,
-  reviewTargets?: Target[],
-  limit?: number,
-  /** Flashcards: species in the round, three cards each. */
-  speciesCount?: number,
-) => Promise<void>;
 export type Taxon = Exclude<GroupKey, 'none'>;
 
 const modes = [
@@ -219,16 +215,20 @@ export function Home({
 
   /** A round of three species, starting with this one or with the server's choice. */
   const startFlashcards = (first?: string) =>
-    onStart('flashcard', first, 'en', undefined, undefined, undefined, 3);
+    onStart('flashcard', { revisionId: first, speciesCount: 3 });
   function start(mode: string) {
     // No species chosen: the server picks. Only listening asks for a language.
     const chosen = revision || undefined;
     if (mode === 'flashcard') void startFlashcards(chosen);
-    else void onStart(mode, chosen, mode === 'listening' ? kind : 'en');
+    else
+      void onStart(mode, {
+        revisionId: chosen,
+        ...(mode === 'listening' ? { kind: kind as VoiceKind } : {}),
+      });
   }
   function cast() {
     // The server picks the due targets itself; the client never sends reviewTargets.
-    if (plan?.kind === 'review') void onStart('review', undefined, 'en', undefined, undefined);
+    if (plan?.kind === 'review') void onStart('review');
     else if (plan?.kind === 'flashcard') void startFlashcards(plan.revisionId);
   }
   const nextName =

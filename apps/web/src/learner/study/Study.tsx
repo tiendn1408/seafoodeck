@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { Pause, Timer, TimerOff } from 'lucide-react';
-import { api, ApiError, type Game, type Score } from '../../pilot/api';
+import { api, ApiError, type Game, type RoundSetup, type Score } from '../../pilot/api';
 import { stopAudio } from '../../pilot/Media';
 import { useRoundGain } from '../daily/useRoundGain';
 import { ErrorNote } from '../ErrorNote';
@@ -14,7 +14,7 @@ import { sessionCombo } from './combo';
 import { Summary } from './HaulSummary';
 import { findSpecies, useSpeciesIndex } from './species';
 import { sessionQueue, withResult, type GameUpdate } from './submitQueues';
-import { isQuickGame, mergeFresh, type ReplayKind } from './quick/quickRound';
+import { isQuickGame, mergeFresh } from './quick/quickRound';
 import { QuickStudy } from './quick/QuickStudy';
 import { isMatchRound } from './board/board';
 import { MatchRound } from './board/MatchRound';
@@ -33,6 +33,7 @@ const modeNames: Record<string, string> = {
   flashcard: 'Flashcard tên loài',
   match: 'Ghép tên thương mại',
   image: 'Đoán hình nguyên liệu',
+  name: 'Đố nhanh',
   hs: 'HS theo dạng hàng',
 };
 
@@ -55,8 +56,8 @@ export type StudyProps = {
   onChange: GameUpdate;
   onRetry: () => void;
   pending: boolean;
-  /** Starts a new round of the same mode with names in this language (quick rounds). */
-  onReplay: (kind: ReplayKind) => void;
+  /** Starts a new round of the same mode with this round's own choices. */
+  onReplay: (setup: RoundSetup) => void;
   /** This round was opened by "Chơi lại": its first question takes the focus. */
   replayed?: boolean;
 };

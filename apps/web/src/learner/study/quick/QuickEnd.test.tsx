@@ -1,7 +1,7 @@
 // The end of a quick round: the retry phase, then the summary with its question list.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, useEffect, useState } from 'react';
-import type { ApiQuestion, Game, Score } from '../../../pilot/api';
+import type { ApiQuestion, Game, RoundSetup, Score } from '../../../pilot/api';
 import { stopAudio } from '../../../pilot/Media';
 import { getFeedbackContext, setFeedbackOpen } from '../../feedbackContext';
 import { button, mount, unmountAll } from '../../testDom';
@@ -79,7 +79,7 @@ let requests: string[];
 /** What `GET /learning/sessions/g1` answers. */
 let fresh: Game | null;
 let latest: Game;
-let replays: string[];
+let replays: RoundSetup[];
 let retries: number;
 type HostProps = { initial: Game; pending?: boolean; userKind?: 'student' | 'trial' };
 function Host({ initial, pending = false, userKind = 'trial' }: HostProps) {
@@ -91,7 +91,7 @@ function Host({ initial, pending = false, userKind = 'trial' }: HostProps) {
       userKind={userKind}
       onChange={setG}
       onRetry={() => void retries++}
-      onReplay={(kind) => void replays.push(kind)}
+      onReplay={(setup) => void replays.push(setup)}
       pending={pending}
     />
   );
@@ -418,7 +418,7 @@ describe('summary', () => {
     expect(button(host, 'Chơi lại').className).toContain('primary');
     expect(find(host, 'Ôn lỗi và câu bỏ qua')).toBe(false);
     await tap(button(host, 'Chơi lại'));
-    expect(replays).toEqual(['ja']);
+    expect(replays).toEqual([{ kind: 'ja' }]);
     expect(retries).toBe(0);
     unmountAll();
     const busy = await open(round('right'), true);

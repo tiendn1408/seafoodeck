@@ -20,8 +20,8 @@ function clockOf(quick: ApiQuestion['quick']): SessionClock | undefined {
 }
 
 /**
- * The clock of one quick question. `ready` turns true once its photo is on screen or its voice
- * has started: only then is the question reported shown and charged. A question the server
+ * The clock of one quick question. `ready` turns true once its photo or its name is on
+ * screen or its voice has started: only then is the question reported shown and charged. A question the server
  * already charges (a reload, or coming back to the screen) keeps running without `ready`; an
  * image then still waits for its photo before it expires, a listening question does not.
  *

@@ -899,6 +899,111 @@ describe('PilotApp role-aware routes', () => {
     expect(document.activeElement).toBe(host.querySelector('.board-play'));
   });
 
+  describe('"Chơi lại" sends the round\'s own setup, also after a reload', () => {
+    const NAMES = ['Vẹm xanh', 'Nghêu', 'Sò huyết'];
+    /** One finished question, as `GET /learning/sessions/:id` gives it back. */
+    const finished = (id: string, mode: string, extra: object) => ({
+      ...studyGame(id),
+      mode,
+      questions: [
+        {
+          id: 'q1',
+          type: 'image',
+          prompt: 'Nhìn hình, chọn đúng loài',
+          options: NAMES.map((label, i) => ({ id: 'o' + i, label })),
+          quick: { limitMs: null, remainingMs: null },
+          unavailable: false,
+          result: {
+            answered: true,
+            skipped: false,
+            correct: true,
+            selfRated: false,
+            questionId: 'q1',
+            targetId: 'i1',
+            targetLabel: 'Vẹm xanh',
+            skill: 'image',
+            contentVersion: 'rel1',
+            explanation: '',
+            correctOption: 'o0',
+          },
+          ...extra,
+        },
+      ],
+    });
+    const board = { kind: 'en', solved: { a: 'b' }, picks: [{ left: 'a', correct: true }] };
+    const pair = {
+      type: 'match',
+      left: [{ id: 'a', label: 'Vẹm xanh' }],
+      right: [{ id: 'b', label: 'Green mussel' }],
+      quick: undefined,
+      board,
+    };
+    it.each([
+      ['quiz', { setup: { ask: 'name', group: 'fish' } }, { ask: 'name', group: 'fish' }],
+      ['quiz', { setup: { ask: 'mix' } }, { ask: 'mix' }],
+      ['image', { setup: { group: 'mollusc' } }, { kind: 'en', group: 'mollusc' }],
+      ['image', {}, { kind: 'en' }],
+      ['lookalike', { setup: { group: 'fish' } }, { kind: 'en', group: 'fish' }],
+      [
+        'listening',
+        { type: 'listening', setup: { kind: 'ja', group: 'fish' } },
+        { kind: 'ja', group: 'fish' },
+      ],
+      ['match', { ...pair, setup: { group: 'fish' } }, { board: true, group: 'fish' }],
+      ['match', pair, { board: true }],
+    ])('%s %#', async (mode, extra, body) => {
+      localStorage.setItem('seafoodeck.timer.on.v1', 'false');
+      resetTimerSettingForTests();
+      location.hash = '#study';
+      sessionStorage.setItem(TRIAL_SESSION_KEY, JSON.stringify('s1'));
+      routes['GET /auth/me'] = () => json(view('student'));
+      routes['GET /learning/sessions/s1'] = () => json(finished('s1', mode, extra));
+      routes['POST /learning/sessions'] = () => json({ message: 'Nhóm này chưa đủ dữ liệu.' }, 400);
+      vi.stubGlobal('scrollTo', vi.fn());
+      const host = mount(<PilotApp />);
+      await tick();
+      await tick();
+      await click(button(host, 'Chơi lại'));
+      await tick();
+      const sent = JSON.parse(String(inits[calls.indexOf('POST /learning/sessions')]!.body));
+      expect(sent).toEqual({ mode, ...body });
+      // Refused because the data changed: the note says why, the summary stays.
+      expect(host.querySelector('.pilot-error')!.textContent).toContain('chưa đủ dữ liệu');
+      expect(button(host, 'Chơi lại').disabled).toBe(false);
+      resetTimerSettingForTests();
+    });
+    it('a quiz is timed when "Tính giờ" is on, and opens on the new round', async () => {
+      localStorage.setItem('seafoodeck.timer.on.v1', 'true');
+      resetTimerSettingForTests();
+      location.hash = '#study';
+      sessionStorage.setItem(TRIAL_SESSION_KEY, JSON.stringify('s1'));
+      const setup = { ask: 'mix' };
+      routes['GET /auth/me'] = () => json(view('student'));
+      routes['GET /learning/sessions/s1'] = () => json(finished('s1', 'quiz', { setup }));
+      routes['POST /learning/sessions'] = () =>
+        json(
+          finished('s2', 'quiz', {
+            type: 'name',
+            prompt: '“Green mussel” là loài nào?',
+            asked: { text: 'Green mussel', lang: 'en' },
+            answerLang: 'vi',
+            setup,
+            result: undefined,
+          }),
+        );
+      vi.stubGlobal('scrollTo', vi.fn());
+      const host = mount(<PilotApp />);
+      await tick();
+      await tick();
+      await click(button(host, 'Chơi lại'));
+      await tick();
+      const sent = JSON.parse(String(inits[calls.indexOf('POST /learning/sessions')]!.body));
+      expect(sent).toEqual({ mode: 'quiz', ask: 'mix', timed: true });
+      expect(host.querySelector('h1')!.textContent).toContain('Green mussel');
+      resetTimerSettingForTests();
+    });
+  });
+
   it('resuming with an older reply keeps the pairs this tab has matched', async () => {
     location.hash = '#study';
     sessionStorage.setItem(TRIAL_SESSION_KEY, JSON.stringify('m1'));

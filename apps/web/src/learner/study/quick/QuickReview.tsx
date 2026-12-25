@@ -2,7 +2,7 @@ import { ChevronDown, CircleCheck, CircleX, SkipForward, TimerOff } from 'lucide
 import type { ApiQuestion, Score } from '../../../pilot/api';
 import { SourceCredit } from '../QuestionView';
 import { OtherNames } from './OtherNames';
-import { resultNote } from './quickRound';
+import { optionLang, resultNote, speciesBeside } from './quickRound';
 
 /** What happened to a question, in the order the list shows them. */
 const STATES = {
@@ -24,17 +24,23 @@ export function QuickReview({ questions }: { questions: ApiQuestion[] }) {
       const { result } = q;
       if (!result) return [];
       const state = stateOf(result);
+      const right = q.options?.find((o) => o.id === result.correctOption)?.label;
+      const lang = optionLang(q);
+      const species = speciesBeside(q);
+      // A skipped question names no option, and its label is Vietnamese in a quiz.
       const answer =
-        q.options?.find((o) => o.id === result.correctOption)?.label ?? result.targetLabel;
-      const lang = q.voice && (q.voice.kind === 'scientific' ? 'la' : q.voice.kind);
-      return [{ id: q.id, at: i + 1, result, state, answer, lang }];
+        right === undefined && species
+          ? { text: species }
+          : { text: right ?? result.targetLabel, lang };
+      const title = species ? { text: species } : answer;
+      return [{ id: q.id, at: i + 1, result, state, title, answer }];
     })
     .sort((a, b) => STATES[a.state].rank - STATES[b.state].rank);
   return (
     <>
       <h2 className="haul-heading">Xem lại từng câu</h2>
       <ul className="quick-review">
-        {rows.map(({ id, at, result, state, answer, lang }) => {
+        {rows.map(({ id, at, result, state, title, answer }) => {
           const { Icon, text } = STATES[state];
           return (
             <li key={id}>
@@ -45,14 +51,14 @@ export function QuickReview({ questions }: { questions: ApiQuestion[] }) {
                     <small>
                       Câu {at} · {text}
                     </small>
-                    <strong lang={lang}>{answer}</strong>
+                    <strong lang={title.lang}>{title.text}</strong>
                   </span>
                   <ChevronDown className="quick-review-mark" size={20} aria-hidden="true" />
                 </summary>
                 <div className="quick-review-body">
                   <p>
                     <strong>
-                      Đáp án: <span lang={lang}>{answer}</span>
+                      Đáp án: <span lang={answer.lang}>{answer.text}</span>
                     </strong>
                     <OtherNames names={result.optionNames?.[result.correctOption ?? '']} />
                   </p>

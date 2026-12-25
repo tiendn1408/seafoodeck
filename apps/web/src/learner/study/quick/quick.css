@@ -1,7 +1,8 @@
 /*
- * Quick rounds (Đoán hình, Dễ nhầm, Nghe): the whole question fits one screen. The photo takes
- * whatever height the header, the clock and the options leave, never under 200px (a very short
- * screen then scrolls), and is always shown whole: tails and heads are what tells species apart.
+ * Quick rounds (Đố nhanh, Đoán hình, Dễ nhầm, Nghe): the whole question fits one screen. The
+ * photo takes whatever height the header, the clock and the options leave, never under 200px (a
+ * very short screen then scrolls), and is always shown whole: tails and heads are what tells
+ * species apart.
  * Colours are the study frame's --s-* values.
  */
 .shell:has(.quick) .shell-main,
@@ -36,6 +37,15 @@
 }
 .quick .study-count {
   white-space: nowrap;
+}
+.quick .quick-title {
+  line-height: 1.2;
+}
+/* Phones: a line of its own, as "Làm lại câu sai" has. */
+@media (max-width: 599px) {
+  .quick .quick-title {
+    flex-basis: 100%;
+  }
 }
 .quick-points {
   color: var(--rope);
@@ -167,6 +177,51 @@
   font-size: var(--text-lg);
 }
 
+.quick-asked {
+  flex: 1 1 200px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  min-height: 160px;
+  max-height: 320px;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--s-line);
+  border-radius: var(--radius-lg);
+  background: var(--s-surface);
+  color: var(--s-ink);
+  font-size: var(--text-md);
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.35;
+  text-align: center;
+}
+.quick-asked-kind {
+  color: var(--s-muted);
+  font-size: var(--text-sm);
+}
+/* Breaks between words; inside one only when it is wider than the panel. */
+.quick-asked-name {
+  max-width: 100%;
+  font-size: clamp(1.5rem, 0.9rem + 3vw, 2.5rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+.quick-asked-name[lang='la'] {
+  font-style: italic;
+  font-weight: 500;
+}
+.quick-asked-name[lang='ja'] {
+  font-family: var(--font-ja);
+  letter-spacing: 0;
+  word-break: keep-all;
+}
+
 /* Two columns; one when a name is too long for half a phone (`optionColumns`). The height leaves
    room for the names that appear after the answer. */
 .quick-options {
@@ -225,10 +280,12 @@
   word-break: keep-all;
 }
 .quick-names [lang='ja'],
-.quick-option [lang='ja'] {
+.quick-option [lang='ja'],
+.quick-sheet [lang='ja'] {
   font-family: var(--font-ja);
 }
-.quick-option [lang='la'] {
+.quick-option [lang='la'],
+.quick-sheet [lang='la'] {
   font-style: italic;
 }
 .quick-verdict {

@@ -81,8 +81,10 @@ export interface Score {
   /** Quick rounds: points earned (0/0 unless correct). */
   points?: { base: number; speed: number };
   /** Quick rounds: secondary names of the options, present once the question has a result. */
-  optionNames?: Record<string, { vi?: string; en?: string; ja?: string }>;
+  optionNames?: Record<string, OtherNames>;
 }
+/** A species' names by language; the language already on screen is left out. */
+export type OtherNames = { vi?: string; en?: string; ja?: string; scientific?: string };
 export type MasteryLevel = 0 | 1 | 2 | 3 | 4;
 export interface ProgressEntry {
   targetId: string;
@@ -237,6 +239,32 @@ export interface StepResult {
   allCommitted: boolean;
 }
 export type MatchKind = 'en' | 'ja' | 'scientific';
+/** "Đố nhanh": photo and name questions mixed, or one of the two. */
+export type Ask = 'mix' | 'photo' | 'name';
+/** What a round was started with, on each of its questions; "Chơi lại" sends it again. */
+export interface RoundSetup {
+  ask?: Ask;
+  group?: string;
+  /** Listening: the language read aloud. */
+  kind?: MatchKind;
+}
+export interface AskedName {
+  text: string;
+  lang: MatchKind;
+}
+/** Options of a new session; what is left out is the app's choice. */
+export interface StartOptions extends RoundSetup {
+  /** One species; the API refuses it together with `group`. */
+  revisionId?: string;
+  reviewOf?: string;
+  reviewTargets?: { targetId: string; skill: string }[];
+  limit?: number;
+  /** Flashcards: species in the round, three cards each. */
+  speciesCount?: number;
+  /** Not sent: the round follows "Chơi lại", so its first question takes the focus. */
+  replay?: boolean;
+}
+export type StartSession = (mode: string, options?: StartOptions) => Promise<void>;
 /** A match question graded pair by pair. A wrong pick does not say which name was tried. */
 export interface BoardView {
   /** Language of the right column. */
@@ -275,6 +303,12 @@ export interface ApiQuestion {
   voice?: { kind: 'en' | 'ja' | 'scientific'; text: string };
   /** Quick rounds: per-question clock; `null` means untimed. */
   quick?: { limitMs: number | null; remainingMs: number | null };
+  /** `quiz`, listening, and any round limited to a group; absent from an older API. */
+  setup?: RoundSetup;
+  /** Name questions: the name asked about, which the prompt repeats. */
+  asked?: AskedName;
+  /** `quiz`: the language of the options. */
+  answerLang?: 'vi' | MatchKind;
   unavailable: boolean;
   result?: Score;
 }

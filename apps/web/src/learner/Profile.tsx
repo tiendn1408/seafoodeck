@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import { api, type CatalogItem } from '../pilot/api';
+import { api, type CatalogItem, type StartSession } from '../pilot/api';
 import { Pronunciation } from '../pilot/Media';
 import { MachineVoice } from '../pilot/MachineVoice';
 import type { VoiceKind } from '../pilot/speechVoice';
@@ -31,7 +31,7 @@ export function Profile({
   internal: boolean;
   /** False for viewers who only browse (managers): no study actions at all. */
   canStudy: boolean;
-  onStart: (mode: string, id: string) => Promise<void>;
+  onStart: StartSession;
 }) {
   const [item, setItem] = useState<CatalogItem | null>(null),
     [error, setError] = useState('');
@@ -130,7 +130,7 @@ export function Profile({
             <button
               type="button"
               className="profile-primary"
-              onClick={() => void onStart('flashcard', item.revisionId)}
+              onClick={() => void onStart('flashcard', { revisionId: item.revisionId })}
             >
               Chỉ học flashcard · 3 thẻ
             </button>

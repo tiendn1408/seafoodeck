@@ -3,7 +3,7 @@ import { CircleCheck, CircleX, SkipForward, TimerOff } from 'lucide-react';
 import type { ApiQuestion, Score } from '../../../pilot/api';
 import { buzz } from '../../sound/haptics';
 import { playSfx } from '../../sound/sfx';
-import { resultNote } from './quickRound';
+import { optionLang, resultNote, speciesBeside } from './quickRound';
 import { SheetNext } from './SheetNext';
 
 /**
@@ -43,7 +43,14 @@ export function FeedbackSheet({
     buzz(kind);
   }, [tone]);
   const waits = !!result && !!onNext;
-  const answer = q.options?.find((o) => o.id === result?.correctOption)?.label;
+  const label = q.options?.find((o) => o.id === result?.correctOption)?.label;
+  const species = speciesBeside(q, result);
+  const answer = label && (
+    <>
+      Đáp án: <span lang={optionLang(q)}>{label}</span>
+      {species && ` · ${species}`}
+    </>
+  );
   const points = result?.points ? result.points.base + result.points.speed : 0;
   const note = result && resultNote(result);
   const Icon =
@@ -62,11 +69,11 @@ export function FeedbackSheet({
                     ? 'Đã bỏ qua'
                     : tone === 'timeout'
                       ? 'Hết giờ'
-                      : `Đáp án: ${answer ?? ''}`}
+                      : answer || 'Đáp án:'}
               </strong>
               {points > 0 && <span className="quick-sheet-points">+{points}</span>}
             </p>
-            {tone === 'timeout' && answer && <p className="quick-sheet-answer">Đáp án: {answer}</p>}
+            {tone === 'timeout' && answer && <p className="quick-sheet-answer">{answer}</p>}
             {/* Only when the round waits: 1 to 3 seconds are too short to read it. */}
             {waits && note && <p className="quick-sheet-note">{note}</p>}
           </div>

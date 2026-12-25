@@ -8,6 +8,7 @@ import {
   type AuthView,
   type Game,
   type MeHome,
+  type StartOptions,
 } from './api';
 import { confirmLeave, leaveGuarded, setLeaveGuard } from './leaveGuard';
 import { installClientErrors, setClientErrorsEnabled } from './clientErrors';
@@ -54,6 +55,8 @@ function rememberedSession(): string | null {
     return null;
   }
 }
+/** The modes a new session plays as a quick round, with a clock per question. */
+const QUICK_MODES = ['quiz', 'image', 'lookalike', 'listening'];
 /** After a session starts or finishes, refetch the learner's /me views that are mounted. */
 function refreshProgress() {
   for (const path of ['/me/home', '/me/review', '/me/progress', '/me/mastery', '/me/daily'])
@@ -168,13 +171,17 @@ export default function PilotApp() {
   }
   async function start(
     mode: string,
-    revisionId?: string,
-    kind = 'en',
-    reviewOf?: string,
-    reviewTargets?: { targetId: string; skill: string }[],
-    limit?: number,
-    speciesCount?: number,
-    replay = false,
+    {
+      revisionId,
+      kind = 'en',
+      reviewOf,
+      reviewTargets,
+      limit,
+      speciesCount,
+      ask,
+      group,
+      replay = false,
+    }: StartOptions = {},
   ) {
     // Kinds without the study route never open a learning session.
     if (!canStudy) return;
@@ -183,18 +190,18 @@ export default function PilotApp() {
     try {
       const next = await api<Game>('/learning/sessions', {
         mode,
-        // Name matching asks for all three languages.
-        ...(mode === 'match' ? {} : { kind }),
+        // Name matching and "Đố nhanh" use all three languages.
+        ...(mode === 'match' || mode === 'quiz' ? {} : { kind }),
+        ...(ask ? { ask } : {}),
+        ...(group ? { group } : {}),
         ...(revisionId ? { revisionId } : {}),
         ...(reviewOf ? { reviewOf } : {}),
         ...(reviewTargets ? { reviewTargets } : {}),
         ...(limit !== undefined ? { limit } : {}),
         ...(speciesCount !== undefined ? { speciesCount } : {}),
-        // Đoán hình / Dễ nhầm / Nghe with "Tính giờ" on: the server keeps the session clock.
+        // A quick round with "Tính giờ" on: the server keeps the session clock.
         // Only sent when on: an API that predates the server clock rejects unknown fields.
-        ...((mode === 'image' || mode === 'lookalike' || mode === 'listening') && getTimerOn()
-          ? { timed: true }
-          : {}),
+        ...(QUICK_MODES.includes(mode) && getTimerOn() ? { timed: true } : {}),
         // Name matching graded pair by pair; without it the server builds the old question.
         ...(mode === 'match' || mode === 'review' ? { board: true } : {}),
       });
@@ -490,19 +497,8 @@ export default function PilotApp() {
                   userKind={student ? 'student' : 'trial'}
                   userId={student ? auth.userId : undefined}
                   onChange={changeGame}
-                  onRetry={() => start('review', undefined, 'en', game.id)}
-                  onReplay={(kind) =>
-                    start(
-                      game.mode,
-                      undefined,
-                      kind,
-                      undefined,
-                      undefined,
-                      undefined,
-                      undefined,
-                      true,
-                    )
-                  }
+                  onRetry={() => start('review', { reviewOf: game.id })}
+                  onReplay={(setup) => start(game.mode, { ...setup, replay: true })}
                   replayed={replayed === game.id}
                   pending={pending}
                 />

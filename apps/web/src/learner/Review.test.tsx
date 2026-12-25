@@ -112,13 +112,13 @@ describe('Review from /me/review', () => {
     );
     const { host, onStart } = await show({ due: many, scheduled: [] });
     await click(button(host, 'Ôn 40 mục'));
-    expect(onStart).toHaveBeenCalledWith('review', undefined, 'en', undefined, undefined, 30);
+    expect(onStart).toHaveBeenCalledWith('review', { limit: 30 });
   });
 
   it('passes the due count as limit when under 30', async () => {
     const { host, onStart } = await show({ due: [entry(1), entry(2)], scheduled: [] });
     await click(button(host, 'Ôn 2 mục'));
-    expect(onStart).toHaveBeenCalledWith('review', undefined, 'en', undefined, undefined, 2);
+    expect(onStart).toHaveBeenCalledWith('review', { limit: 2 });
   });
 
   it('counts a species with several scheduled skills once', async () => {

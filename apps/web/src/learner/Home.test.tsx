@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { Home } from './Home';
 import { clearMe } from './meStore';
 import { button, click, mount, unmountAll } from './testDom';
-import type { CatalogOverview, MeHome, MeProgress } from '../pilot/api';
+import type { CatalogOverview, MeHome, MeProgress, StartSession } from '../pilot/api';
 
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status }));
@@ -50,7 +50,6 @@ const meHome = (extra: Partial<MeHome> = {}): MeHome => ({
 });
 
 /** reviewOf, reviewTargets and limit, which a practice start leaves out. */
-const NONE = [undefined, undefined, undefined];
 
 let routes: Record<string, () => Promise<Response>>;
 let calls: string[];
@@ -142,7 +141,7 @@ describe('Home for students (/me/home)', () => {
     const onStart = vi.fn(async () => {});
     const host = await student(meHome(), { onStart });
     await click(button(host, 'Thả lưới'));
-    expect(onStart).toHaveBeenCalledWith('review', undefined, 'en', undefined, undefined);
+    expect(onStart).toHaveBeenCalledWith('review');
   });
 
   it('a flashcard cast opens the flashcard for its revision', async () => {
@@ -152,7 +151,7 @@ describe('Home for students (/me/home)', () => {
     });
     expect(host.textContent).toContain('Bắt đầu với Loài 2');
     await click(button(host, 'Thả lưới'));
-    expect(onStart).toHaveBeenCalledWith('flashcard', 'r2', 'en', ...NONE, 3);
+    expect(onStart).toHaveBeenCalledWith('flashcard', { revisionId: 'r2', speciesCount: 3 });
   });
 
   it('a done cast shows the finished state', async () => {
@@ -337,7 +336,7 @@ describe('Home for trial (invite-code) learners', () => {
     );
     await tick();
     await click(button(host, 'Flashcard tên loài'));
-    expect(onStart).toHaveBeenCalledWith('flashcard', undefined, 'en', ...NONE, 3);
+    expect(onStart).toHaveBeenCalledWith('flashcard', { speciesCount: 3 });
   });
 
   it('a group chip with no species is disabled but keeps its label; others open the library', async () => {
@@ -439,7 +438,7 @@ it('keeps name practice available and disables modes whose content is missing', 
     expect.stringContaining('Nghe và chọn tên'),
   ]);
   (host.querySelector('.home-mode:not(:disabled)') as HTMLButtonElement).click();
-  expect(start).toHaveBeenCalledWith('flashcard', undefined, 'en', ...NONE, 3);
+  expect(start).toHaveBeenCalledWith('flashcard', { speciesCount: 3 });
 });
 
 it('Home lists the "Dễ nhầm" mode next to "Đoán hình" and starts it', async () => {
@@ -452,7 +451,7 @@ it('Home lists the "Dễ nhầm" mode next to "Đoán hình" and starts it', asy
   expect(labels[image + 1]).toContain('Tối đa 10 câu');
   const tile = [...host.querySelectorAll<HTMLButtonElement>('.home-mode')][image + 1];
   tile.click();
-  expect(start).toHaveBeenLastCalledWith('lookalike', undefined, 'en');
+  expect(start).toHaveBeenLastCalledWith('lookalike', {});
 });
 
 const modeButton = (host: HTMLElement, label: string) =>
@@ -482,7 +481,7 @@ describe('Home pickers', () => {
       removeEventListener: vi.fn(),
     });
     vi.stubGlobal('SpeechSynthesisUtterance', class {});
-    const onStart = vi.fn<(...args: unknown[]) => Promise<void>>(async () => {});
+    const onStart = vi.fn<StartSession>(async () => {});
     return { host: await student(meHome(), { onStart }), onStart };
   }
   async function startAll(host: HTMLElement) {
@@ -513,25 +512,28 @@ describe('Home pickers', () => {
   it('send no species in any mode until one is chosen', async () => {
     const { host, onStart } = await ready();
     await startAll(host);
-    expect(onStart.mock.calls.map((c) => c.slice(0, 2))).toEqual(
+    expect(onStart.mock.calls.map((c) => [c[0], c[1]?.revisionId])).toEqual(
       ['flashcard', 'match', 'image', 'lookalike', 'hs', 'listening'].map((m) => [m, undefined]),
     );
     onStart.mockClear();
     await choose(picker(host, 'Học loài nào?'), 'r3');
     await startAll(host);
-    expect(onStart.mock.calls.map((c) => c[1])).toEqual(Array(6).fill('r3'));
+    expect(onStart.mock.calls.map((c) => c[1]?.revisionId)).toEqual(Array(6).fill('r3'));
     await choose(picker(host, 'Học loài nào?'), '');
     onStart.mockClear();
     await click(modeButton(host, 'Ghép tên'));
-    expect(onStart.mock.calls[0][1]).toBeUndefined();
+    expect(onStart.mock.calls[0][1]?.revisionId).toBeUndefined();
   });
 
   it('use the language for listening only, and ask for three species of flashcards only', async () => {
     const { host, onStart } = await ready();
     await choose(picker(host, 'Bài Nghe đọc tiếng gì?'), 'ja');
     await startAll(host);
-    expect(onStart.mock.calls.map((c) => c[2])).toEqual(['en', 'en', 'en', 'en', 'en', 'ja']);
-    expect(onStart.mock.calls.map((c) => c[6])).toEqual([3, ...Array(5).fill(undefined)]);
+    expect(onStart.mock.calls.map((c) => c[1]?.kind)).toEqual([...Array(5).fill(undefined), 'ja']);
+    expect(onStart.mock.calls.map((c) => c[1]?.speciesCount)).toEqual([
+      3,
+      ...Array(5).fill(undefined),
+    ]);
   });
 });
 
@@ -577,7 +579,7 @@ it('enables Dễ nhầm when the API says so', async () => {
   const lookalike = modeButton(host, 'Dễ nhầm');
   expect(lookalike.disabled).toBe(false);
   lookalike.click();
-  expect(start).toHaveBeenLastCalledWith('lookalike', undefined, 'en');
+  expect(start).toHaveBeenLastCalledWith('lookalike', {});
 });
 
 it('older API without lookalikeAvailable keeps Dễ nhầm enabled', async () => {

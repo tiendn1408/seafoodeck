@@ -9,7 +9,7 @@ import {
   missedQuestions,
   nextOpen,
   optionColumns,
-  replayKind,
+  replaySetup,
   retryScore,
   TIMEOUT_MS,
   totalPoints,
@@ -118,14 +118,19 @@ describe('quickRound', () => {
     expect(retryScore(stored, 'o1')!.correct).toBe(false);
     expect(stored.result!.timedOut).toBe(true);
   });
-  it('replays listening with the same kind of names, other modes with "en"', () => {
+  it('replays with the setup the server sent; without one, listening keeps its language', () => {
     const heard = (targetId: string) => ({
       ...game([q('a'), q('b', { targetId })]),
       mode: 'listening',
     });
-    expect(replayKind(heard('i1/listening/ja'))).toBe('ja');
-    expect(replayKind(heard('i1/listening/scientific'))).toBe('scientific');
-    expect(replayKind(heard('i1/listening/other'))).toBe('en');
-    expect(replayKind(game([q('a', right)]))).toBe('en');
+    expect(replaySetup(heard('i1/listening/ja'))).toEqual({ kind: 'ja' });
+    expect(replaySetup(heard('i1/listening/scientific'))).toEqual({ kind: 'scientific' });
+    expect(replaySetup(heard('i1/listening/other'))).toEqual({ kind: 'en' });
+    expect(replaySetup(game([q('a', right)]))).toEqual({});
+    const sent = { kind: 'scientific', group: 'fish' } as const;
+    const g = heard('i1/listening/ja');
+    expect(
+      replaySetup({ ...g, questions: g.questions.map((x) => ({ ...x, setup: sent })) }),
+    ).toEqual(sent);
   });
 });

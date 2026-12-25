@@ -16,10 +16,11 @@ import { setFeedbackContext, useFeedbackOpen } from '../../feedbackContext';
 import { draftStorageKey, ListeningVoice } from '../QuestionView';
 import { timeoutKey } from '../sessionTimer';
 import { resendLost, sendAnswer } from '../submitQueues';
+import { AskedName } from './AskedName';
 import { FeedbackSheet } from './FeedbackSheet';
 import { OtherNames } from './OtherNames';
 import { QuickPhoto } from './QuickPhoto';
-import { ANSWER_RETRY_MS, optionColumns, TAP_GUARD_MS } from './quickRound';
+import { ANSWER_RETRY_MS, optionColumns, optionLang, TAP_GUARD_MS } from './quickRound';
 
 /** Gap kept between the correct option and the sheet. */
 const SHEET_GAP = 10;
@@ -202,9 +203,9 @@ export function QuickQuestion({
   }, [result]);
 
   const autoPlay = fresh && !locked;
-  let media: ReactNode;
+  let media: ReactNode = null;
   if (q.type === 'image') media = <QuickPhoto q={q} onLoaded={onReady} onRefresh={onRefresh} />;
-  else
+  else if (q.type !== 'name')
     media = (
       <div className="quick-voice">
         {q.voice ? (
@@ -226,7 +227,7 @@ export function QuickQuestion({
         )}
       </div>
     );
-  const labelLang = q.voice && (q.voice.kind === 'scientific' ? 'la' : q.voice.kind);
+  const labelLang = optionLang(q);
 
   return (
     <section
@@ -237,7 +238,7 @@ export function QuickQuestion({
       tabIndex={-1}
       aria-label={label}
     >
-      <h1 className="quick-prompt">{q.prompt}</h1>
+      {q.asked ? <AskedName asked={q.asked} /> : <h1 className="quick-prompt">{q.prompt}</h1>}
       {media}
       <div
         className="quick-options"

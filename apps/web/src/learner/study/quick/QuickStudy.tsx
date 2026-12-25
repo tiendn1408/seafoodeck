@@ -26,7 +26,7 @@ import {
   mergeFresh,
   missedQuestions,
   nextOpen,
-  replayKind,
+  replaySetup,
   totalPoints,
 } from './quickRound';
 import { RetryPhase } from './RetryPhase';
@@ -39,8 +39,9 @@ import './quick.css';
 const MILESTONES = [3, 5];
 
 /**
- * A quick round (Đoán hình, Dễ nhầm, Nghe): one tap answers, the result slides up, and the next
- * question follows by itself unless the answer was wrong. Each question has its own server clock.
+ * A quick round (Đố nhanh, Đoán hình, Dễ nhầm, Nghe): one tap answers, the result slides up, and
+ * the next question follows by itself unless the answer was wrong. Each question has its own
+ * server clock.
  */
 export function QuickStudy({
   game,
@@ -64,7 +65,9 @@ export function QuickStudy({
   const retrying = retry.length > 0;
   const q = questions[at];
   const [readyFor, setReadyFor] = useState<string | null>(null);
-  const clock = useQuestionClock(game.id, q, !!q && readyFor === q.id);
+  // A name needs no loading: it is on screen with its question.
+  const ready = !!q && (q.type === 'name' || readyFor === q.id);
+  const clock = useQuestionClock(game.id, q, ready);
   const timerOn = useTimerOn();
   const { index: speciesIndex } = useSpeciesIndex(game.releaseId);
   usePrefetch(questions[nextOpen(questions, at)]);
@@ -149,7 +152,7 @@ export function QuickStudy({
           gain={gain}
           round={{
             points: totalPoints(questions),
-            onReplay: () => onReplay(replayKind(game)),
+            onReplay: () => onReplay(replaySetup(game)),
             review: <QuickReview questions={questions} />,
           }}
         />
@@ -162,6 +165,7 @@ export function QuickStudy({
       <div className="quick-head">
         <div className="study-bar">
           <p className="study-mode">
+            {game.mode === 'quiz' && <span className="quick-title">Đố nhanh</span>}
             <span className="study-count">
               Câu {at + 1} / {questions.length}
             </span>

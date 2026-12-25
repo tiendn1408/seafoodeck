@@ -7,7 +7,7 @@ import { installSoundUnlock } from '../../sound/sfx';
 import { SoundControl } from '../../sound/SoundControl';
 import { ComboChip } from '../ComboChip';
 import { Summary } from '../HaulSummary';
-import { CORRECT_MS, nextOpen, replayKind } from '../quick/quickRound';
+import { CORRECT_MS, nextOpen, replaySetup } from '../quick/quickRound';
 import { useAutoAdvance } from '../quick/useAutoAdvance';
 import { findSpecies, useSpeciesIndex } from '../species';
 import type { StudyProps } from '../Study';
@@ -115,7 +115,7 @@ export function MatchRound({
           pending={pending}
           bestCombo={combo.best}
           gain={gain}
-          round={{ points: boardPoints(game), onReplay: () => onReplay(replayKind(game)) }}
+          round={{ points: boardPoints(game), onReplay: () => onReplay(replaySetup(game)) }}
         />
       </div>
     );

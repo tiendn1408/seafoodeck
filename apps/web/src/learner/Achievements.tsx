@@ -33,6 +33,7 @@ const MODES: Record<string, string> = {
   review: 'Ôn tập',
   flashcard: 'Flashcard',
   match: 'Ghép tên',
+  quiz: 'Đố nhanh',
   image: 'Đoán hình',
   lookalike: 'Dễ nhầm',
   hs: 'HS',
