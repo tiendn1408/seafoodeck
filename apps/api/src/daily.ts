@@ -107,8 +107,8 @@ export function questProgress(
   const rows = today.filter((r) => !r.skipped);
   let done = 0;
   if (code === 'review5') {
-    done = new Set(rows.filter((r) => r.isReview && r.attemptNumber === 1).map((r) => r.questionId))
-      .size;
+    // Per logged row: every pair of a match is one item reviewed.
+    done = rows.filter((r) => r.isReview && r.attemptNumber === 1).length;
   } else if (code === 'correct15') {
     done = rows.filter((r) => r.correct && !r.selfRated).length;
   } else if (code === 'twoGames') {

@@ -142,6 +142,8 @@ export function harness(specs: Spec[], wrong = false) {
   const progress: Record<string, unknown>[] = [];
   /** What the server schedules for a student's review. */
   const due: { targetId: string; skill: string }[] = [];
+  /** Item ids a student's flashcard round takes first. */
+  const order: string[] = [];
   const logs: StoredLog[] = [];
   const marks: StoredMark[] = [];
   const user = { id: 'u1', dailyGoal: 10 };
@@ -310,7 +312,7 @@ export function harness(specs: Spec[], wrong = false) {
           actorId: 'a1',
           releaseId: 'r1',
           mode: s.data.mode,
-          reviewOfId: null,
+          reviewOfId: s.data.reviewOfId ?? null,
           timeBudgetMs: s.data.timeBudgetMs,
           createdAt: s.createdAt,
           expiresAt: new Date(Date.now() + DAY),
@@ -367,6 +369,7 @@ export function harness(specs: Spec[], wrong = false) {
   /** Stand-in for ProgressService; tests may replace `questPlan`. */
   const service = {
     dueForReview: async () => due,
+    studyOrder: async () => order,
     afterSubmit: async () => [],
     questPlan: async (): Promise<QuestCode[]> => ['correct15', 'twoGames', 'goodRound'],
   };
@@ -379,6 +382,7 @@ export function harness(specs: Spec[], wrong = false) {
     sessionLogs,
     progress,
     due,
+    order,
     db,
     catalog,
     service,

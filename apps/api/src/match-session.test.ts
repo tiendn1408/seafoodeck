@@ -181,7 +181,7 @@ test('pair endpoint: wrong, then right; the leg keeps the first pick', async () 
     left: first.id,
     right: wrong,
     correct: false,
-    board: { solved: {}, picks: [{ left: first.id, correct: false }] },
+    board: { kind: 'en', solved: {}, picks: [{ left: first.id, correct: false }] },
     allSolved: false,
   });
   const right = q.pairs![first.id];
@@ -190,6 +190,7 @@ test('pair endpoint: wrong, then right; the leg keeps the first pick', async () 
     right,
     correct: true,
     board: {
+      kind: 'en',
       solved: { [first.id]: right },
       picks: [
         { left: first.id, correct: false },
@@ -235,7 +236,7 @@ test('pair endpoint: foreign ids are a 400, an unknown question or another login
   await assert.rejects(() => h.pick(s.id, 7, left, en.pairs![left]), NotFoundException);
   const other = { ...student, id: 'a2', userId: 'u2' } as AuthSession;
   await assert.rejects(() => h.pick(s.id, 0, left, en.pairs![left], other), NotFoundException);
-  assert.deepEqual(h.question(0).board, { picks: [] });
+  assert.deepEqual(h.question(0).board, { kind: 'en', picks: [] });
 });
 
 /** Makes the fake database refuse a commit whose question changed since it was read (40001). */
@@ -321,7 +322,8 @@ test('view before a leg is closed: no key, no target, no hint of the decoy or a 
     assert.ok(!json.includes(secret), secret);
   view.questions.forEach((v, i) => {
     for (const r of v.right!) assert.deepEqual(Object.keys(r), ['id', 'label']);
-    if (i) assert.deepEqual(v.board, { solved: {}, picks: [] });
+    assert.equal(v.board!.kind, ['en', 'ja', 'scientific'][i]);
+    if (i) assert.deepEqual([v.board!.solved, v.board!.picks], [{}, []]);
   });
   assert.equal(view.questions[0].board!.picks.length, 6);
   for (const p of view.questions[0].board!.picks)
@@ -345,6 +347,20 @@ test('closing a leg: early is a 400, { pairs } is a 400, a second close changes 
   assert.deepEqual(await h.submit(s.id, 0, { board: true }), r);
   assert.equal(h.logs.length, 5);
   await assert.rejects(() => h.pick(s.id, 0, lefts[0], q.pairs![lefts[0]]), ConflictException);
+});
+
+test('a board cannot be skipped, before or after a wrong pick; a classic match can', async () => {
+  const h = setup();
+  const s = await h.start();
+  const message = 'Bảng ghép từng cặp không bỏ qua được.';
+  await assert.rejects(() => h.submit(s.id, 0, { skip: true }), { status: 400, message });
+  const left = h.question(0).left![0].id;
+  await h.pick(s.id, 0, left, h.wrongFor(0, left));
+  await assert.rejects(() => h.submit(s.id, 0, { skip: true }), { status: 400, message });
+  await assert.rejects(() => h.submit(s.id, 0, { board: true, skip: true }), { status: 400 });
+  assert.equal(h.logs.length, 0);
+  const old = await h.start({ board: false });
+  assert.equal((await h.submit(old.id, 0, { skip: true })).skipped, true);
 });
 
 test('a round logs 5 rows per leg and 10 points for each first-try pair', async () => {

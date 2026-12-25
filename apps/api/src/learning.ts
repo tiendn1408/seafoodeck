@@ -44,6 +44,7 @@ import {
 } from './session-clock';
 import { afterAnswer, clipUserAgent } from './session-log';
 import { shuffled } from './shuffle';
+import { distinctNames } from './distinct';
 import {
   allSolved,
   applyPick,
@@ -52,10 +53,14 @@ import {
   boardView,
   firstPicks,
   LEGS,
+  retryBoard,
+  seatDue,
+  type BoardSpecies,
   type BoardView,
   type PrivateBoard,
+  type ReviewBoard,
 } from './match-board';
-export { shuffled };
+export { distinctNames, shuffled };
 type Option = { id: string; label: string };
 /** A guide step in a question's private JSON; `picked` is the learner's first, final pick. */
 export interface PrivateStep {
@@ -147,15 +152,6 @@ const assetUsable = (a: AssetLike, internal: boolean) =>
   !a.revokedAt && (internal || a.status === 'approved');
 export function usableAudio(a: AssetLike, kind: string, internal: boolean): boolean {
   return a.role === 'pronunciation' && a.nameKind === kind && assetUsable(a, internal);
-}
-export function distinctNames<T>(rows: T[], labels: (row: T) => string[]) {
-  const seen: Set<string>[] = [];
-  return rows.filter((row) => {
-    const keys = labels(row).map((label) => label.normalize('NFKC').trim().toLocaleLowerCase());
-    if (keys.some((key, i) => !key || seen[i]?.has(key))) return false;
-    keys.forEach((key, i) => (seen[i] ??= new Set()).add(key));
-    return true;
-  });
 }
 export function selectHsCases<
   T extends { id: string; revisionId: string; tariffId: string | null; data: unknown },
@@ -258,6 +254,9 @@ const FULL_MATCH_PAIRS = 3;
 
 const TIMEOUT_EXPLANATION = 'Hết giờ, tính là chưa chính xác.';
 export function grade(q: PrivateQuestion, answer: Record<string, unknown>) {
+  // A skip after a wrong pick would keep that pick out of the log.
+  if (q.board && answer.skip === true)
+    throw new BadRequestException('Bảng ghép từng cặp không bỏ qua được.');
   if (answer.skip === true)
     return { answered: false, skipped: true, correct: false, selfRated: false };
   if (answer.timeout === true) {
@@ -370,6 +369,18 @@ function matchItems(q: PrivateQuestion, answer: Record<string, unknown>) {
     correct: (answer.pairs as Record<string, string>)[left] === right,
   }));
 }
+const boardSpecies = (r: {
+  itemId: string;
+  names: { kind: string; label: string }[];
+}): BoardSpecies => {
+  const label = (kind: string) => r.names.find((n) => n.kind === kind)!.label;
+  return {
+    itemId: r.itemId,
+    leftId: randomUUID(),
+    vi: label('vi'),
+    names: { en: label('en'), ja: label('ja'), scientific: label('scientific') },
+  };
+};
 /** Counts a newly stored attempt in the session's log; sessions started before the log have none. */
 async function logAnswer(
   tx: Prisma.TransactionClient,
@@ -436,10 +447,15 @@ export class Learning {
     timed = false,
     userAgent?: string | string[],
     board = false,
+    speciesCount?: number,
   ) {
-    // Review takes the flag too, but still builds its matches without boards.
     if (board && mode !== 'match' && mode !== 'review')
       throw new BadRequestException('Chỉ bài Ghép tên và Ôn tập có bảng ghép từng cặp.');
+    if (speciesCount !== undefined) {
+      if (mode !== 'flashcard') throw new BadRequestException('Chỉ Flashcard chọn được số loài.');
+      if (![1, 2, 3].includes(speciesCount))
+        throw new BadRequestException('Số loài phải từ 1 đến 3.');
+    }
     const built = await this.build(
       actor,
       mode,
@@ -452,7 +468,8 @@ export class Learning {
       limit,
       timed,
       mode !== 'review' && !reviewOf,
-      board && mode === 'match',
+      board,
+      speciesCount,
     );
     const userId = studentId(actor);
     if (userId) {
@@ -510,6 +527,7 @@ export class Learning {
     timed: boolean,
     own: boolean,
     board = false,
+    speciesCount?: number,
   ): Promise<{ id: string; timeBudgetMs: number | null; questionCount: number }> {
     if (
       !['flashcard', 'match', 'image', 'lookalike', 'hs', 'full', 'review', 'listening'].includes(
@@ -533,14 +551,35 @@ export class Learning {
     if (reviewTargets?.length) {
       if (mode !== 'review' || (!serverChosen && reviewTargets.length > 30))
         throw new BadRequestException('Tối đa 30 mục ôn mỗi lượt.');
+      const boards: ReviewBoard[] = [];
+      // Boards keep filling while later targets are read, so questions are made at the end.
+      const slots: (() => PrivateQuestion)[] = [];
+      const pool = board ? await this.reviewPool(release.id, reviewTargets) : [];
+      // Targets, not questions: a board holds several.
+      let taken = 0;
       for (const target of reviewTargets) {
-        if (serverChosen && questions.length >= limit) break;
+        if (serverChosen && taken >= limit) break;
         if (!target || typeof target.targetId !== 'string' || typeof target.skill !== 'string')
           throw new BadRequestException('Mục ôn không hợp lệ.');
         const [category, direction] = target.skill.split(':');
         const nextMode = category === 'name' ? 'flashcard' : category;
         if (!['flashcard', 'match', 'hs', 'image', 'listening'].includes(nextMode))
           throw new BadRequestException('Kỹ năng ôn không hợp lệ.');
+        if (board && category === 'match') {
+          const leg = LEGS.find((k) => target.skill === `match:${k}`);
+          const species = pool.find((s) => s.itemId === target.targetId);
+          const seat = leg && species && seatDue(boards, leg, species, pool);
+          if (!seat) {
+            if (serverChosen) continue;
+            throw new BadRequestException('Mục ôn không còn đủ dữ liệu trong bộ hiện hành.');
+          }
+          if (seat === 'opened') {
+            const own = boards.at(-1)!;
+            slots.push(() => boardQuestion(own.kind, own.species, own.decoys));
+          }
+          taken++;
+          continue;
+        }
         const revision = await this.db.revision.findFirst({
           where: {
             itemId: target.targetId.split('/listening/')[0],
@@ -580,8 +619,10 @@ export class Learning {
         if (!found && serverChosen) continue;
         if (!found)
           throw new BadRequestException('Mục ôn không còn đủ dữ liệu trong bộ hiện hành.');
-        questions.push(found);
+        slots.push(() => found);
+        taken++;
       }
+      questions = slots.map((make) => make());
     } else if (reviewOf) {
       const old = await this.session(actor, reviewOf);
       questions = old.questions
@@ -592,7 +633,8 @@ export class Learning {
           q.steps ? { ...q, steps: q.steps.map((st) => ({ ...st, picked: undefined })) } : q,
         )
         // A retry is not a quick round: no per-question clock.
-        .map((q) => ({ ...q, quick: undefined }));
+        .map((q) => ({ ...q, quick: undefined }))
+        .map((q) => (q.board ? retryBoard(q) : q));
       if (!questions.length) throw new BadRequestException('Không có câu cần làm lại.');
       if (old.releaseId !== release.id)
         throw new ConflictException('Bộ học đã đổi; lịch sử cũ giữ riêng.');
@@ -604,9 +646,11 @@ export class Learning {
         item: { select: { externalId: true } },
       } as const;
       const base = playableWhere(release.id);
-      const eligibleIds = (
-        await this.db.revision.findMany({ where: base, select: { id: true } })
-      ).map((r) => r.id);
+      const playable = await this.db.revision.findMany({
+        where: base,
+        select: { id: true, itemId: true },
+      });
+      const eligibleIds = playable.map((r) => r.id);
       // Media-bearing ids are placed first so large releases cannot drop them from the pool;
       // the remaining rows still fill the pool as distractor names.
       const statusFilter = release.internal ? {} : { status: 'approved' };
@@ -625,12 +669,15 @@ export class Learning {
           ).map((r) => r.id)
         : [];
       // Lookalike siblings are looked up in the whole release, not a random 100-row sample.
-      const pool = orderPoolIds(
-        eligibleIds,
-        mediaIds,
-        revisionId,
-        mode === 'lookalike' ? eligibleIds.length : 100,
-      );
+      // A flashcard round over several species loads exactly those, in playing order.
+      const pool = speciesCount
+        ? await this.flashcardIds(actor, playable, revisionId, speciesCount)
+        : orderPoolIds(
+            eligibleIds,
+            mediaIds,
+            revisionId,
+            mode === 'lookalike' ? eligibleIds.length : 100,
+          );
       const loaded = await this.db.revision.findMany({ where: { id: { in: pool } }, include });
       const rows = pool.flatMap((id) =>
         loaded.filter((r) => r.id === id).map((r) => ({ ...r, externalId: r.item.externalId })),
@@ -638,26 +685,32 @@ export class Learning {
       const selected = revisionId ? rows.find((r) => r.id === revisionId) : rows[0];
       if (!selected) throw new BadRequestException('Chưa có mục đủ bốn tên để học.');
       const label = (r: typeof selected, k: string) => r.names.find((n) => n.kind === k)!.label;
-      if (mode === 'flashcard' || mode === 'full')
-        for (const k of ['en', 'ja', 'scientific']) {
-          const n = selected.names.find((n) => n.kind === k)!;
-          const audio = selected.media.find((m) => usableAudio(m.asset, k, release.internal));
-          questions.push({
-            type: 'flashcard',
-            targetId: selected.itemId,
-            skill: `name:${k}`,
-            front: label(selected, 'vi'),
-            prompt: `Tên ${k === 'en' ? 'tiếng Anh' : k === 'ja' ? 'tiếng Nhật' : 'khoa học'}`,
-            reveal: {
-              label: n.label,
-              pronunciation: n.pronunciation,
-              source: n.source,
-              audioAssetId: audio?.assetId ?? null,
-            },
-            explanation: 'Tự đánh giá, không tính vào tỷ lệ chấm tự động.',
+      if (mode === 'flashcard' || mode === 'full') {
+        const species = speciesCount ? rows : [selected];
+        // Each round asks every species once, each in another language, so that a card does not
+        // give away the next one.
+        for (let round = 0; round < LEGS.length; round++)
+          species.forEach((r, i) => {
+            const k = LEGS[(i + round) % LEGS.length];
+            const n = r.names.find((n) => n.kind === k)!;
+            const audio = r.media.find((m) => usableAudio(m.asset, k, release.internal));
+            questions.push({
+              type: 'flashcard',
+              targetId: r.itemId,
+              skill: `name:${k}`,
+              front: label(r, 'vi'),
+              prompt: `Tên ${k === 'en' ? 'tiếng Anh' : k === 'ja' ? 'tiếng Nhật' : 'khoa học'}`,
+              reveal: {
+                label: n.label,
+                pronunciation: n.pronunciation,
+                source: n.source,
+                audioAssetId: audio?.assetId ?? null,
+              },
+              explanation: 'Tự đánh giá, không tính vào tỷ lệ chấm tự động.',
+            });
           });
-        }
-      if (board) {
+      }
+      if (board && mode === 'match') {
         const distinct = distinctNames(
           [selected, ...shuffled(rows.filter((r) => r.id !== selected.id))],
           (r) => ['vi', ...LEGS].map((k) => label(r, k)),
@@ -665,16 +718,7 @@ export class Learning {
         const chosen = distinct.slice(0, BOARD_SPECIES);
         if (chosen.length < ROUND_MIN)
           throw new BadRequestException('Chưa đủ 3 cặp tên không mơ hồ.');
-        const species = chosen.map((r) => ({
-          itemId: r.itemId,
-          leftId: randomUUID(),
-          vi: label(r, 'vi'),
-          names: {
-            en: label(r, 'en'),
-            ja: label(r, 'ja'),
-            scientific: label(r, 'scientific'),
-          },
-        }));
+        const species = chosen.map(boardSpecies);
         const spare = distinct.slice(BOARD_SPECIES);
         LEGS.forEach((k, leg) => {
           const decoys = spare.length ? [label(spare[leg % spare.length], k)] : [];
@@ -936,6 +980,51 @@ export class Learning {
     });
     return { id: session.id, timeBudgetMs, questionCount: questions.length };
   }
+  /**
+   * Species for review boards: every playable one among the match targets, then a random sample of
+   * the deck for decoys.
+   */
+  private async reviewPool(
+    releaseId: string,
+    targets: { targetId: string; skill: string }[],
+  ): Promise<BoardSpecies[]> {
+    const wanted = new Set(
+      targets.flatMap((t) =>
+        typeof t?.skill === 'string' && t.skill.startsWith('match:') ? [t.targetId] : [],
+      ),
+    );
+    if (!wanted.size) return [];
+    const playable = await this.db.revision.findMany({
+      where: playableWhere(releaseId),
+      select: { id: true, itemId: true },
+    });
+    const sample = shuffled(playable.filter((r) => !wanted.has(r.itemId))).slice(0, 100);
+    const ids = [...playable.filter((r) => wanted.has(r.itemId)), ...sample].map((r) => r.id);
+    const rows = await this.db.revision.findMany({
+      where: { id: { in: ids } },
+      include: { names: true },
+    });
+    return rows.map(boardSpecies);
+  }
+  /**
+   * Revisions of a flashcard round: the chosen species, then the student's study order, then
+   * random ones; fewer than `count` when the deck is small.
+   */
+  private async flashcardIds(
+    actor: AuthSession,
+    playable: { id: string; itemId: string }[],
+    revisionId: string | undefined,
+    count: number,
+  ): Promise<string[]> {
+    const byItem = new Map(playable.map((r) => [r.itemId, r.id]));
+    const order = studentId(actor) ? await this.progress.studyOrder(actor) : [];
+    const ids = [
+      ...playable.filter((r) => r.id === revisionId).map((r) => r.id),
+      ...order.flatMap((itemId) => byItem.get(itemId) ?? []),
+      ...shuffled(playable.map((r) => r.id)),
+    ];
+    return [...new Set(ids)].slice(0, count);
+  }
   async session(actor: AuthSession, id: string) {
     const session = await this.db.gameSession.findFirst({
       where: { id, actorId: actor.id },
@@ -996,7 +1085,7 @@ export class Learning {
             unavailable,
             result: row.attempt?.result,
             ...(q.steps?.length ? { steps: viewSteps(q.steps, !!row.attempt) } : {}),
-            ...(q.board ? { board: boardView(q.board.picks) } : {}),
+            ...(q.board ? { board: boardView(q.board) } : {}),
           };
         }),
       ),
@@ -1134,7 +1223,7 @@ export class Learning {
             left,
             right,
             correct: pick.correct,
-            board: boardView(pick.picks),
+            board: boardView({ ...q.board, picks: pick.picks }),
             allSolved: allSolved(q.pairs!, pick.picks),
           };
         },

@@ -100,11 +100,20 @@ class StartDto {
   @ApiProperty({
     required: false,
     description:
-      'Match and review modes only (400 otherwise). Match: three legs (en, ja, scientific) over the same species, graded pair by pair. Review: accepted, no effect yet.',
+      'Match and review modes only (400 otherwise). Match: three legs (en, ja, scientific) over the same species, graded pair by pair. Review: due match targets of one language share boards of up to 5 due species (`limit` counts targets, not questions). A retry (`reviewOf`) copies board questions as boards with or without it.',
   })
   @IsOptional()
   @IsBoolean()
   board?: boolean;
+  @ApiProperty({
+    required: false,
+    enum: [1, 2, 3],
+    description:
+      'Flashcard mode only (400 otherwise): species in the round, three cards each; fewer when the deck is small. Starts with `revisionId` when given; account students then get due and new species first. Without it: one species.',
+  })
+  @IsOptional()
+  @IsIn([1, 2, 3])
+  speciesCount?: 1 | 2 | 3;
 }
 class AnswerDto {
   @ApiProperty() @IsString() @MaxLength(100) key!: string;
@@ -202,6 +211,11 @@ export class LearningController {
   @ApiCreatedResponse({ type: GameResponse })
   @Post('sessions')
   start(@Req() req: ActorRequest, @Body() dto: StartDto) {
+    // Only sent when asked for: a start without them is the same call as before.
+    const extra: [board?: boolean, speciesCount?: number] =
+      dto.board === true || dto.speciesCount
+        ? [dto.board === true, dto.speciesCount ?? undefined]
+        : [];
     return this.learning.start(
       req.actor,
       dto.mode,
@@ -214,8 +228,7 @@ export class LearningController {
       dto.limit,
       dto.timed === true,
       req.headers['user-agent'],
-      // Only sent when asked for: a start without it is the same call as before.
-      ...(dto.board === true ? ([true] as const) : []),
+      ...extra,
     );
   }
   @ApiOkResponse({ type: GameResponse })

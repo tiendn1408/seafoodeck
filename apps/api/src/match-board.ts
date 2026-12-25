@@ -1,12 +1,16 @@
 /** Pure rules of a name-matching board: its question, its picks and what the learner may see. */
 import { randomUUID } from 'node:crypto';
 import type { PrivateQuestion } from './learning';
+import { distinctNames } from './distinct';
 import { shuffled } from './shuffle';
 
 export type MatchKind = 'en' | 'ja' | 'scientific';
 /** The legs of a match round, in play order. */
 export const LEGS: readonly MatchKind[] = ['en', 'ja', 'scientific'];
 export const BOARD_SPECIES = 5;
+/** Names on the right of a review or retry board: this many when the deck allows, never below 3. */
+const BOARD_OPTIONS = 4;
+const MIN_OPTIONS = 3;
 
 export interface BoardSpecies {
   itemId: string;
@@ -22,9 +26,12 @@ export interface Pick {
 }
 /** Kept in the question's private JSON: every distinct pick in order, the first per left counts. */
 export interface PrivateBoard {
+  kind: MatchKind;
   picks: Pick[];
 }
 export interface BoardView {
+  /** Language of the right column. */
+  kind: MatchKind;
   /** Solved pairs, left id to right id. */
   solved: Record<string, string>;
   picks: { left: string; correct: boolean }[];
@@ -56,7 +63,7 @@ export function boardQuestion(
     pairs: Object.fromEntries(rows.map((s) => [s.leftId, s.rightId])),
     targets: Object.fromEntries(rows.map((s) => [s.leftId, s.itemId])),
     explanation: 'Các cặp thuộc cùng một định danh; tên nhóm hàng không thay tên loài.',
-    board: { picks: [] },
+    board: { kind, picks: [] },
   };
 }
 
@@ -83,8 +90,9 @@ export function firstPicks(picks: Pick[]): Map<string, boolean> {
 }
 
 /** What the learner may see: a wrong pick does not say which name was tried. */
-export function boardView(picks: Pick[]): BoardView {
+export function boardView({ kind, picks }: PrivateBoard): BoardView {
   return {
+    kind,
     solved: Object.fromEntries(picks.filter((p) => p.correct).map((p) => [p.left, p.right])),
     picks: picks.map(({ left, correct }) => ({ left, correct })),
   };
@@ -93,4 +101,68 @@ export function boardView(picks: Pick[]): BoardView {
 export function allSolved(pairs: Record<string, string>, picks: Pick[]): boolean {
   const solved = new Set(picks.filter((p) => p.correct).map((p) => p.left));
   return Object.keys(pairs).every((left) => solved.has(left));
+}
+
+/** Names to offer for `rows` species: always one that fits none, so the last pair is a choice. */
+const optionsFor = (rows: number) => Math.max(BOARD_OPTIONS, rows + 1);
+
+/** A review board being filled with due species of one language. */
+export interface ReviewBoard {
+  kind: MatchKind;
+  species: BoardSpecies[];
+  decoys: string[];
+}
+/** The board with decoys from `pool`, or undefined when names clash or too few are left. */
+function reviewBoard(
+  kind: MatchKind,
+  species: BoardSpecies[],
+  pool: BoardSpecies[],
+): ReviewBoard | undefined {
+  const distinct = distinctNames([...species, ...shuffled(pool)], (s) => [s.vi, s.names[kind]]);
+  if (species.some((s, i) => distinct[i] !== s) || distinct.length < MIN_OPTIONS) return undefined;
+  const decoys = distinct.slice(species.length, optionsFor(species.length));
+  return { kind, species, decoys: decoys.map((s) => s.names[kind]) };
+}
+/**
+ * Seats a due species on the first board of its language with room for it, else on a new board at
+ * the end of `boards`. Undefined when the deck cannot make a board for it.
+ */
+export function seatDue(
+  boards: ReviewBoard[],
+  kind: MatchKind,
+  species: BoardSpecies,
+  pool: BoardSpecies[],
+): 'joined' | 'opened' | undefined {
+  for (const board of boards) {
+    if (board.kind !== kind || board.species.length >= BOARD_SPECIES) continue;
+    const joined = reviewBoard(kind, [...board.species, species], pool);
+    if (!joined) continue;
+    Object.assign(board, joined);
+    return 'joined';
+  }
+  const own = reviewBoard(kind, [species], pool);
+  if (!own) return undefined;
+  boards.push(own);
+  return 'opened';
+}
+
+/** A fresh board with the species whose first pick was wrong, and other names of the old board. */
+export function retryBoard(q: PrivateQuestion): PrivateQuestion {
+  const first = firstPicks(q.board!.picks);
+  const left = q.left!.filter((l) => first.get(l.id) !== true);
+  const names = new Set(left.map((l) => q.pairs![l.id]));
+  const others = shuffled(q.right!.filter((r) => !names.has(r.id)));
+  const only = (by: Record<string, string>) =>
+    Object.fromEntries(left.map((l) => [l.id, by[l.id]]));
+  return {
+    ...q,
+    left,
+    right: shuffled([
+      ...q.right!.filter((r) => names.has(r.id)),
+      ...others.slice(0, optionsFor(left.length) - left.length),
+    ]),
+    pairs: only(q.pairs!),
+    targets: only(q.targets!),
+    board: { kind: q.board!.kind, picks: [] },
+  };
 }

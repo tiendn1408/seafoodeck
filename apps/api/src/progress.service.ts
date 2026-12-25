@@ -252,6 +252,16 @@ export class ProgressService {
   }
 
   /**
+   * Item ids in the order a student should study them: due ones, earliest first, then those not
+   * learned yet. Empty for non-students.
+   */
+  async studyOrder(actor: AuthSession, now = Date.now()): Promise<string[]> {
+    if (!studentId(actor)) return [];
+    const { overview, rows } = await this.context(actor);
+    return pickHaul(overview, rows, now, overview.items.length).map((i) => i.itemId);
+  }
+
+  /**
    * Bonus quests for the Vietnam day of `now`, from what is due and what the current release can
    * play at this moment. Reads the whole deck, so an answer calls it only on an unplanned day.
    */

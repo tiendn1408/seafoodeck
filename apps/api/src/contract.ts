@@ -111,6 +111,8 @@ export class BoardPickResponse {
   @ApiProperty() correct!: boolean;
 }
 export class BoardResponse {
+  @ApiProperty({ enum: ['en', 'ja', 'scientific'], description: 'Language of the right column.' })
+  kind!: string;
   @ApiProperty({
     type: 'object',
     additionalProperties: { type: 'string' },

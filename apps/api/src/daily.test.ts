@@ -111,7 +111,7 @@ test('planQuests with a list of one gives one entry', () => {
 
 const target = (code: QuestCode, rows: DailyRow[]) => questProgress(code, rows);
 
-test('review5 counts distinct first attempts of reviews only', () => {
+test('review5 counts first-attempt review rows only', () => {
   const rev = (n: number, over: Partial<DailyRow> = {}) =>
     many(n, () => ({ isReview: true, mode: 'review', ...over }));
   assert.deepEqual(target('review5', rev(4)), { done: 4, target: 5 });
@@ -135,9 +135,10 @@ test('review5 counts distinct first attempts of reviews only', () => {
     ).done,
     0,
   );
-  // a 5-pair match shares one question id: counts once
+  // every pair of a match counts, though they share one question id
   const match = Array.from({ length: 5 }, () => row({ questionId: 'm1', isReview: true }));
-  assert.equal(target('review5', match).done, 1);
+  assert.equal(target('review5', match).done, 5);
+  assert.equal(target('review5', match.slice(0, 3)).done, 3);
 });
 
 test('correct15 ignores self-rated, wrong and skipped', () => {

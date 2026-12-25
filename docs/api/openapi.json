@@ -3057,7 +3057,16 @@
           },
           "board": {
             "type": "boolean",
-            "description": "Match and review modes only (400 otherwise). Match: three legs (en, ja, scientific) over the same species, graded pair by pair. Review: accepted, no effect yet."
+            "description": "Match and review modes only (400 otherwise). Match: three legs (en, ja, scientific) over the same species, graded pair by pair. Review: due match targets of one language share boards of up to 5 due species (`limit` counts targets, not questions). A retry (`reviewOf`) copies board questions as boards with or without it."
+          },
+          "speciesCount": {
+            "type": "number",
+            "enum": [
+              1,
+              2,
+              3
+            ],
+            "description": "Flashcard mode only (400 otherwise): species in the round, three cards each; fewer when the deck is small. Starts with `revisionId` when given; account students then get due and new species first. Without it: one species."
           }
         },
         "required": [
@@ -3370,6 +3379,15 @@
       "BoardResponse": {
         "type": "object",
         "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "en",
+              "ja",
+              "scientific"
+            ],
+            "description": "Language of the right column."
+          },
           "solved": {
             "type": "object",
             "additionalProperties": {
@@ -3386,6 +3404,7 @@
           }
         },
         "required": [
+          "kind",
           "solved",
           "picks"
         ]
