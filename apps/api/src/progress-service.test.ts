@@ -6,6 +6,7 @@ import type { AuthSession } from './generated/prisma/client';
 import type { Db } from './db';
 import type { Catalog } from './catalog';
 import type { Media } from './media';
+import { settledDay } from './learning-harness';
 import { Learning, canonical } from './learning';
 import { hash, type ActorRequest } from './security';
 import { MeProgressController } from './me.controller';
@@ -554,12 +555,14 @@ function submitDb(progress: Rec[], existing?: { payloadHash: string; result: unk
     revision: { findMany: async () => revisions },
     tradeScenario: { findMany: async () => scenarios },
     learningAttempt: { createMany: async () => ({ count: 1 }) },
+    dailyMark: settledDay,
     reviewProgress,
     sessionLog: { findUnique: async () => null },
   };
   const { db } = fakeDb(progress, {
     gameSession: { findFirst: async () => session },
     attempt: { findUnique: async () => existing ?? null },
+    dailyMark: settledDay,
     reviewProgress,
     $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
   });

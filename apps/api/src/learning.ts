@@ -17,6 +17,7 @@ import {
   buildLogRows,
   recordAttempt,
   serializeByKey,
+  updateDailyMarks,
   withSerializableRetry,
 } from './progress-record';
 import type { SubmitContext } from './progress-record';
@@ -27,8 +28,10 @@ import {
   studentId,
   summarize,
 } from './progress.service';
+import { dayKey } from './progress-achievements';
+import { GOAL_MARK, type QuestCode } from './daily';
 import { validateSteps, type HsStep } from './hs';
-import { imageQuizChoices } from './quiz-media';
+import { imageQuizChoices, playableCasesWhere, playableWhere } from './quiz-media';
 import { buildLookalikeIndex, lookalikeChoices, lookalikeSiblingGroups } from './lookalike';
 import {
   budgetFor,
@@ -556,12 +559,7 @@ export class Learning {
         media: { include: { asset: true } },
         item: { select: { externalId: true } },
       } as const;
-      const base = {
-        releases: { some: { releaseId: release.id } },
-        AND: ['vi', 'en', 'ja', 'scientific'].map((k) => ({
-          names: { some: { kind: k, label: { not: '' } } },
-        })),
-      };
+      const base = playableWhere(release.id);
       const eligibleIds = (
         await this.db.revision.findMany({ where: base, select: { id: true } })
       ).map((r) => r.id);
@@ -788,10 +786,7 @@ export class Learning {
       }
       if (mode === 'hs' || mode === 'full') {
         const availableScenarios = await this.db.tradeScenario.findMany({
-          where: {
-            revisionId: { in: eligibleIds },
-            ...(!release.internal ? { status: 'approved' } : {}),
-          },
+          where: playableCasesWhere(eligibleIds, release.internal),
           include: { tariff: true },
           orderBy: { id: 'asc' },
         });
@@ -1065,6 +1060,28 @@ export class Learning {
     }
     return { ...(result as Record<string, unknown>), progress };
   }
+  /**
+   * Bonus quests to store with this answer, or null when the day already has them. Best effort: on
+   * a failure the answer is saved without a plan, and the day's next answer tries again.
+   */
+  private async planDay(
+    actor: AuthSession,
+    userId: string,
+    now: number,
+  ): Promise<QuestCode[] | null> {
+    try {
+      const day = dayKey(new Date(now).toISOString());
+      const planned = await this.db.dailyMark.findFirst({
+        where: { userId, day, code: { not: GOAL_MARK } },
+      });
+      return planned ? null : await this.progress.questPlan(actor, now);
+    } catch (e) {
+      console.warn(
+        `Quest plan failed (${e instanceof Error ? e.name : 'unknown error'}); the answer is saved without one.`,
+      );
+      return null;
+    }
+  }
   private async gradeOnce(
     actor: AuthSession,
     sessionId: string,
@@ -1175,6 +1192,9 @@ export class Learning {
             label: q.left?.find((o) => o.id === left)?.label,
           }))
         : undefined);
+    // Read before the write, so the plan sees the items due before this answer moves any of them.
+    const plan =
+      userId && !scored.skipped && !timedOut ? await this.planDay(actor, userId, now) : null;
     const write = () =>
       withSerializableRetry(() =>
         this.db.$transaction(
@@ -1205,11 +1225,13 @@ export class Learning {
                 q.type === 'hs',
                 logItems?.map((i) => i.targetId) ?? [q.targetId],
               );
-              await recordAttempt(
+              const counted = await recordAttempt(
                 tx,
                 ctx,
                 buildLogRows(ctx, { ...result, items: logItems }, (id) => versions.get(id)),
               );
+              if (counted.length)
+                await updateDailyMarks(tx, { userId, sessionId: s.id, at: ctx.at, plan });
               await logAnswer(tx, s.id, { timedOut, at: new Date(now), quick: !!q.quick });
             }
             return created;

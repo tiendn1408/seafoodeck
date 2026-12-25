@@ -1,3 +1,20 @@
+import type { Prisma } from './generated/prisma/client';
+
+/** Revisions of a release that rounds are built from: all four names filled in. */
+export const playableWhere = (releaseId: string) =>
+  ({
+    releases: { some: { releaseId } },
+    AND: ['vi', 'en', 'ja', 'scientific'].map((kind) => ({
+      names: { some: { kind, label: { not: '' } } },
+    })),
+  }) satisfies Prisma.RevisionWhereInput;
+/** HS cases a learner may play among those revisions: approved ones, or all when internal. */
+export const playableCasesWhere = (revisionIds: string[], internal: boolean) =>
+  ({
+    revisionId: { in: revisionIds },
+    ...(!internal ? { status: 'approved' } : {}),
+  }) satisfies Prisma.TradeScenarioWhereInput;
+
 export interface ImageAsset {
   role: string;
   aiGenerated?: boolean;

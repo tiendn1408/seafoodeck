@@ -4,6 +4,7 @@ import type { Db } from './db';
 import type { Catalog } from './catalog';
 import type { Media } from './media';
 import { Learning, type PrivateQuestion } from './learning';
+import type { QuestCode } from './daily';
 import type { ProgressService } from './progress.service';
 
 export const DAY = 86_400_000;
@@ -26,6 +27,8 @@ export interface Spec {
   family?: string;
   scientific?: string;
   image?: boolean;
+  /** Review status of the photo (default approved). */
+  imageStatus?: string;
   audio?: boolean;
   confusableWith?: string[];
 }
@@ -62,7 +65,7 @@ function row(s: Spec) {
             role: 'identification',
             aiGenerated: false,
             revokedAt: null,
-            status: 'approved',
+            status: s.imageStatus ?? 'approved',
             hash: `hash-${s.id}`,
             metadata: { credit: 'c', rights: 'r', source: 's' },
           },
@@ -91,6 +94,31 @@ interface StoredAttempt {
   payloadHash: string;
   result: Record<string, unknown>;
 }
+/** A log row as an answer writes it. */
+export interface StoredLog {
+  userId: string;
+  sessionId: string;
+  questionId: string;
+  targetId: string;
+  skill: string;
+  correct: boolean;
+  skipped: boolean;
+  speedPoints: number;
+  at: Date;
+}
+export interface StoredMark {
+  userId: string;
+  day: string;
+  code: string;
+  doneAt: Date | null;
+  sessionId: string | null;
+  points: number;
+}
+/** `dailyMark` of a day with nothing left to award, for tests about other parts of an answer. */
+export const settledDay = {
+  findFirst: async () => ({ code: 'correct15' }),
+  findMany: async () => [{ code: 'goal', doneAt: new Date(0) }],
+};
 type Where = { id?: { in: string[] }; media?: unknown; itemId?: string };
 /** `wrong`: every stored question counts as answered wrongly (for retries). */
 export function harness(specs: Spec[], wrong = false) {
@@ -111,6 +139,14 @@ export function harness(specs: Spec[], wrong = false) {
   const progress: Record<string, unknown>[] = [];
   /** What the server schedules for a student's review. */
   const due: { targetId: string; skill: string }[] = [];
+  const logs: StoredLog[] = [];
+  const marks: StoredMark[] = [];
+  const user = { id: 'u1', dailyGoal: 10 };
+  const release = { id: 'r1', internal: false };
+  /** HS cases of the deck, counted by the quest plan. */
+  const cases: { revisionId: string; status: string }[] = [];
+  /** How often an answer read the day's log to evaluate marks. */
+  const reads = { log: 0 };
   let n = 0;
   const attempt = {
     create: async ({ data }: { data: StoredAttempt }) => {
@@ -126,6 +162,53 @@ export function harness(specs: Spec[], wrong = false) {
     }) =>
       attempts.find((a) => a.actorId === k.actorId && a.idempotencyKey === k.idempotencyKey) ??
       null,
+    findFirst: async ({ where }: { where: { OR: Partial<StoredAttempt>[] } }) =>
+      attempts.find((a) =>
+        where.OR.some((c) =>
+          Object.entries(c).every(([k, v]) => a[k as keyof StoredAttempt] === v),
+        ),
+      ) ?? null,
+  };
+  const dailyMark = {
+    findFirst: async ({
+      where: w,
+    }: {
+      where: { userId: string; day: string; code: { not: string } };
+    }) =>
+      marks.find((m) => m.userId === w.userId && m.day === w.day && m.code !== w.code.not) ?? null,
+    findMany: async ({ where: w }: { where: { userId: string; day: string } }) =>
+      marks.filter((m) => m.userId === w.userId && m.day === w.day).map((m) => ({ ...m })),
+    createMany: async ({
+      data,
+      skipDuplicates,
+    }: {
+      data: (Pick<StoredMark, 'userId' | 'day' | 'code'> & Partial<StoredMark>)[];
+      skipDuplicates?: boolean;
+    }) => {
+      let count = 0;
+      for (const d of data) {
+        if (marks.some((m) => m.userId === d.userId && m.day === d.day && m.code === d.code)) {
+          if (!skipDuplicates) throw Object.assign(new Error('unique'), { code: 'P2002' });
+          continue;
+        }
+        marks.push({ doneAt: null, sessionId: null, points: 0, ...d });
+        count++;
+      }
+      return { count };
+    },
+    updateMany: async ({
+      where: w,
+      data,
+    }: {
+      where: { userId: string; day: string; code: string; doneAt: null };
+      data: Partial<StoredMark>;
+    }) => {
+      const hit = marks.filter(
+        (m) => m.userId === w.userId && m.day === w.day && m.code === w.code && !m.doneAt,
+      );
+      for (const m of hit) Object.assign(m, data);
+      return { count: hit.length };
+    },
   };
   const sessionLog = {
     create: async ({ data }: { data: Record<string, unknown> & { id: string } }) =>
@@ -145,11 +228,37 @@ export function harness(specs: Spec[], wrong = false) {
     attempt,
     sessionLog,
     learningAttempt: {
-      createMany: async ({ data }: { data: unknown[] }) => ({ count: data.length }),
+      createMany: async ({ data }: { data: StoredLog[] }) => {
+        const fresh = data.filter(
+          (d) => !logs.some((l) => l.questionId === d.questionId && l.targetId === d.targetId),
+        );
+        logs.push(...fresh);
+        return { count: fresh.length };
+      },
+      findMany: async ({
+        where: w,
+      }: {
+        where: { userId: string; skipped: boolean; at: { gte: Date; lt: Date } };
+      }) => {
+        reads.log++;
+        return logs.filter(
+          (l) =>
+            l.userId === w.userId && l.skipped === w.skipped && l.at >= w.at.gte && l.at < w.at.lt,
+        );
+      },
     },
+    dailyMark,
+    user: { findUnique: async () => ({ ...user }) },
     reviewProgress: {
       findUnique: async () => null,
-      upsert: async ({ create }: { create: Record<string, unknown> }) => void progress.push(create),
+      findMany: async () => [...progress],
+      upsert: async ({ create }: { create: Record<string, unknown> }) => {
+        const old = progress.findIndex(
+          (p) => p.targetId === create.targetId && p.skill === create.skill,
+        );
+        if (old >= 0) progress.splice(old, 1);
+        progress.push(create);
+      },
     },
     $transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(db),
     revision: {
@@ -162,7 +271,13 @@ export function harness(specs: Spec[], wrong = false) {
       findFirst: async ({ where }: { where: Where }) =>
         rows.find((r) => r.itemId === where.itemId) ?? null,
     },
-    tradeScenario: { findMany: async () => [] },
+    tradeScenario: {
+      findMany: async () => [],
+      count: async ({ where: w }: { where: { revisionId: { in: string[] }; status?: string } }) =>
+        cases.filter(
+          (c) => w.revisionId.in.includes(c.revisionId) && (!w.status || c.status === w.status),
+        ).length,
+    },
     gameSession: {
       create: async ({
         data,
@@ -190,7 +305,7 @@ export function harness(specs: Spec[], wrong = false) {
           timeBudgetMs: s.data.timeBudgetMs,
           createdAt: s.createdAt,
           expiresAt: new Date(Date.now() + DAY),
-          release: { internal: false },
+          release: { internal: release.internal },
           questions: s.qs.map((p, position) => {
             const id = `${where.id}-q${position}`;
             return {
@@ -223,15 +338,33 @@ export function harness(specs: Spec[], wrong = false) {
         rows.flatMap((r) => r.media).find((m) => m.assetId === where.id)?.asset ?? null,
     },
   } as unknown as Db;
-  const catalog = { current: async () => ({ id: 'r1', internal: false }) } as unknown as Catalog;
+  const catalog = { current: async () => release } as unknown as Catalog;
   const media = {
     url: async (a: { id: string }) => ({ url: `https://media.test/${a.id}`, expiresIn: 60 }),
   } as unknown as Media;
+  /** Stand-in for ProgressService; tests may replace `questPlan`. */
   const service = {
     dueForReview: async () => due,
     afterSubmit: async () => [],
-  } as unknown as ProgressService;
-  const learning = new Learning(db, catalog, media, service);
+    questPlan: async (): Promise<QuestCode[]> => ['correct15', 'twoGames', 'goodRound'],
+  };
+  const learning = new Learning(db, catalog, media, service as unknown as ProgressService);
   const last = () => [...sessions.values()].at(-1)!;
-  return { learning, includes, last, sessionLogs, progress, due };
+  return {
+    learning,
+    includes,
+    last,
+    sessionLogs,
+    progress,
+    due,
+    db,
+    catalog,
+    service,
+    release,
+    cases,
+    logs,
+    marks,
+    user,
+    reads,
+  };
 }

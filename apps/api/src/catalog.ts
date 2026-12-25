@@ -11,7 +11,7 @@ import { alternateNameIdsSql, ungroupedIdsSql } from './search-sql';
 import { hash } from './security';
 import { validateHs, type HsData } from './hs';
 import { EXTERNAL_ID_PATTERN } from './import-state';
-import { imageQuizChoices } from './quiz-media';
+import { imageQuizChoices, playableCasesWhere, playableWhere } from './quiz-media';
 import { lookalikeChoices } from './lookalike';
 import {
   groupTotals,
@@ -362,10 +362,7 @@ export class Catalog {
   async overview(actor: AuthSession) {
     const release = await this.current(actor);
     const revisions = await this.db.revision.findMany({
-      where: {
-        releases: { some: { releaseId: release.id } },
-        AND: kinds.map((kind) => ({ names: { some: { kind, label: { not: '' } } } })),
-      },
+      where: playableWhere(release.id),
       orderBy: { item: { externalId: 'asc' } },
       include: {
         names: true,
@@ -376,10 +373,10 @@ export class Catalog {
     const rows: OverviewRow[] = revisions.map(toOverviewRow);
     const siblingRows = revisions.map((r) => ({ ...r, externalId: r.item.externalId }));
     const hsCases = await this.db.tradeScenario.count({
-      where: {
-        revisionId: { in: rows.map((r) => r.revisionId) },
-        ...(!release.internal ? { status: 'approved' } : {}),
-      },
+      where: playableCasesWhere(
+        rows.map((r) => r.revisionId),
+        release.internal,
+      ),
     });
     return {
       ...summarizeOverview(rows, hsCases, release, seesIdentification(actor.role)),

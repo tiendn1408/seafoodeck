@@ -136,10 +136,13 @@ model User {
   mustChangePassword Boolean @default(false)
   createdAt DateTime @default(now())
   lastLoginAt DateTime?
+  /// Answers a day the student aims for: 10, 20 or 30.
+  dailyGoal Int @default(10)
   attempts LearningAttempt[]
   reviews ReviewProgress[]
   sessionLogs SessionLog[]
   clientEvents ClientEvent[]
+  dailyMarks DailyMark[]
 }
 model AuthSession {
   id String @id
@@ -272,6 +275,8 @@ model LearningAttempt {
   correct Boolean
   skipped Boolean
   selfRated Boolean
+  /// Speed points (0-9) of a correct answer in a timed quick round, else 0.
+  speedPoints Int @default(0)
   contentVersion String
   releaseId String
   label String
@@ -280,6 +285,22 @@ model LearningAttempt {
   @@unique([questionId, targetId])
   @@index([userId, at])
   @@index([userId, targetId, skill])
+}
+/// One row per bonus quest of a student's Vietnam day (stored open at the first answer that counts),
+/// plus a 'goal' row created when the day's goal is first reached.
+model DailyMark {
+  userId String
+  /// Vietnam day, 'YYYY-MM-DD'.
+  day String
+  /// A quest code or 'goal'.
+  code String
+  /// Instant of the answer that did it; null while a quest is open.
+  doneAt DateTime?
+  /// Game session of that answer, no foreign key (game sessions expire).
+  sessionId String?
+  points Int @default(0)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([userId, day, code])
 }
 model ReviewProgress {
   userId String

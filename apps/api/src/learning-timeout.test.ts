@@ -12,6 +12,7 @@ import type { Db } from './db';
 import type { Catalog } from './catalog';
 import type { Media } from './media';
 import { Learning, grade, type PrivateQuestion } from './learning';
+import { settledDay } from './learning-harness';
 import { ProgressService } from './progress.service';
 import { LearningController } from './controllers';
 import type { ActorRequest } from './security';
@@ -211,6 +212,7 @@ function harness(
         { count: data.length }
       ),
     },
+    dailyMark: settledDay,
     reviewProgress: {
       findUnique: async () => null,
       upsert: async ({ create }: { create: Record<string, unknown> }) => void progress.push(create),
@@ -286,6 +288,7 @@ function harness(
           ),
         ) ?? null,
     },
+    dailyMark: settledDay,
     mediaAsset: {
       findUnique: async () => ({ id: 'img', revokedAt: opts.revoked ? new Date() : null }),
     },

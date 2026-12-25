@@ -1,5 +1,8 @@
 import type { Prisma } from './generated/prisma/client';
 import type { Db } from './db';
+import { GOAL_MARK, QUEST_LABELS, QUEST_POINTS, questProgress } from './daily';
+import type { QuestCode } from './daily';
+import { DAY_MS, dayKey, dayStart } from './progress-achievements';
 import { scheduleReview } from './progress-review';
 import type { ReviewRow } from './progress-review';
 
@@ -21,7 +24,7 @@ export interface LogDraft {
   label: string;
   contentVersion: string;
 }
-type LogRowDraft = LogDraft & { attemptNumber: number; isReview: boolean };
+type LogRowDraft = LogDraft & { attemptNumber: number; isReview: boolean; speedPoints: number };
 
 /** Pure: turns a graded result into durable log rows. attemptNumber/isReview come from the server context. */
 export function buildLogRows(
@@ -36,6 +39,8 @@ export function buildLogRows(
     targetId: string;
     targetLabel?: string;
     items?: { targetId: string; correct: boolean; label?: string }[];
+    /** Quick rounds only. */
+    points?: { speed: number };
   },
   versionOf: (targetId: string) => string | undefined,
 ): LogRowDraft[] {
@@ -48,17 +53,19 @@ export function buildLogRows(
   return parts.flatMap((p) => {
     const contentVersion = versionOf(p.targetId);
     if (contentVersion === undefined) return [];
+    const correct = !skipped && p.correct;
     return [
       {
         targetId: p.targetId,
         skill: result.skill,
-        correct: skipped ? false : p.correct,
+        correct,
         skipped,
         selfRated: result.selfRated,
         label: p.label ?? '',
         contentVersion,
         attemptNumber,
         isReview,
+        speedPoints: correct ? (result.points?.speed ?? 0) : 0,
       },
     ];
   });
@@ -144,6 +151,57 @@ export async function recordAttempt(
     updated.push(next);
   }
   return updated;
+}
+
+/**
+ * Stores the day's quests (only when it has none yet) and awards each quest and the goal the day's
+ * log now reaches, once, dated by the answer. Runs after recordAttempt logged a counted row, in the
+ * same Serializable transaction; `plan` is null when the day was already planned.
+ */
+export async function updateDailyMarks(
+  tx: Prisma.TransactionClient,
+  {
+    userId,
+    sessionId,
+    at,
+    plan,
+  }: { userId: string; sessionId: string; at: string; plan: QuestCode[] | null },
+): Promise<void> {
+  const day = dayKey(at);
+  const marks = await tx.dailyMark.findMany({ where: { userId, day } });
+  const stored = marks.filter((m) => m.code !== GOAL_MARK);
+  let open = stored.filter((m) => !m.doneAt && m.code in QUEST_LABELS).map((m) => m.code);
+  if (!stored.length && plan?.length) {
+    await tx.dailyMark.createMany({
+      data: plan.map((code) => ({ userId, day, code })),
+      skipDuplicates: true,
+    });
+    open = plan;
+  }
+  const goalMarked = marks.some((m) => m.code === GOAL_MARK);
+  if (!open.length && goalMarked) return;
+
+  const start = dayStart(day);
+  const log = await tx.learningAttempt.findMany({
+    where: { userId, skipped: false, at: { gte: new Date(start), lt: new Date(start + DAY_MS) } },
+  });
+  const rows = log.map((r) => ({ ...r, at: r.at.toISOString() }));
+  const done = { doneAt: new Date(at), sessionId };
+  for (const code of open) {
+    const { done: count, target } = questProgress(code as QuestCode, rows);
+    if (count >= target)
+      await tx.dailyMark.updateMany({
+        where: { userId, day, code, doneAt: null },
+        data: { ...done, points: QUEST_POINTS },
+      });
+  }
+  if (goalMarked) return;
+  const user = await tx.user.findUnique({ where: { id: userId }, select: { dailyGoal: true } });
+  if (user && rows.length >= user.dailyGoal)
+    await tx.dailyMark.createMany({
+      data: [{ userId, day, code: GOAL_MARK, ...done }],
+      skipDuplicates: true,
+    });
 }
 
 async function rebuildIn(

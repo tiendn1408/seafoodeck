@@ -15,11 +15,16 @@ export interface LogRow {
 }
 
 const VN_OFFSET_MS = 7 * 3600_000; // Asia/Ho_Chi_Minh, UTC+7, no DST
-const DAY_MS = 86_400_000;
+export const DAY_MS = 86_400_000;
 
 /** 'YYYY-MM-DD' of an instant in Vietnam time, independent of the server timezone. */
 export function dayKey(iso: string): string {
   return new Date(Date.parse(iso) + VN_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/** The instant a Vietnam day ('YYYY-MM-DD') begins, in ms. */
+export function dayStart(day: string): number {
+  return Date.parse(day + 'T00:00:00Z') - VN_OFFSET_MS;
 }
 
 const dayNumber = (key: string) => Math.floor(Date.parse(key + 'T00:00:00Z') / DAY_MS);

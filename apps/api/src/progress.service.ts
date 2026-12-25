@@ -14,7 +14,10 @@ import {
   skillProgress,
 } from './progress-derive';
 import type { OverviewData, VersionOf } from './progress-derive';
-import { badges, figures, recentSessions, streakDays } from './progress-achievements';
+import { planQuests } from './daily';
+import type { QuestCode } from './daily';
+import { imageQuizChoices, playableCasesWhere, playableWhere } from './quiz-media';
+import { badges, dayKey, figures, recentSessions, streakDays } from './progress-achievements';
 import type { LogRow } from './progress-achievements';
 import { learnerMetrics } from './progress-manager';
 import type { LearnerMetrics } from './progress-manager';
@@ -235,6 +238,29 @@ export class ProgressService {
     if (!studentId(actor)) return [];
     const { rows } = await this.active(actor);
     return dueTargets(rows, now, limit);
+  }
+
+  /**
+   * Bonus quests for the Vietnam day of `now`, from what is due and what the current release can
+   * play at this moment. Reads the whole deck, so an answer calls it only on an unplanned day.
+   */
+  async questPlan(actor: AuthSession, now: number): Promise<QuestCode[]> {
+    const { release, rows } = await this.active(actor);
+    const playable = await this.db.revision.findMany({
+      where: playableWhere(release.id),
+      include: { names: true, media: { include: { asset: true } } },
+    });
+    const hsCases = await this.db.tradeScenario.count({
+      where: playableCasesWhere(
+        playable.map((r) => r.id),
+        release.internal,
+      ),
+    });
+    return planQuests(dayKey(new Date(now).toISOString()), {
+      due: dueTargets(rows, now, rows.length).length,
+      hsCases,
+      imageSpecies: imageQuizChoices(playable, release.internal, playable.length).length,
+    });
   }
 
   /** Progress of the rows a graded result touched, read after the write (students only). */

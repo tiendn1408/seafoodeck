@@ -8,6 +8,7 @@ import type { Catalog } from './catalog';
 import type { Media } from './media';
 import { Learning, buildPrivateSteps, grade, type PrivateQuestion } from './learning';
 import type { HsStep } from './hs';
+import { settledDay } from './learning-harness';
 import { ProgressService } from './progress.service';
 
 const DAY = 86_400_000;
@@ -149,6 +150,7 @@ function harness(q: PrivateQuestion = stepsQ) {
         attempts.find((a) => a.actorId === actorId && a.idempotencyKey === idempotencyKey) ?? null,
       findFirst: async () => attemptOf(),
     },
+    dailyMark: settledDay,
     mediaAsset: { findUnique: async () => null },
     revision: { findMany: async () => [], findFirst: async () => null },
     tradeScenario: { findMany: async () => [] },

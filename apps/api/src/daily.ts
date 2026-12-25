@@ -1,9 +1,11 @@
 /** Pure rules for points, levels, the daily goal and bonus quests over the learning attempt log. */
-import { dayKey } from './progress-achievements';
+import { DAY_MS, dayKey } from './progress-achievements';
 
 export const GOALS = [10, 20, 30] as const;
 export const DEFAULT_GOAL = 10;
 export const QUEST_POINTS = 30;
+/** DailyMark code of the goal; every other code is a quest. */
+export const GOAL_MARK = 'goal';
 
 export type QuestCode = 'review5' | 'correct15' | 'twoGames' | 'goodRound' | 'hs3';
 
@@ -80,7 +82,6 @@ export function levelOf(points: number): LevelView {
   };
 }
 
-const DAY_MS = 86_400_000;
 const dayNumber = (key: string) => Math.floor(Date.parse(key + 'T00:00:00Z') / DAY_MS);
 
 /** Three quests at most: slot 1 by due items, slots 2-3 rotate by day over what the deck supports. */
@@ -125,7 +126,7 @@ export function questProgress(
   return { done: Math.min(done, target), target };
 }
 
-const isQuestMark = (m: MarkRow) => m.code !== 'goal' && m.doneAt !== null;
+const isQuestMark = (m: MarkRow) => m.code !== GOAL_MARK && m.doneAt !== null;
 
 /** What one session gave, and the level it crossed; null when the session has no rows. */
 export function roundView(
@@ -163,7 +164,7 @@ export function roundView(
   return {
     points: ownRows,
     goalReached: marks.some(
-      (m) => m.code === 'goal' && m.doneAt !== null && m.sessionId === sessionId,
+      (m) => m.code === GOAL_MARK && m.doneAt !== null && m.sessionId === sessionId,
     ),
     quests: ownMarks.map((m) => ({ code: m.code as QuestCode, points: m.points })),
     levelUp: now !== was ? now : null,

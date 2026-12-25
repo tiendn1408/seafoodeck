@@ -43,6 +43,7 @@ test('self-rated flashcard yields one selfRated row', () => {
       contentVersion: 'va',
       attemptNumber: 1,
       isReview: false,
+      speedPoints: 0,
     },
   ]);
 });
@@ -72,6 +73,24 @@ test('match question yields one row per item', () => {
       ['c', false, 'C', 'vc', 'match:en'],
     ],
   );
+});
+
+test('speed points are kept for a correct quick answer only', () => {
+  const speed = (over: object, mode = 'image') =>
+    buildLogRows(ctx({ mode }), { ...base, skill: 'image', ...over }, versionOf).map(
+      (r) => r.speedPoints,
+    );
+  const points = { speed: 7 };
+  assert.deepEqual(speed({ points }), [7]);
+  assert.deepEqual(speed({ points, correct: false }), [0]);
+  assert.deepEqual(speed({ points, correct: false, timedOut: true }), [0]);
+  assert.deepEqual(speed({ points, skipped: true }), [0]);
+  assert.deepEqual(speed({ skill: 'hs' }, 'hs'), [0]);
+  const items = [
+    { targetId: 'a', correct: true },
+    { targetId: 'b', correct: false },
+  ];
+  assert.deepEqual(speed({ skill: 'match:en', items }, 'match'), [0, 0]);
 });
 
 test('skipped question yields a skipped row', () => {
@@ -153,6 +172,7 @@ interface LogRec {
   correct: boolean;
   skipped: boolean;
   selfRated: boolean;
+  speedPoints: number;
   contentVersion: string;
   releaseId: string;
   label: string;
@@ -307,7 +327,7 @@ test('two skills of the same target create two progress rows', async () => {
 });
 
 test('six answers match scheduleReview applied in order, and rebuild reproduces them', async () => {
-  const { tx, progress } = fakeTx();
+  const { tx, logs, progress } = fakeTx();
   const DAY = 86_400_000;
   const t0 = Date.parse('2026-06-01T03:00:00.000Z');
   const plan = [
@@ -327,7 +347,11 @@ test('six answers match scheduleReview applied in order, and rebuild reproduces 
       reviewOfId: p.reviewOfId,
       at: new Date(t0 + p.day * DAY + i * 1000).toISOString(),
     });
-    const rows = buildLogRows(c, { ...base, skill: 'image', correct: p.correct }, versionOf);
+    const rows = buildLogRows(
+      c,
+      { ...base, skill: 'image', correct: p.correct, points: { speed: i } },
+      versionOf,
+    );
     const written = await recordAttempt(tx, c, rows);
     expected = scheduleReview(expected, {
       sessionId: c.sessionId,
@@ -358,8 +382,14 @@ test('six answers match scheduleReview applied in order, and rebuild reproduces 
   const before = snapshot(progress);
 
   progress.clear();
+  // The fake has no dailyMark table: a rebuild that touched marks would throw here.
+  const speeds = logs.map((l) => l.speedPoints);
   assert.deepEqual(await rebuildProgress(tx), { users: 2, rows: 2 });
   assert.deepEqual(snapshot(progress), before);
+  assert.deepEqual(
+    logs.map((l) => l.speedPoints),
+    speeds,
+  );
 
   // Rebuilding a single user replaces only that user's rows.
   progress.get('u2|a|name:en')!.stage = 3;
@@ -547,9 +577,9 @@ const root = path.join(__dirname, '..');
 const modelBlock = (schema: string, name: string) =>
   schema.slice(schema.indexOf(`model ${name} {`)).split('\n}')[0];
 
-test('LearningAttempt/ReviewProgress/SessionLog hang off User only, not sessions', () => {
+test('LearningAttempt/ReviewProgress/SessionLog/DailyMark hang off User only, not sessions', () => {
   const schema = readFileSync(path.join(root, 'prisma/schema.prisma'), 'utf8');
-  for (const name of ['LearningAttempt', 'ReviewProgress', 'SessionLog']) {
+  for (const name of ['LearningAttempt', 'ReviewProgress', 'SessionLog', 'DailyMark']) {
     const block = modelBlock(schema, name);
     const relations = block.split('\n').filter((l) => l.includes('@relation'));
     assert.deepEqual(
@@ -559,7 +589,10 @@ test('LearningAttempt/ReviewProgress/SessionLog hang off User only, not sessions
     );
   }
   for (const name of ['AuthSession', 'GameSession', 'Question', 'Attempt'])
-    assert.doesNotMatch(modelBlock(schema, name), /LearningAttempt|ReviewProgress|SessionLog/);
+    assert.doesNotMatch(
+      modelBlock(schema, name),
+      /LearningAttempt|ReviewProgress|SessionLog|DailyMark/,
+    );
   // SessionLog goes with its student (cascade) but outlives the game and auth sessions.
   assert.match(modelBlock(schema, 'SessionLog'), /@relation\([^)]*onDelete: Cascade\)/);
 });
@@ -567,6 +600,10 @@ test('LearningAttempt/ReviewProgress/SessionLog hang off User only, not sessions
 test('maintenance and re-login do not delete the durable log', () => {
   for (const file of ['maintenance.ts', 'auth.controller.ts']) {
     const source = readFileSync(path.join(root, 'src', file), 'utf8');
-    assert.doesNotMatch(source, /learningAttempt|reviewProgress|sessionLog|user\.delete/, file);
+    assert.doesNotMatch(
+      source,
+      /learningAttempt|reviewProgress|sessionLog|dailyMark|user\.delete/,
+      file,
+    );
   }
 });
