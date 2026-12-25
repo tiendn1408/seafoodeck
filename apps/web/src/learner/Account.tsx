@@ -3,7 +3,7 @@ import { KeyRound, LogOut } from 'lucide-react';
 import { api, csrfToken, type AuthView, type DailyGoal, type MeDaily } from '../pilot/api';
 import { ChangePassword } from './ChangePassword';
 import { ErrorNote } from './ErrorNote';
-import { useMe } from './meStore';
+import { refreshMe, useMe } from './meStore';
 import './account.css';
 
 export const DISPLAY_NAME_MAX = 80;
@@ -33,27 +33,35 @@ type Props = {
 
 /** The student's daily goal, saved as soon as it is chosen; apart from the name form in every way. */
 function GoalSetting({
-  current,
-  onSaved,
+  account,
 }: {
-  /** The goal on the server; undefined while it loads. */
-  current: DailyGoal | undefined;
-  onSaved: () => void;
+  /** The latest `/me` answer; null while it loads. */
+  account: MeAccount | null;
 }) {
-  const [choice, setChoice] = useState<DailyGoal | null>(null),
+  // Shown over the server's goal. After a failure only until `/me` is read again (`until` is the
+  // answer it stands over), because a save whose response was lost may still have gone through.
+  const [choice, setChoice] = useState<{
+      goal: DailyGoal | undefined;
+      until?: MeAccount | null;
+    } | null>(null),
     [error, setError] = useState(''),
     [status, setStatus] = useState('');
   const wanted = useRef<DailyGoal | null>(null),
-    saved = useRef<DailyGoal | null>(null),
     saving = useRef(false),
-    mounted = useRef(false);
+    mounted = useRef(false),
+    latest = useRef(account);
+  const pinned = choice && (choice.until === undefined || choice.until === account);
+  const shown = pinned ? choice.goal : account?.dailyGoal;
+  useEffect(() => {
+    latest.current = account;
+  }, [account]);
   useEffect(() => {
     mounted.current = true;
     return () => void (mounted.current = false);
   }, []);
 
   async function choose(goal: DailyGoal) {
-    setChoice(goal);
+    setChoice({ goal });
     setError('');
     setStatus('');
     wanted.current = goal;
@@ -61,28 +69,31 @@ function GoalSetting({
     if (saving.current) return;
     saving.current = true;
     const session = csrfToken();
+    let saved = shown;
     for (let sent: DailyGoal | null = null; sent !== wanted.current;) {
       // Signed out meanwhile: a choice still waiting must not reach the next user's account.
       if (!mounted.current && csrfToken() !== session) break;
       sent = wanted.current;
       try {
         await api<MeAccount>('/me', { dailyGoal: sent }, undefined, 'PATCH');
-        saved.current = sent;
+        saved = sent;
         if (sent !== wanted.current) continue;
         setStatus('Đã lưu mục tiêu.');
-        onSaved();
       } catch (e) {
         if (sent !== wanted.current) continue;
-        setChoice(saved.current);
+        setChoice({ goal: saved, until: latest.current });
         setError((e as Error).message);
       }
     }
     saving.current = false;
+    // By path, not through this page's own hooks: the student may be back on Home by now.
+    refreshMe('/me');
+    refreshMe('/me/daily');
   }
 
   return (
     <div className="account-goal">
-      <fieldset disabled={current === undefined}>
+      <fieldset disabled={!account}>
         <legend>Mục tiêu mỗi ngày</legend>
         {GOALS.map((goal) => (
           <label key={goal}>
@@ -90,7 +101,7 @@ function GoalSetting({
               type="radio"
               name="daily-goal"
               value={goal}
-              checked={(choice ?? current) === goal}
+              checked={shown === goal}
               onChange={() => void choose(goal)}
             />
             {goal} câu
@@ -109,8 +120,9 @@ function GoalSetting({
 export function Account({ role, userId, onLogout, onSaved, onPasswordChanged }: Props) {
   const me = useMe<MeAccount>('/me', userId);
   const student = role === 'student';
-  // Held here only so a saved goal refreshes what Home shows next.
-  const daily = useMe<MeDaily>('/me/daily', student ? userId : undefined);
+  // Unused here: a refresh reaches mounted hooks only, so without this one a goal saved on this
+  // page would leave the old goal in the cache, and Home would flash it on return.
+  useMe<MeDaily>('/me/daily', student ? userId : undefined);
   const [draft, setDraft] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
@@ -193,13 +205,7 @@ export function Account({ role, userId, onLogout, onSaved, onPasswordChanged }: 
         {status}
       </p>
       {student && (!me.data || me.data.dailyGoal !== undefined) && (
-        <GoalSetting
-          current={me.data?.dailyGoal}
-          onSaved={() => {
-            me.refresh();
-            daily.refresh();
-          }}
-        />
+        <GoalSetting account={me.data} />
       )}
       <div className="account-actions">
         <button type="button" className="account-link" onClick={() => setChanging(true)}>

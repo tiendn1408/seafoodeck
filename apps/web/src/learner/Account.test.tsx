@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { Account } from './Account';
 import { TrialNudge } from './TrialNudge';
+import { Today } from './daily/Today';
 import { clearMe } from './meStore';
 import PilotApp from '../pilot/PilotApp';
 import { setAuthRequiredHandler, setCsrf } from '../pilot/api';
@@ -321,6 +322,72 @@ describe('Account: daily goal', () => {
     await release();
     expect(goals().at(-1)).toEqual({ dailyGoal: 30 });
     expect(chosen(host)).toEqual(['30 câu']);
+  });
+
+  it('an overtaken save that succeeded is what a later failure falls back to', async () => {
+    const release = heldPatches();
+    const host = await account();
+    await click(field(host, '20 câu'));
+    await click(field(host, '30 câu'));
+    // The server took 20; its answer to the refetch is held to see the fallback itself.
+    await release();
+    let answer!: (r: Response) => void;
+    routes['GET /me'] = () => new Promise<Response>((r) => (answer = r));
+    const before = dailyReads();
+    await release(500, { message: 'Mất kết nối' });
+    expect(chosen(host)).toEqual(['20 câu']);
+    expect(dailyReads()).toBe(before + 1);
+    answer(new Response(JSON.stringify(me({ dailyGoal: 20 }))));
+    await tick();
+    expect(chosen(host)).toEqual(['20 câu']);
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Mất kết nối');
+  });
+
+  it('a save whose answer was lost ends on the value the server holds', async () => {
+    const host = await account();
+    await click(field(host, '20 câu'));
+    await tick();
+    let onServer = 20;
+    routes['GET /me'] = () => json(me({ dailyGoal: onServer }));
+    routes['PATCH /me'] = () => {
+      onServer = 30;
+      return Promise.reject(new TypeError('network'));
+    };
+    const before = dailyReads();
+    await click(field(host, '30 câu'));
+    await tick();
+    expect(chosen(host)).toEqual(['30 câu']);
+    expect(dailyReads()).toBe(before + 1);
+    // From here on that value is the previous choice.
+    routes['PATCH /me'] = () => json({ message: 'hỏng' }, 500);
+    routes['GET /me'] = () => json({ message: 'hỏng' }, 500);
+    await click(field(host, '10 câu'));
+    await tick();
+    expect(chosen(host)).toEqual(['30 câu']);
+  });
+
+  it('a save that ends after leaving the page refreshes the screen now open', async () => {
+    const release = heldPatches();
+    let goal = 10;
+    routes['GET /me/daily'] = () =>
+      json({
+        goal,
+        answeredToday: 7,
+        points: 0,
+        level: { name: 'Tập sự', from: 0, next: null },
+        days: [],
+        quests: [],
+      });
+    const host = await account();
+    await click(field(host, '20 câu'));
+    unmountAll();
+    const home = mount(<Today userId="u1" />);
+    await tick();
+    expect(home.textContent).toContain('7/10 câu');
+    goal = 20;
+    await release();
+    await tick();
+    expect(home.textContent).toContain('7/20 câu');
   });
 
   it('a choice still waiting is never sent with the next user’s session', async () => {
