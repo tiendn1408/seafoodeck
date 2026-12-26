@@ -1,0 +1,617 @@
+{
+  "_readme": "NHÁP, chưa duyệt chuyên môn. Mã HS 6 số theo dạng hàng, tình trạng CITES và tên thương mại Nhật, khớp loài theo tên khoa học. Đọc docs/content/trade-draft.md trước. Nhập bằng scripts/apply-trade-draft.mjs. \"oldNames\" là tên khoa học cũ đã gặp trong hồ sơ của bộ; \"item\" chỉ có ở loài cần tạo mới.",
+  "species": [
+    {
+      "scientific": "Gadus morhua",
+      "vi": "Cá tuyết Đại Tây Dương",
+      "oldNames": [],
+      "hsForms": [
+        {
+          "form": "Nguyên con tươi, ướp lạnh",
+          "hs6": "0302.51",
+          "source": "HS 2022 (WCO), 0302.51: Cod (Gadus morhua, Gadus ogac, Gadus macrocephalus)"
+        },
+        {
+          "form": "Nguyên con đông lạnh",
+          "hs6": "0303.63",
+          "source": "HS 2022 (WCO), 0303.63: Cod (Gadus morhua, Gadus ogac, Gadus macrocephalus)"
+        },
+        {
+          "form": "Phi lê tươi, ướp lạnh",
+          "hs6": "0304.44",
+          "source": "HS 2022 (WCO), 0304.44: Fresh or chilled fillets of other fish: Fish of the families Bregmacerotidae, Euclichthyidae, Gadidae, Macrouridae, Melanonidae, Merlucciidae, Moridae and Muraenolepididae"
+        },
+        {
+          "form": "Phi lê đông lạnh",
+          "hs6": "0304.71",
+          "source": "HS 2022 (WCO), 0304.71: Cod (Gadus morhua, Gadus ogac, Gadus macrocephalus)"
+        }
+      ],
+      "cites": {
+        "status": "not_listed",
+        "source": "Quy định (EU) 2026/1383 (http://data.europa.eu/eli/reg/2026/1383/oj), phụ lục A, B, C: không ghi loài này, cũng không ghi cả chi, cả họ hay cả bộ của nó.",
+        "checkedAt": "2026-12-26"
+      }
+    },
+    {
+      "scientific": "Thunnus albacares",
+      "vi": "Cá ngừ vây vàng",
+      "oldNames": [],
+      "hsForms": [
+        {
+          "form": "Nguyên con tươi, ướp lạnh",
+          "hs6": "0302.32",
+          "source": "HS 2022 (WCO), 0302.32: Yellowfin tunas (Thunnus albacares)"
+        },
+        {
+          "form": "Nguyên con đông lạnh",
+          "hs6": "0303.42",
+          "source": "HS 2022 (WCO), 0303.42: Yellowfin tunas (Thunnus albacares)"
+        },
+        {
+          "form": "Phi lê tươi, ướp lạnh",
+          "hs6": "0304.49",
+          "source": "HS 2022 (WCO), 0304.49: Other (lời văn chỉ ghi \"Other\", trong phần \"Fresh or chilled fillets of other fish\")"
+        },
+        {
+          "form": "Phi lê đông lạnh",
+          "hs6": "0304.87",
+          "source": "HS 2022 (WCO), 0304.87: Tunas (of the genus Thunnus), skipjack tuna (stripe-bellied bonito) (Katsuwonus pelamis)"
+        }
+      ],
+      "cites": {
+        "status": "not_listed",
+        "source": "Quy định (EU) 2026/1383 (http://data.europa.eu/eli/reg/2026/1383/oj), phụ lục A, B, C: không ghi loài này, cũng không ghi cả chi, cả họ hay cả bộ của nó.",
+        "checkedAt": "2026-12-26"
+      }
+    },
+    {
+      "scientific": "Oncorhynchus nerka",
+      "vi": "Cá hồi đỏ",
+      "oldNames": [],
+      "hsForms": [
+        {
+          "form": "Nguyên con tươi, ướp lạnh",
+          "hs6": "0302.13",
+          "source": "HS 2022 (WCO), 0302.13: Pacific salmon (Oncorhynchus nerka, Oncorhynchus gorbuscha, Oncorhynchus keta, Oncorhynchus tschawytscha, Oncorhynchus kisutch, Oncorhynchus masou and Oncorhynchus rhodurus)"
+        },
+        {
+          "form": "Nguyên con đông lạnh",
+          "hs6": "0303.11",
+          "source": "HS 2022 (WCO), 0303.11: Sockeye salmon (red salmon) (Oncorhynchus nerka)"
+        },
+        {
+          "form": "Phi lê tươi, ướp lạnh",
+          "hs6": "0304.41",
+          "source": "HS 2022 (WCO), 0304.41: Pacific salmon (Oncorhynchus nerka, Oncorhynchus gorbuscha, Oncorhynchus keta, Oncorhynchus tschawytscha, Oncorhynchus kisutch, Oncorhynchus masou and Oncorhynchus rhodurus), Atlantic salmon (Salmo salar) and Danube salmon (Hucho hucho)"
+        },
+        {
+          "form": "Phi lê đông lạnh",
+          "hs6": "0304.81",
+          "source": "HS 2022 (WCO), 0304.81: Pacific salmon (Oncorhynchus nerka, Oncorhynchus gorbuscha, Oncorhynchus keta, Oncorhynchus tschawytscha, Oncorhynchus kisutch, Oncorhynchus masou and Oncorhynchus rhodurus), Atlantic salmon (Salmo salar) and Danube salmon (Hucho hucho)"
+        }
+      ],
+      "cites": {
+        "status": "not_listed",
+        "source": "Quy định (EU) 2026/1383 (http://data.europa.eu/eli/reg/2026/1383/oj), phụ lục A, B, C: không ghi loài này, cũng không ghi cả chi, cả họ hay cả bộ của nó.",
+        "checkedAt": "2026-12-26"
+      }
+    },
+    {
+      "scientific": "Oncorhynchus keta",
+      "vi": "Cá hồi Chum",
+      "oldNames": [],
+      "hsForms": [
+        {
+          "form": "Nguyên con tươi, ướp lạnh",
+          "hs6": "0302.13",
+          "source": "HS 2022 (WCO), 0302.13: Pacific salmon (Oncorhynchus nerka, Oncorhynchus gorbuscha, Oncorhynchus keta, Oncorhynchus tschawytscha, Oncorhynchus kisutch, Oncorhynchus masou and Oncorhynchus rhodurus)"
+        },
+        {
+          "form": "Nguyên con đông lạnh",
+          "hs6": "0303.12",
+          "source": "HS 2022 (WCO), 0303.12: Other Pacific salmon (Oncorhynchus gorbuscha, Oncorhynchus keta, Oncorhynchus tschawytscha, Oncorhynchus kisutch, Oncorhynchus masou and Oncorhynchus rhodurus)"
+        },
+        {
+          "form": "Phi lê tươi, ướp lạnh",
+          "hs6": "0304.41",
+          "source": "HS 2022 (WCO), 0304.41: Pacific salmon (Oncorhynchus nerka, Oncorhynchus gorbuscha, Oncorhynchus keta, Oncorhynchus tschawytscha, Oncorhynchus kisutch, Oncorhynchus masou and Oncorhynchus rhodurus), Atlantic salmon (Salmo salar) and Danube salmon (Hucho hucho)"
+        },
+        {
+          "form": "Phi lê đông lạnh",
+          "hs6": "0304.81",
+          "source": "HS 2022 (WCO), 0304.81: Pacific salmon (Oncorhynchus nerka, Oncorhynchus gorbuscha, Oncorhynchus keta, Oncorhynchus tschawytscha, Oncorhynchus kisutch, Oncorhynchus masou and Oncorhynchus rhodurus), Atlantic salmon (Salmo salar) and Danube salmon (Hucho hucho)"
+        }
+      ],
+      "cites": {
+        "status": "not_listed",
+        "source": "Quy định (EU) 2026/1383 (http://data.europa.eu/eli/reg/2026/1383/oj), phụ lục A, B, C: không ghi loài này, cũng không ghi cả chi, cả họ hay cả bộ của nó.",
+        "checkedAt": "2026-12-26"
+      }
+    },
+    {
+      "scientific": "Oncorhynchus gorbuscha",
+      "vi": "Cá hồi hồng",
+      "oldNames": [],
+      "hsForms": [
+        {
+          "form": "Nguyên con tươi, ướp lạnh",
+          "hs6": "0302.13",
+          "source": "HS 2022 (WCO), 0302.13: Pacific salmon (Oncorhynchus nerka, Oncorhynchus gorbuscha, Oncorhynchus keta, Oncorhynchus tschawytscha, Oncorhynchus kisutch, Oncorhynchus masou and Oncorhynchus rhodurus)"
+        },
+        {
+          "form": "Nguyên con đông lạnh",
+          "hs6": "0303.12",
+          "source": "HS 2022 (WCO), 0303.12: Other Pacific salmon (Oncorhynchus gorbuscha, Oncorhynchus keta, Oncorhynchus tschawytscha, Oncorhynchus kisutch, Oncorhynchus masou and Oncorhynchus rhodurus)"
+        },
+        {
+          "form": "Phi lê tươi, ướp lạnh",
+          "hs6": "0304.41",
+          "source": "HS 2022 (WCO), 0304.41: Pacific salmon (Oncorhynchus nerka, Oncorhynchus gorbuscha, Oncorhynchus keta, Oncorhynchus tschawytscha, Oncorhynchus kisutch, Oncorhynchus masou and Oncorhynchus rhodurus), Atlantic salmon (Salmo salar) and Danube salmon (Hucho hucho)"
+        },
+        {
+          "form": "Phi lê đông lạnh",
+          "hs6": "0304.81",
+          "source": "HS 2022 (WCO), 0304.81: Pacific salmon (Oncorhynchus nerka, Oncorhynchus gorbuscha, Oncorhynchus keta, Oncorhynchus tschawytscha, Oncorhynchus kisutch, Oncorhynchus masou and Oncorhynchus rhodurus), Atlantic salmon (Salmo salar) and Danube salmon (Hucho hucho)"
+        }
+      ],
+      "cites": {
+        "status": "not_listed",
+        "source": "Quy định (EU) 2026/1383 (http://data.europa.eu/eli/reg/2026/1383/oj), phụ lục A, B, C: không ghi loài này, cũng không ghi cả chi, cả họ hay cả bộ của nó.",
+        "checkedAt": "2026-12-26"
+      }
+    },
+    {
+      "scientific": "Salmo salar",
+      "vi": "Cá hồi Đại Tây Dương",
+      "oldNames": [],
+      "hsForms": [
+        {
+          "form": "Nguyên con tươi, ướp lạnh",
+          "hs6": "0302.14",
+          "source": "HS 2022 (WCO), 0302.14: Atlantic salmon (Salmo salar) and Danube salmon (Hucho hucho)"
+        },
+        {
+          "form": "Nguyên con đông lạnh",
+          "hs6": "0303.13",
+          "source": "HS 2022 (WCO), 0303.13: Atlantic salmon (Salmo salar) and Danube salmon (Hucho hucho)"
+        },
+        {
+          "form": "Phi lê tươi, ướp lạnh",
+          "hs6": "0304.41",
+          "source": "HS 2022 (WCO), 0304.41: Pacific salmon (Oncorhynchus nerka, Oncorhynchus gorbuscha, Oncorhynchus keta, Oncorhynchus tschawytscha, Oncorhynchus kisutch, Oncorhynchus masou and Oncorhynchus rhodurus), Atlantic salmon (Salmo salar) and Danube salmon (Hucho hucho)"
+        },
+        {
+          "form": "Phi lê đông lạnh",
+          "hs6": "0304.81",
+          "source": "HS 2022 (WCO), 0304.81: Pacific salmon (Oncorhynchus nerka, Oncorhynchus gorbuscha, Oncorhynchus keta, Oncorhynchus tschawytscha, Oncorhynchus kisutch, Oncorhynchus masou and Oncorhynchus rhodurus), Atlantic salmon (Salmo salar) and Danube salmon (Hucho hucho)"
+        }
+      ],
+      "cites": {
+        "status": "not_listed",
+        "source": "Quy định (EU) 2026/1383 (http://data.europa.eu/eli/reg/2026/1383/oj), phụ lục A, B, C: không ghi loài này, cũng không ghi cả chi, cả họ hay cả bộ của nó.",
+        "checkedAt": "2026-12-26"
+      }
+    },
+    {
+      "scientific": "Trachurus japonicus",
+      "vi": "Cá sòng Nhật Bản",
+      "oldNames": [],
+      "hsForms": [
+        {
+          "form": "Nguyên con tươi, ướp lạnh",
+          "hs6": "0302.45",
+          "source": "HS 2022 (WCO), 0302.45: Jack and horse mackerel (Trachurus spp.)"
+        },
+        {
+          "form": "Nguyên con đông lạnh",
+          "hs6": "0303.55",
+          "source": "HS 2022 (WCO), 0303.55: Jack and horse mackerel (Trachurus spp.)"
+        },
+        {
+          "form": "Phi lê tươi, ướp lạnh",
+          "hs6": "0304.49",
+          "source": "HS 2022 (WCO), 0304.49: Other (lời văn chỉ ghi \"Other\", trong phần \"Fresh or chilled fillets of other fish\")"
+        },
+        {
+          "form": "Phi lê đông lạnh",
+          "hs6": "0304.89",
+          "source": "HS 2022 (WCO), 0304.89: Other (lời văn chỉ ghi \"Other\", trong phần \"Frozen fillets of other fish\")"
+        }
+      ],
+      "cites": {
+        "status": "not_listed",
+        "source": "Quy định (EU) 2026/1383 (http://data.europa.eu/eli/reg/2026/1383/oj), phụ lục A, B, C: không ghi loài này, cũng không ghi cả chi, cả họ hay cả bộ của nó.",
+        "checkedAt": "2026-12-26"
+      }
+    },
+    {
+      "scientific": "Trachinotus blochii",
+      "vi": "Cá chim vây vàng",
+      "oldNames": [],
+      "hsForms": [
+        {
+          "form": "Phi lê tươi, ướp lạnh",
+          "hs6": "0304.49",
+          "source": "HS 2022 (WCO), 0304.49: Other (lời văn chỉ ghi \"Other\", trong phần \"Fresh or chilled fillets of other fish\")"
+        },
+        {
+          "form": "Phi lê đông lạnh",
+          "hs6": "0304.89",
+          "source": "HS 2022 (WCO), 0304.89: Other (lời văn chỉ ghi \"Other\", trong phần \"Frozen fillets of other fish\")"
+        }
+      ],
+      "cites": {
+        "status": "not_listed",
+        "source": "Quy định (EU) 2026/1383 (http://data.europa.eu/eli/reg/2026/1383/oj), phụ lục A, B, C: không ghi loài này, cũng không ghi cả chi, cả họ hay cả bộ của nó.",
+        "checkedAt": "2026-12-26"
+      }
+    },
+    {
+      "scientific": "Parastromateus niger",
+      "vi": "Cá chim đen",
+      "oldNames": [],
+      "hsForms": [
+        {
+          "form": "Phi lê tươi, ướp lạnh",
+          "hs6": "0304.49",
+          "source": "HS 2022 (WCO), 0304.49: Other (lời văn chỉ ghi \"Other\", trong phần \"Fresh or chilled fillets of other fish\")"
+        },
+        {
+          "form": "Phi lê đông lạnh",
+          "hs6": "0304.89",
+          "source": "HS 2022 (WCO), 0304.89: Other (lời văn chỉ ghi \"Other\", trong phần \"Frozen fillets of other fish\")"
+        }
+      ],
+      "cites": {
+        "status": "not_listed",
+        "source": "Quy định (EU) 2026/1383 (http://data.europa.eu/eli/reg/2026/1383/oj), phụ lục A, B, C: không ghi loài này, cũng không ghi cả chi, cả họ hay cả bộ của nó.",
+        "checkedAt": "2026-12-26"
+      }
+    },
+    {
+      "scientific": "Seriola quinqueradiata",
+      "vi": "Cá cam Nhật Bản",
+      "oldNames": [],
+      "hsForms": [
+        {
+          "form": "Phi lê tươi, ướp lạnh",
+          "hs6": "0304.49",
+          "source": "HS 2022 (WCO), 0304.49: Other (lời văn chỉ ghi \"Other\", trong phần \"Fresh or chilled fillets of other fish\")"
+        },
+        {
+          "form": "Phi lê đông lạnh",
+          "hs6": "0304.89",
+          "source": "HS 2022 (WCO), 0304.89: Other (lời văn chỉ ghi \"Other\", trong phần \"Frozen fillets of other fish\")"
+        }
+      ],
+      "cites": {
+        "status": "not_listed",
+        "source": "Quy định (EU) 2026/1383 (http://data.europa.eu/eli/reg/2026/1383/oj), phụ lục A, B, C: không ghi loài này, cũng không ghi cả chi, cả họ hay cả bộ của nó.",
+        "checkedAt": "2026-12-26"
+      }
+    },
+    {
+      "scientific": "Seriola dumerili",
+      "vi": "Cá cam Kampachi",
+      "oldNames": [],
+      "hsForms": [
+        {
+          "form": "Phi lê tươi, ướp lạnh",
+          "hs6": "0304.49",
+          "source": "HS 2022 (WCO), 0304.49: Other (lời văn chỉ ghi \"Other\", trong phần \"Fresh or chilled fillets of other fish\")"
+        },
+        {
+          "form": "Phi lê đông lạnh",
+          "hs6": "0304.89",
+          "source": "HS 2022 (WCO), 0304.89: Other (lời văn chỉ ghi \"Other\", trong phần \"Frozen fillets of other fish\")"
+        }
+      ],
+      "cites": {
+        "status": "not_listed",
+        "source": "Quy định (EU) 2026/1383 (http://data.europa.eu/eli/reg/2026/1383/oj), phụ lục A, B, C: không ghi loài này, cũng không ghi cả chi, cả họ hay cả bộ của nó.",
+        "checkedAt": "2026-12-26"
+      }
+    },
+    {
+      "scientific": "Penaeus monodon",
+      "vi": "Tôm sú",
+      "oldNames": [],
+      "hsForms": [
+        {
+          "form": "Tươi, ướp lạnh",
+          "hs6": "0306.36",
+          "source": "HS 2022 (WCO), 0306.36: Live, fresh or chilled: Other shrimps and prawns"
+        },
+        {
+          "form": "Đông lạnh",
+          "hs6": "0306.17",
+          "source": "HS 2022 (WCO), 0306.17: Frozen: Other shrimps and prawns"
+        }
+      ],
+      "cites": {
+        "status": "not_listed",
+        "source": "Quy định (EU) 2026/1383 (http://data.europa.eu/eli/reg/2026/1383/oj), phụ lục A, B, C: không ghi loài này, cũng không ghi cả chi, cả họ hay cả bộ của nó.",
+        "checkedAt": "2026-12-26"
+      },
+      "jaTrade": "ブラックタイガー"
+    },
+    {
+      "scientific": "Penaeus vannamei",
+      "vi": "Tôm thẻ chân trắng",
+      "oldNames": ["Litopenaeus vannamei"],
+      "hsForms": [
+        {
+          "form": "Tươi, ướp lạnh",
+          "hs6": "0306.36",
+          "source": "HS 2022 (WCO), 0306.36: Live, fresh or chilled: Other shrimps and prawns"
+        },
+        {
+          "form": "Đông lạnh",
+          "hs6": "0306.17",
+          "source": "HS 2022 (WCO), 0306.17: Frozen: Other shrimps and prawns"
+        }
+      ],
+      "cites": {
+        "status": "not_listed",
+        "source": "Quy định (EU) 2026/1383 (http://data.europa.eu/eli/reg/2026/1383/oj), phụ lục A, B, C: không ghi loài này, cũng không ghi cả chi, cả họ hay cả bộ của nó.",
+        "checkedAt": "2026-12-26"
+      }
+    },
+    {
+      "scientific": "Uroteuthis chinensis",
+      "vi": "Mực ống Trung Hoa",
+      "oldNames": ["Loligo chinensis"],
+      "hsForms": [
+        {
+          "form": "Tươi, ướp lạnh",
+          "hs6": "0307.42",
+          "source": "HS 2022 (WCO), 0307.42: Cuttle fish and squid: Live, fresh or chilled"
+        },
+        {
+          "form": "Đông lạnh",
+          "hs6": "0307.43",
+          "source": "HS 2022 (WCO), 0307.43: Cuttle fish and squid: Frozen"
+        }
+      ],
+      "cites": {
+        "status": "not_listed",
+        "source": "Quy định (EU) 2026/1383 (http://data.europa.eu/eli/reg/2026/1383/oj), phụ lục A, B, C: không ghi loài này, cũng không ghi cả chi, cả họ hay cả bộ của nó.",
+        "checkedAt": "2026-12-26"
+      }
+    },
+    {
+      "scientific": "Dosidicus gigas",
+      "vi": "Mực khổng lồ",
+      "oldNames": [],
+      "hsForms": [
+        {
+          "form": "Tươi, ướp lạnh",
+          "hs6": "0307.42",
+          "source": "HS 2022 (WCO), 0307.42: Cuttle fish and squid: Live, fresh or chilled"
+        },
+        {
+          "form": "Đông lạnh",
+          "hs6": "0307.43",
+          "source": "HS 2022 (WCO), 0307.43: Cuttle fish and squid: Frozen"
+        }
+      ],
+      "cites": {
+        "status": "not_listed",
+        "source": "Quy định (EU) 2026/1383 (http://data.europa.eu/eli/reg/2026/1383/oj), phụ lục A, B, C: không ghi loài này, cũng không ghi cả chi, cả họ hay cả bộ của nó.",
+        "checkedAt": "2026-12-26"
+      }
+    },
+    {
+      "scientific": "Todarodes pacificus",
+      "vi": "Mực bay Nhật Bản",
+      "oldNames": [],
+      "hsForms": [
+        {
+          "form": "Tươi, ướp lạnh",
+          "hs6": "0307.42",
+          "source": "HS 2022 (WCO), 0307.42: Cuttle fish and squid: Live, fresh or chilled"
+        },
+        {
+          "form": "Đông lạnh",
+          "hs6": "0307.43",
+          "source": "HS 2022 (WCO), 0307.43: Cuttle fish and squid: Frozen"
+        }
+      ],
+      "cites": {
+        "status": "not_listed",
+        "source": "Quy định (EU) 2026/1383 (http://data.europa.eu/eli/reg/2026/1383/oj), phụ lục A, B, C: không ghi loài này, cũng không ghi cả chi, cả họ hay cả bộ của nó.",
+        "checkedAt": "2026-12-26"
+      }
+    },
+    {
+      "scientific": "Illex argentinus",
+      "vi": "Mực bay Argentina",
+      "oldNames": [],
+      "hsForms": [
+        {
+          "form": "Tươi, ướp lạnh",
+          "hs6": "0307.42",
+          "source": "HS 2022 (WCO), 0307.42: Cuttle fish and squid: Live, fresh or chilled"
+        },
+        {
+          "form": "Đông lạnh",
+          "hs6": "0307.43",
+          "source": "HS 2022 (WCO), 0307.43: Cuttle fish and squid: Frozen"
+        }
+      ],
+      "cites": {
+        "status": "not_listed",
+        "source": "Quy định (EU) 2026/1383 (http://data.europa.eu/eli/reg/2026/1383/oj), phụ lục A, B, C: không ghi loài này, cũng không ghi cả chi, cả họ hay cả bộ của nó.",
+        "checkedAt": "2026-12-26"
+      }
+    },
+    {
+      "scientific": "Sthenoteuthis oualaniensis",
+      "vi": "Mực xà",
+      "oldNames": [],
+      "hsForms": [
+        {
+          "form": "Tươi, ướp lạnh",
+          "hs6": "0307.42",
+          "source": "HS 2022 (WCO), 0307.42: Cuttle fish and squid: Live, fresh or chilled"
+        },
+        {
+          "form": "Đông lạnh",
+          "hs6": "0307.43",
+          "source": "HS 2022 (WCO), 0307.43: Cuttle fish and squid: Frozen"
+        }
+      ],
+      "cites": {
+        "status": "not_listed",
+        "source": "Quy định (EU) 2026/1383 (http://data.europa.eu/eli/reg/2026/1383/oj), phụ lục A, B, C: không ghi loài này, cũng không ghi cả chi, cả họ hay cả bộ của nó.",
+        "checkedAt": "2026-12-26"
+      }
+    },
+    {
+      "scientific": "Octopus sinensis",
+      "vi": "Bạch tuộc Đông Á",
+      "oldNames": [],
+      "hsForms": [
+        {
+          "form": "Tươi, ướp lạnh",
+          "hs6": "0307.51",
+          "source": "HS 2022 (WCO), 0307.51: Octopus (Octopus spp.): Live, fresh or chilled"
+        },
+        {
+          "form": "Đông lạnh",
+          "hs6": "0307.52",
+          "source": "HS 2022 (WCO), 0307.52: Octopus (Octopus spp.): Frozen"
+        }
+      ],
+      "cites": {
+        "status": "not_listed",
+        "source": "Quy định (EU) 2026/1383 (http://data.europa.eu/eli/reg/2026/1383/oj), phụ lục A, B, C: không ghi loài này, cũng không ghi cả chi, cả họ hay cả bộ của nó.",
+        "checkedAt": "2026-12-26"
+      }
+    },
+    {
+      "scientific": "Perna viridis",
+      "vi": "Vẹm xanh",
+      "oldNames": [],
+      "hsForms": [
+        {
+          "form": "Tươi, ướp lạnh",
+          "hs6": "0307.31",
+          "source": "HS 2022 (WCO), 0307.31: Mussels (Mytilus spp., Perna spp.): Live, fresh or chilled"
+        },
+        {
+          "form": "Đông lạnh",
+          "hs6": "0307.32",
+          "source": "HS 2022 (WCO), 0307.32: Mussels (Mytilus spp., Perna spp.): Frozen"
+        }
+      ],
+      "cites": {
+        "status": "not_listed",
+        "source": "Quy định (EU) 2026/1383 (http://data.europa.eu/eli/reg/2026/1383/oj), phụ lục A, B, C: không ghi loài này, cũng không ghi cả chi, cả họ hay cả bộ của nó.",
+        "checkedAt": "2026-12-26"
+      }
+    },
+    {
+      "scientific": "Meretrix lyrata",
+      "vi": "Nghêu Bến Tre",
+      "oldNames": [],
+      "hsForms": [
+        {
+          "form": "Tươi, ướp lạnh",
+          "hs6": "0307.71",
+          "source": "HS 2022 (WCO), 0307.71: Clams, cockles and ark shells (families Arcidae, Arcticidae, Cardiidae, Donacidae, Hiatellidae, Mactridae, Mesodesmatidae, Myidae, Semelidae, Solecurtidae, Solenidae, Tridacnidae and Veneridae): Live, fresh or chilled"
+        },
+        {
+          "form": "Đông lạnh",
+          "hs6": "0307.72",
+          "source": "HS 2022 (WCO), 0307.72: Clams, cockles and ark shells (families Arcidae, Arcticidae, Cardiidae, Donacidae, Hiatellidae, Mactridae, Mesodesmatidae, Myidae, Semelidae, Solecurtidae, Solenidae, Tridacnidae and Veneridae): Frozen"
+        }
+      ],
+      "cites": {
+        "status": "not_listed",
+        "source": "Quy định (EU) 2026/1383 (http://data.europa.eu/eli/reg/2026/1383/oj), phụ lục A, B, C: không ghi loài này, cũng không ghi cả chi, cả họ hay cả bộ của nó.",
+        "checkedAt": "2026-12-26"
+      }
+    },
+    {
+      "scientific": "Anguilla anguilla",
+      "vi": "Cá chình châu Âu",
+      "oldNames": [],
+      "hsForms": [
+        {
+          "form": "Nguyên con tươi, ướp lạnh",
+          "hs6": "0302.74",
+          "source": "HS 2022 (WCO), 0302.74: Eels (Anguilla spp.)"
+        },
+        {
+          "form": "Nguyên con đông lạnh",
+          "hs6": "0303.26",
+          "source": "HS 2022 (WCO), 0303.26: Eels (Anguilla spp.)"
+        },
+        {
+          "form": "Phi lê tươi, ướp lạnh",
+          "hs6": "0304.39",
+          "source": "HS 2022 (WCO), 0304.39: Other (lời văn chỉ ghi \"Other\", trong phần \"Fresh or chilled fillets of tilapias (Oreochromis spp.), catfish (Pangasius spp., …), carp (Cyprinus spp., …), eels (Anguilla spp.), Nile perch (Lates niloticus) and snakeheads (Channa spp.)\")"
+        },
+        {
+          "form": "Phi lê đông lạnh",
+          "hs6": "0304.69",
+          "source": "HS 2022 (WCO), 0304.69: Other (lời văn chỉ ghi \"Other\", trong phần \"Frozen fillets of tilapias (Oreochromis spp.), catfish (Pangasius spp., …), carp (Cyprinus spp., …), eels (Anguilla spp.), Nile perch (Lates niloticus) and snakeheads (Channa spp.)\")"
+        }
+      ],
+      "cites": {
+        "status": "listed",
+        "appendix": "II",
+        "source": "Quy định (EU) 2026/1383 (http://data.europa.eu/eli/reg/2026/1383/oj), phụ lục B, họ Anguillidae: \"Anguilla anguilla (II)\", European eel.",
+        "checkedAt": "2026-12-26"
+      },
+      "item": {
+        "group": "Cá",
+        "sku": "",
+        "aliases": [],
+        "forms": [],
+        "identification": "",
+        "pronunciation": {},
+        "taxonomicGroup": "fish",
+        "externalId": "anguilla-anguilla",
+        "vi": "Cá chình châu Âu",
+        "en": "European eel",
+        "ja": "ヨーロッパウナギ",
+        "scientific": "Anguilla anguilla",
+        "family": "Anguillidae",
+        "source": "Tên khoa học và tên Anh: Quy định (EU) 2026/1383, phụ lục B. Tên Việt và tên Nhật chưa đối chiếu nguồn, cần người duyệt kiểm.",
+        "note": "Nháp, chưa duyệt chuyên môn. Tên Việt và tên Nhật là bản nháp chưa đối chiếu, chờ chuyên gia duyệt. Chưa có ảnh."
+      }
+    },
+    {
+      "scientific": "Acipenser baerii",
+      "vi": "Cá tầm Siberia",
+      "oldNames": [],
+      "cites": {
+        "status": "listed",
+        "appendix": "II",
+        "source": "Quy định (EU) 2026/1383 (http://data.europa.eu/eli/reg/2026/1383/oj), phụ lục B: \"ACIPENSERIFORMES spp. (II) (Except for the species included in Annex A)\". Phụ lục A chỉ ghi Acipenser brevirostrum và Acipenser sturio, nên cá tầm Siberia thuộc dòng này.",
+        "checkedAt": "2026-12-26"
+      },
+      "item": {
+        "group": "Cá",
+        "sku": "",
+        "aliases": ["Cá tầm Siberi"],
+        "forms": [],
+        "identification": "",
+        "pronunciation": {},
+        "taxonomicGroup": "fish",
+        "externalId": "acipenser-baerii",
+        "vi": "Cá tầm Siberia",
+        "en": "Siberian sturgeon",
+        "ja": "シベリアチョウザメ",
+        "scientific": "Acipenser baerii",
+        "family": "Acipenseridae",
+        "familyVi": "Họ Cá tầm",
+        "source": "Các tên và họ: bản nhập prototype seafood-master-2, mục siberian_sturgeon (docs/sources/prototype-import/species.json), chưa kiểm chứng; bản đó ghi tên Việt là \"Cá tầm Siberi\". Cần người duyệt kiểm.",
+        "note": "Nháp, chưa duyệt chuyên môn. Các tên là bản nháp chưa đối chiếu, chờ chuyên gia duyệt. Chưa có ảnh, chưa có mã HS."
+      }
+    }
+  ]
+}
