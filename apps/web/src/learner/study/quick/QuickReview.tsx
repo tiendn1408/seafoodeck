@@ -35,7 +35,7 @@ export function QuickReview({ questions }: { questions: ApiQuestion[] }) {
           ? { head: 'Loài', text: species }
           : { head: 'Đáp án', text: right ?? result.targetLabel, lang };
       // A code question is named by species and code; a skipped one by what was asked.
-      const label = q.goods ? (result.targetLabel ?? q.prompt) : species;
+      const label = q.type === 'code' ? (result.targetLabel ?? q.prompt) : species;
       const title = label ? { text: label, lang: undefined } : answer;
       return [{ at: i + 1, q, result, state, title, answer }];
     })
@@ -47,7 +47,8 @@ export function QuickReview({ questions }: { questions: ApiQuestion[] }) {
         {rows.map(({ q, at, result, state, title, answer }) => {
           const { Icon, text } = STATES[state];
           const { asked, goods } = q;
-          const credit = goods ? q.image && result.photoSource : result.source;
+          const code = q.type === 'code';
+          const credit = code ? q.image && result.photoSource : result.source;
           return (
             <li key={q.id}>
               <details data-state={state}>
@@ -67,8 +68,8 @@ export function QuickReview({ questions }: { questions: ApiQuestion[] }) {
                       Tên đã hỏi: <span lang={KINDS[asked.lang].lang}>{asked.text}</span>
                     </p>
                   )}
-                  {goods && !result.skipped && <p>Đã hỏi: {q.prompt}</p>}
-                  {!(goods && result.skipped) && (
+                  {code && !result.skipped && <p>Đã hỏi: {q.prompt}</p>}
+                  {!(code && result.skipped) && (
                     <p>
                       <strong>
                         {answer.head}: <span lang={answer.lang}>{answer.text}</span>
@@ -78,8 +79,8 @@ export function QuickReview({ questions }: { questions: ApiQuestion[] }) {
                   )}
                   {goods && !goods.reviewed && <p className="quick-draft">{DRAFT_NOTE}</p>}
                   <p>{resultNote(result)}</p>
-                  {goods && !result.skipped && <p>{CODE_NOTICE}</p>}
-                  {goods && result.source && (
+                  {code && !result.skipped && <p>{CODE_NOTICE}</p>}
+                  {code && result.source && (
                     <div className="pilot-media-credit">
                       <p>Nguồn mã HS: {result.source}</p>
                     </div>

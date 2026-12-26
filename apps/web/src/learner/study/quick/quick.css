@@ -104,6 +104,9 @@
   overflow: hidden;
   border-radius: var(--radius-lg);
   background: var(--deep-950);
+  /* Dark on the light card of a review too, so what stands on it keeps the deep colours. */
+  --s-muted: var(--deep-muted);
+  --s-focus: var(--deep-accent);
 }
 .quick-photo > img,
 .quick-photo > .pilot-media-placeholder {
@@ -400,11 +403,9 @@
 .quick-sheet-card {
   --fb: var(--s-muted);
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-4);
   max-height: 45vh;
-  overflow-y: auto;
   padding: var(--space-3) max(var(--gutter), env(safe-area-inset-right, 0px)) var(--space-3)
     max(var(--gutter), env(safe-area-inset-left, 0px));
   border-top: 3px solid var(--fb);
@@ -432,11 +433,16 @@
     transform: translateY(100%);
   }
 }
+/* A long text scrolls by itself: "Tiếp" stays in view. */
 .quick-sheet-text {
-  flex: 1 1 12rem;
+  flex: 1 1 auto;
+  align-self: stretch;
   display: grid;
+  align-content: safe center;
   gap: var(--space-1);
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
   overflow-wrap: anywhere;
 }
 .quick-sheet-text p {
@@ -472,6 +478,16 @@
 .quick-sheet-next {
   flex: none;
   margin-left: auto;
+}
+/* Too narrow for both side by side; in em, so also with a large font. */
+@media (max-width: 22.5em) {
+  .quick-sheet-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .quick-sheet-next {
+    align-self: flex-end;
+  }
 }
 
 /* "Làm lại câu sai": its name and what is left take the place of the count and the score. */

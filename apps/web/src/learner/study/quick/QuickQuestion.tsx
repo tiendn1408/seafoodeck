@@ -208,8 +208,8 @@ export function QuickQuestion({
   const autoPlay = fresh && !locked;
   let media: ReactNode = null;
   if (q.type === 'image') media = <QuickPhoto q={q} onLoaded={onReady} onRefresh={onRefresh} />;
-  else if (q.goods) media = withPhoto && <QuickPhoto q={q} onRefresh={onRefresh} />;
-  else if (q.type !== 'name')
+  else if (q.type === 'code') media = withPhoto && <QuickPhoto q={q} onRefresh={onRefresh} />;
+  else if (q.type === 'listening')
     media = (
       <div className="quick-voice">
         {q.voice ? (

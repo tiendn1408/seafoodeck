@@ -29,7 +29,7 @@ export function QuickPhoto({
       })
       .catch(() => setUrl(undefined));
   }
-  const source = q.goods ? q.result?.photoSource : q.result?.source;
+  const source = q.type === 'code' ? q.result?.photoSource : q.result?.source;
   return (
     <figure className="quick-photo">
       {url ? (

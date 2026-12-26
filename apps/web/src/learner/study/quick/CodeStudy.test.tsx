@@ -207,6 +207,17 @@ describe('the question', () => {
   it('says when the codes are a draft', async () => {
     const host = await open([code('q1', { ...TUNA, reviewed: false })]);
     expect(host.textContent).toContain(DRAFT);
+    const described = heading(host).getAttribute('aria-describedby')!.split(' ');
+    expect(described.map((id) => document.getElementById(id)!.textContent)).toEqual([
+      'Cá ngừ vây vàng · Thunnus albacares',
+      DRAFT,
+    ]);
+  });
+  it('without its goods is no listening question', async () => {
+    const host = await open([code('q1', TUNA, { goods: undefined })]);
+    expect(host.querySelector('.quick-voice, .pilot-audio')).toBeNull();
+    expect(heading(host).textContent).toBe('Cá ngừ vây vàng · Phi lê đông lạnh');
+    expect(button(host, '0304.87').disabled).toBe(false);
   });
   it('has its title and no clock, not even the switch', async () => {
     const host = await open([code('q1', TUNA)]);
@@ -367,6 +378,15 @@ describe('the end of the round', () => {
     // A skip has no answer to show, and no code.
     expect(skipped).not.toContain('Đáp án');
     expect(review[1].textContent).not.toMatch(/\d{4}\.\d{2}/);
+  });
+  it('a skip without its goods shows no answer either', async () => {
+    const q = answered(code('q1', TUNA), { skip: true });
+    const host = await open([{ ...q, goods: undefined }]);
+    const row = host.querySelector('.quick-review li')!;
+    expect(row.querySelector('summary strong')!.textContent).toBe(
+      'Cá ngừ vây vàng · Phi lê đông lạnh',
+    );
+    expect(row.textContent).not.toContain('Đáp án');
   });
   it('credits no photo the question no longer has', async () => {
     const q = answered(code('q1', TUNA, image('q1')), { optionId: 'o1' });

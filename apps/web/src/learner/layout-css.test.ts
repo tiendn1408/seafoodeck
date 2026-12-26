@@ -136,3 +136,39 @@ describe('phone image questions (Đoán hình, Dễ nhầm)', () => {
     expect(media(css, '(min-width: 900px)')).not.toMatch(/data-type='image'\][^{]*\{[^}]*sticky/);
   });
 });
+
+describe('quick rounds', () => {
+  const css = read('study/quick/quick.css');
+  const luminance = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((at) => {
+      const c = parseInt(hex.slice(at, at + 2), 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrast = (a: string, b: string) => {
+    const [dark, light] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+    return (light + 0.05) / (dark + 0.05);
+  };
+  it.each([
+    ['--s-muted', 4.5], // the message of a failed photo
+    ['--s-focus', 3], // the ring of its button
+  ])('a photo is dark on the light review card too: %s stands out on it', (name, least) => {
+    const photo = rule(css, '.quick-photo');
+    const token = photo.match(new RegExp(`${name}:\\s*var\\((--[\\w-]+)\\)`))?.[1];
+    const back = photo.match(/background:\s*var\((--[\w-]+)\)/)?.[1];
+    const hex = (t?: string) => read('tokens.css').match(new RegExp(`${t}:\\s*(#\\w{6})`))![1];
+    expect(token).toBeDefined();
+    expect(contrast(hex(token), hex(back))).toBeGreaterThanOrEqual(least);
+  });
+  it('a long result scrolls beside "Tiếp", not with it', () => {
+    const card = rule(css, '.quick-sheet-card');
+    expect(card).toMatch(/max-height:\s*45vh/);
+    expect(card).not.toMatch(/overflow|flex-wrap/);
+    const text = rule(css, '.quick-sheet-text');
+    expect(text).toMatch(/overflow-y:\s*auto/);
+    expect(text).toMatch(/min-height:\s*0/);
+    expect(text).toMatch(/align-self:\s*stretch/);
+    expect(rule(css, '.quick-sheet-next')).toMatch(/flex:\s*none/);
+  });
+});

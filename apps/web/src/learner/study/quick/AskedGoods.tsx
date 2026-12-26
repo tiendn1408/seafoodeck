@@ -7,20 +7,29 @@ export const DRAFT_NOTE = 'Nháp, chưa duyệt';
 
 /**
  * What a code question asks about: the species, then its product form in the heading. The heading
- * takes the focus in place of the question's region, and is described by the species, so a screen
- * reader says both.
+ * takes the focus in place of the question's region, and is described by the species and the
+ * draft note, so a screen reader says them all.
  */
 export function AskedGoods({ goods }: { goods: Goods }) {
   const id = useId();
+  const draftId = id + 'draft';
   return (
     <div className="quick-goods">
       <p id={id} className="quick-goods-species">
         <strong>{goods.vi}</strong> · <i lang="la">{goods.scientific}</i>
       </p>
-      <h1 data-focus-target="" tabIndex={-1} aria-describedby={id}>
+      <h1
+        data-focus-target=""
+        tabIndex={-1}
+        aria-describedby={goods.reviewed ? id : `${id} ${draftId}`}
+      >
         {goods.form} vào mã nào?
       </h1>
-      {!goods.reviewed && <p className="quick-draft">{DRAFT_NOTE}</p>}
+      {!goods.reviewed && (
+        <p id={draftId} className="quick-draft">
+          {DRAFT_NOTE}
+        </p>
+      )}
     </div>
   );
 }
