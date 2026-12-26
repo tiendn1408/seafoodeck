@@ -128,6 +128,20 @@ describe('editing a species', () => {
     await tick();
   }
   const note = (host: HTMLElement) => host.querySelector('.save-note')?.textContent ?? '';
+  const UNSAVED = 'Có thay đổi chưa lưu.';
+  const ASK = 'Bạn có thay đổi chưa lưu. Bỏ các thay đổi này?';
+  const cloneButton = (host: HTMLElement) => button(host, 'Tạo nháp mới');
+  /** Answers the question about unsaved changes. */
+  function answerWith(yes: boolean) {
+    const ask = vi.fn<(question: string) => boolean>(() => yes);
+    vi.stubGlobal('confirm', ask);
+    return ask;
+  }
+  async function search(host: HTMLElement) {
+    const form = field(host, 'Tìm revision theo ID hoặc tên').closest('form')!;
+    act(() => void form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    await tick();
+  }
 
   it('saves on the open revision, leaves the rest of the data alone and opens the new one', async () => {
     const host = await open();
@@ -246,6 +260,184 @@ describe('editing a species', () => {
     expect(field(host, 'Tên Anh').value).toBe('Yellowfin');
     // The newer one can be opened.
     expect([...select(host).options].map((o) => o.value)).toContain('r3');
+  });
+
+  describe('unsaved changes', () => {
+    it.each([
+      ['the select', async (host: HTMLElement) => pick(select(host), 'c1'), 'c1'],
+      ['a search', search, ''],
+      [
+        'a new draft',
+        async (host: HTMLElement) => {
+          await click(cloneButton(host));
+          await tick();
+        },
+        'r3',
+      ],
+    ])('are given up by %s only after a yes', async (_, leave, opened) => {
+      post = () => {
+        revisions = [revision('r3', 3, 'draft', tuna), ...revisions];
+        return json({ id: 'r3', status: 'draft' }, 201);
+      };
+      const host = await open();
+      setValue(field(host, 'Tên Anh'), 'Yellowfin');
+      const no = answerWith(false);
+      await leave(host);
+      expect(no.mock.calls).toEqual([[ASK]]);
+      expect(sent).toEqual([]);
+      expect(select(host).value).toBe('r2');
+      expect(field(host, 'Tên Anh').value).toBe('Yellowfin');
+      const yes = answerWith(true);
+      await leave(host);
+      expect(yes).toHaveBeenCalledTimes(1);
+      expect(select(host).value).toBe(opened);
+      if (opened) expect(field(host, 'Tên Anh').value).toBe(tuna.en);
+      expect(host.textContent).not.toContain(UNSAVED);
+    });
+    it('are asked about after a refused save too', async () => {
+      const host = await open();
+      await click(button(host, 'Thêm dạng hàng'));
+      setValue(host.querySelector<HTMLInputElement>('.trade-row input')!, 'Tươi');
+      post = () => {
+        revisions = [revision('r3', 3, 'draft', tuna), ...revisions];
+        return json({ message: 'Loài này đã có bản mới hơn.' }, 409);
+      };
+      await save(host);
+      const rows = () =>
+        [...host.querySelectorAll<HTMLInputElement>('.trade-row input[list]')].map((i) => i.value);
+      answerWith(false);
+      pick(select(host), 'r3');
+      expect(select(host).value).toBe('r2');
+      expect(rows()).toEqual(['Tươi']);
+      expect(host.querySelector('[role="alert"]')).not.toBeNull();
+      answerWith(true);
+      pick(select(host), 'r3');
+      expect(select(host).value).toBe('r3');
+      expect(rows()).toEqual([]);
+    });
+    it('are not there when nothing differs: no question', async () => {
+      const ask = answerWith(false);
+      const host = await open();
+      setValue(field(host, 'Tên Anh'), 'Yellowfin');
+      expect(note(host)).toBe(UNSAVED);
+      setValue(field(host, 'Tên Anh'), tuna.en);
+      // An empty row holds nothing to lose.
+      await click(button(host, 'Thêm dạng hàng'));
+      expect(note(host)).toBe('');
+      pick(select(host), 'c1');
+      expect(select(host).value).toBe('c1');
+      expect(ask).not.toHaveBeenCalled();
+    });
+    it('keep the revision from being sent or approved', async () => {
+      const host = await open();
+      expect(button(host, 'Gửi duyệt').disabled).toBe(false);
+      setValue(field(host, 'Tên Anh'), 'Yellowfin');
+      expect(button(host, 'Gửi duyệt').disabled).toBe(true);
+      answerWith(true);
+      pick(select(host), 'c1');
+      const tick = () => field(host, 'Tôi đã đối chiếu mã HS và CITES với nguồn');
+      await click(tick());
+      expect(button(host, 'Duyệt nội dung').disabled).toBe(false);
+      setValue(field(host, 'Tên Anh'), 'Cod');
+      expect(tick().disabled).toBe(true);
+      expect(button(host, 'Duyệt nội dung').disabled).toBe(true);
+    });
+    it('typed during a save: it does not say "Đã lưu." beside them', async () => {
+      const host = await open();
+      let answer!: (r: Response) => void;
+      post = () => new Promise((done) => (answer = done));
+      act(() => saveButton(host).click());
+      setValue(field(host, 'Tên Anh'), 'Yellowfin');
+      const dropped = [{ kind: 'photo', nameKind: null }];
+      answer(new Response(JSON.stringify({ id: 'r3', unchanged: false, dropped })));
+      await tick();
+      expect([...host.querySelectorAll('.save-note p')].map((p) => p.textContent)).toEqual([
+        UNSAVED,
+        'Đã bỏ ảnh nhận diện vì tên khoa học đổi. Tải ảnh mới nếu cần.',
+      ]);
+    });
+    it('typed while a new draft is made go with it', async () => {
+      const host = await open();
+      let answer!: (r: Response) => void;
+      post = () => new Promise((done) => (answer = done));
+      act(() => cloneButton(host).click());
+      setValue(field(host, 'Tên Anh'), 'Yellowfin');
+      answer(new Response(JSON.stringify({ id: 'r3', status: 'draft' })));
+      await tick();
+      expect(select(host).value).toBe('r3');
+      expect(field(host, 'Tên Anh').value).toBe('Yellowfin');
+      expect(note(host)).toBe(UNSAVED);
+    });
+    it('are not claimed when the API stores less than it was sent', async () => {
+      const host = await open();
+      setValue(field(host, 'Tên Anh'), 'Yellowfin');
+      post = () => {
+        const stored: Partial<typeof tuna> = { ...tuna };
+        delete stored.unknownKey;
+        revisions = [revision('r3', 3, 'draft', { ...stored, en: 'Yellowfin' }), ...revisions];
+        return json({ id: 'r3', unchanged: false, dropped: [] }, 201);
+      };
+      await save(host);
+      expect(note(host)).toBe('Đã lưu.');
+    });
+  });
+
+  it('says how sending for review went beside the button', async () => {
+    const host = await open();
+    const beside = () => host.querySelector('.review-note')!;
+    expect(beside().getAttribute('role')).toBe('status');
+    post = () => json({ message: 'Chỉ gửi duyệt revision nháp.' }, 409);
+    await click(button(host, 'Gửi duyệt'));
+    await tick();
+    const alert = host.querySelector('[role="alert"]')!;
+    expect(alert.textContent).toBe('Chỉ gửi duyệt revision nháp.');
+    expect(alert.nextElementSibling).toBe(beside());
+    post = () => {
+      revisions = [{ ...revisions[0], status: 'review' }, revisions[1]];
+      return json({ id: 'r2', status: 'review' });
+    };
+    await click(button(host, 'Gửi duyệt'));
+    await tick();
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(beside().textContent).toBe('Đã gửi duyệt.');
+    await click(button(host, 'Duyệt nội dung'));
+    await tick();
+    expect(beside().textContent).toBe('Đã duyệt nội dung.');
+  });
+
+  it('says why a new draft was refused beside the button', async () => {
+    const host = await open();
+    post = () => json({ message: 'Đã có revision nháp mới hơn.' }, 409);
+    await click(cloneButton(host));
+    await tick();
+    const alert = host.querySelector('[role="alert"]')!;
+    expect(alert.textContent).toBe('Đã có revision nháp mới hơn.');
+    expect(alert.nextElementSibling!.className).toContain('clone-note');
+    expect(select(host).value).toBe('r2');
+  });
+
+  it('an upload that ends later keeps the revision opened meanwhile', async () => {
+    const host = await open();
+    const file = [
+      ...host.querySelectorAll<HTMLInputElement>('.pilot-upload input[type="file"]'),
+    ][0];
+    Object.defineProperty(file, 'files', { value: [new File(['x'], 'a.png')] });
+    act(() => void file.dispatchEvent(new Event('change', { bubbles: true })));
+    let answer!: (r: Response) => void;
+    const plain = fetch;
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+      init?.body instanceof FormData
+        ? new Promise<Response>((done) => (answer = done))
+        : plain(url, init),
+    );
+    const form = host.querySelector('.pilot-upload')!;
+    act(() => void form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    pick(select(host), 'c1');
+    load = () => json({ ...overview, revisions: [] });
+    answer(new Response('{}'));
+    await tick();
+    expect(select(host).value).toBe('c1');
+    expect(field(host, 'Tên Việt').value).toBe('Cá tuyết');
   });
 
   it('refuses with the row number on screen: blank rows are gone, half-filled ones stay', async () => {

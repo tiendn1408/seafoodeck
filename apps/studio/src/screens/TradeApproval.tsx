@@ -34,11 +34,14 @@ export function TradeApproval({
   data,
   inReview,
   busy,
+  unsaved,
   onApprove,
 }: {
   data: Data;
   inReview: boolean;
   busy: boolean;
+  /** The form holds changes that this approval would not cover. */
+  unsaved: boolean;
   onApprove: (body: { tradeConfirmed?: true }) => void;
 }) {
   const [confirmed, setConfirmed] = useState(false);
@@ -69,6 +72,7 @@ export function TradeApproval({
             <input
               type="checkbox"
               checked={confirmed}
+              disabled={unsaved}
               onChange={(e) => setConfirmed(e.target.checked)}
             />
             Tôi đã đối chiếu mã HS và CITES với nguồn
@@ -77,7 +81,7 @@ export function TradeApproval({
       )}
       <button
         className="btn secondary"
-        disabled={busy || !inReview || (trade && !confirmed)}
+        disabled={busy || unsaved || !inReview || (trade && !confirmed)}
         onClick={() => onApprove(trade ? { tradeConfirmed: true } : {})}
       >
         Duyệt nội dung

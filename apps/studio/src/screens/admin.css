@@ -171,8 +171,8 @@
 .trade-row .btn {
   justify-self: start;
 }
-.save-note:not(:empty),
-.save-error {
+.action-note:not(:empty),
+.action-error {
   margin: 14px 0;
 }
 .trade-approval {

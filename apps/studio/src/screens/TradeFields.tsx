@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
-import { codeRows, isRecord, localDay, rowOf, shown, type Data } from './trade';
+import { vnToday } from '@web/learner/daily/day';
+import { codeRows, isRecord, rowOf, shown, type Data } from './trade';
 
 /**
  * HS codes by product form, the CITES record and the Japanese trade name of one species. A
@@ -8,17 +9,25 @@ import { codeRows, isRecord, localDay, rowOf, shown, type Data } from './trade';
 export function TradeFields({
   data,
   forms,
+  revisionId,
   onChange,
 }: {
   data: Data;
   /** Product forms to suggest. */
   forms: string[];
+  /** The revision being edited. */
+  revisionId: string;
   onChange: (next: Data) => void;
 }) {
   const id = useId();
   const addRef = useRef<HTMLButtonElement>(null);
   const rowsRef = useRef<HTMLDivElement>(null);
   const added = useRef(false);
+  // The record as last typed, for an editor who comes back from "Chưa kiểm".
+  const typed = useRef<Data>({});
+  useEffect(() => {
+    typed.current = {};
+  }, [revisionId]);
   const rows = codeRows(data);
   const cites = isRecord(data.cites) ? data.cites : null;
   const status = cites ? shown(cites.status) : '';
@@ -36,18 +45,19 @@ export function TradeFields({
     );
   const setCites = (field: string, value: string) => set('cites', { ...cites, [field]: value });
   function setStatus(next: string) {
+    typed.current = { ...typed.current, ...cites };
     if (!next) {
       const rest = { ...data };
       delete rest.cites;
       return onChange(rest);
     }
-    const { appendix, ...kept } = cites ?? {};
+    const { appendix, ...kept } = typed.current;
     set('cites', {
       ...kept,
       status: next,
       ...(next === 'listed' && appendix !== undefined ? { appendix } : {}),
       source: shown(kept.source),
-      checkedAt: shown(kept.checkedAt) || localDay(),
+      checkedAt: shown(kept.checkedAt) || vnToday(),
     });
   }
 

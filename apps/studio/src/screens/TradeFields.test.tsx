@@ -1,22 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, useState } from 'react';
 import { TradeFields } from './TradeFields';
-import { settleTrade, tradeForms } from './trade';
+import { sameData, saveReport, settleTrade, tradeForms } from './trade';
 import { button, click, mount, unmountAll } from '@web/learner/testDom';
 
 type Data = Record<string, unknown>;
 let data: Data;
 function Form({ start, forms = [] }: { start: Data; forms?: string[] }) {
   const [now, setNow] = useState(start);
+  const [revisionId, setRevisionId] = useState('r1');
   return (
-    <TradeFields
-      data={now}
-      forms={forms}
-      onChange={(next) => {
-        data = next;
-        setNow(next);
-      }}
-    />
+    <>
+      <button onClick={() => setRevisionId('r2')}>Mở r2</button>
+      <TradeFields
+        data={now}
+        forms={forms}
+        revisionId={revisionId}
+        onChange={(next) => {
+          data = next;
+          setNow(next);
+        }}
+      />
+    </>
   );
 }
 function open(start: Data, forms?: string[]) {
@@ -39,12 +44,17 @@ function type(el: Control, value: string) {
 const row = { form: 'Phi lê đông lạnh', hs6: '0304.87', source: 'HS 2022, 0304.87' };
 const cites = { status: 'not_listed', source: 'Species+', checkedAt: '2026-12-01' };
 
+const zone = process.env.TZ;
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 26, 0, 30) });
+  // Half past midnight on the 27th for this editor, still the 26th in Vietnam.
+  process.env.TZ = 'Asia/Tokyo';
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-26T15:30:00Z') });
 });
 afterEach(() => {
   unmountAll();
   vi.useRealTimers();
+  if (zone === undefined) delete process.env.TZ;
+  else process.env.TZ = zone;
 });
 
 describe('the rows of codes', () => {
@@ -104,7 +114,8 @@ describe('CITES', () => {
     for (const label of ['Phụ lục', 'Nguồn', 'Ngày', 'Ghi chú'])
       expect(control(host, label)).toBeNull();
   });
-  it('takes the local day of the editor when a status is first chosen', () => {
+  it('takes the day in Vietnam, which the API compares with, when a status is first chosen', () => {
+    expect(new Date().getDate()).toBe(27);
     const host = open({});
     type(status(host), 'not_listed');
     expect(data.cites).toEqual({ status: 'not_listed', source: '', checkedAt: '2026-12-26' });
@@ -129,6 +140,31 @@ describe('CITES', () => {
     expect(data.cites).not.toHaveProperty('appendix');
     type(status(host), '');
     expect(data).toEqual({});
+  });
+});
+
+describe('a CITES record set to not checked by mistake', () => {
+  const full = { ...cites, status: 'listed', appendix: 'II', note: 'Trừ quần thể nuôi' };
+  const status = (host: HTMLElement) => control(host, 'Tình trạng CITES');
+  it('comes back with all that was typed, and is not in the data meanwhile', () => {
+    const host = open({ cites: full });
+    type(control(host, 'Nguồn'), 'Phụ lục CITES');
+    type(status(host), '');
+    expect(data).toEqual({});
+    type(status(host), 'listed');
+    expect(data.cites).toEqual({ ...full, source: 'Phụ lục CITES' });
+    type(status(host), 'not_listed');
+    expect(data.cites).not.toHaveProperty('appendix');
+    type(status(host), '');
+    type(status(host), 'listed');
+    expect(data.cites).toEqual({ ...full, source: 'Phụ lục CITES' });
+  });
+  it('does not come back on another revision', async () => {
+    const host = open({ cites: full });
+    type(status(host), '');
+    await click(button(host, 'Mở r2'));
+    type(status(host), 'listed');
+    expect(data.cites).toEqual({ status: 'listed', source: '', checkedAt: '2026-12-26' });
   });
 });
 
@@ -175,4 +211,17 @@ it('collects each form of the loaded revisions once', () => {
       { hsForms: [{ form: 'Nguyên con' }] },
     ]),
   ).toEqual(['Phi lê đông lạnh', 'Nguyên con', 'Loin']);
+});
+
+it('compares content, not the order of keys', () => {
+  expect(
+    sameData({ a: [1, { b: 2, c: null }], d: 'x' }, { d: 'x', a: [1, { c: null, b: 2 }] }),
+  ).toBe(true);
+  expect(sameData({ a: [1, 2] }, { a: [2, 1] })).toBe(false);
+  expect(sameData({ a: null }, {})).toBe(false);
+  expect(sameData({ a: [] }, { a: {} })).toBe(false);
+});
+
+it('reports a save whose answer says no more than the id', () => {
+  expect(saveReport({ id: 'r3' }, {}, {}, false)).toEqual(['Đã lưu.']);
 });

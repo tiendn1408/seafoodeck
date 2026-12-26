@@ -65,17 +65,23 @@ export function tradeForms(all: unknown[]): string[] {
   return [...forms.values()];
 }
 
-/** Today where the editor is, as YYYY-MM-DD. */
-export function localDay(now = new Date()): string {
-  const two = (n: number) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+/** Equal content; the database does not keep the order of keys. */
+export function sameData(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) && Array.isArray(b))
+    return a.length === b.length && a.every((v, i) => sameData(v, b[i]));
+  if (!isRecord(a) || !isRecord(b)) return a === b;
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((k) => Object.hasOwn(b, k) && sameData(a[k], b[k]))
+  );
 }
 
 /** Answer of `POST /admin/items` with `fromRevisionId`. */
 export interface SavedItem {
   id: string;
-  unchanged: boolean;
-  dropped: { kind: 'audio' | 'photo'; nameKind: string | null }[];
+  unchanged?: boolean;
+  dropped?: { kind: 'audio' | 'photo'; nameKind: string | null }[];
 }
 const LANGUAGES: Record<string, string> = {
   vi: ' tiếng Việt',
@@ -83,10 +89,10 @@ const LANGUAGES: Record<string, string> = {
   ja: ' tiếng Nhật',
   scientific: ' tên khoa học',
 };
-/** What a save did, a line each. `hasCases`: the revision edited has HS cases. */
+/** What a save did, a line each: the outcome, then what to know about it. `hasCases`: the revision edited has HS cases. */
 export function saveReport(saved: SavedItem, item: Data, base: Data, hasCases: boolean): string[] {
   if (saved.unchanged) return ['Không có gì thay đổi.'];
-  const lines = saved.dropped.map(({ kind, nameKind }) => {
+  const lines = (saved.dropped ?? []).map(({ kind, nameKind }) => {
     if (kind === 'photo') return 'Đã bỏ ảnh nhận diện vì tên khoa học đổi. Tải ảnh mới nếu cần.';
     const recording = `Đã bỏ bản thu${LANGUAGES[nameKind ?? ''] ?? ''}`;
     // The API drops a recording for a new name, or for want of a reading text.

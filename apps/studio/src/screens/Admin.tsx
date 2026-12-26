@@ -5,7 +5,7 @@ import { SignedImage, Pronunciation } from '@web/pilot/Media';
 import { HsAdmin, type AdminTariff } from './HsAdmin';
 import { TradeApproval } from './TradeApproval';
 import { TradeFields } from './TradeFields';
-import { saveReport, settleTrade, tradeForms, type SavedItem } from './trade';
+import { sameData, saveReport, settleTrade, tradeForms, type SavedItem } from './trade';
 import './admin.css';
 interface Revision {
   id: string;
@@ -49,6 +49,40 @@ async function fetchOverview(query: string, open?: Revision): Promise<Overview> 
   const fresh = own?.revisions.find((r) => r.id === open.id) ?? open;
   return { ...found, revisions: [fresh, ...found.revisions] };
 }
+/** Where an action on the open revision says how it went: beside its button. */
+type Place = 'save' | 'review' | 'clone';
+interface Result {
+  at: Place;
+  error?: string;
+  lines?: string[];
+}
+function ActionNote({
+  at,
+  result,
+  unsaved = false,
+}: {
+  at: Place;
+  result: Result | null;
+  unsaved?: boolean;
+}) {
+  const { error, lines = [] } = result?.at === at ? result : {};
+  // "Đã lưu." is not true of what was typed since; what the save dropped still is.
+  const said = unsaved ? ['Có thay đổi chưa lưu.', ...lines.slice(1)] : lines;
+  return (
+    <>
+      {error && (
+        <div role="alert" className="notice action-error">
+          {error}
+        </div>
+      )}
+      <div role="status" className={`action-note ${at}-note`}>
+        {said.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+      </div>
+    </>
+  );
+}
 export function Admin() {
   const [data, setData] = useState<Overview | null>(null),
     [error, setError] = useState(''),
@@ -63,27 +97,32 @@ export function Admin() {
     [edit, setEdit] = useState(''),
     [busy, setBusy] = useState(false),
     [checked, setChecked] = useState<string[]>([]),
-    [saveError, setSaveError] = useState(''),
-    [saveNote, setSaveNote] = useState<string[]>([]);
-  const saving = useRef(false);
-  const load = useCallback(
-    (query: string, open?: Revision) =>
-      fetchOverview(query, open)
-        .then(setData)
-        .catch((e) => setError(e.message)),
-    [],
-  );
+    [result, setResult] = useState<Result | null>(null);
+  const running = useRef(false);
   const revision = data?.revisions.find((r) => r.id === selected);
-  // Later refreshes use the search box as it stands; the first load has no query yet.
-  const refresh = (open = revision) => load(revisionQuery, open);
+  // What is on screen now, for requests that end after the render that sent them.
+  const now = useRef({ revision, revisionQuery });
   useEffect(() => {
-    void load('');
+    now.current = { revision, revisionQuery };
+  });
+  const load = useCallback(async (query: string, open?: Revision) => {
+    const next = await fetchOverview(query, open);
+    const shown = now.current.revision;
+    // Another revision may have been opened while this was loading.
+    const lost = shown && !next.revisions.some((r) => r.id === shown.id);
+    setData(lost ? { ...next, revisions: [shown, ...next.revisions] } : next);
+    return next;
+  }, []);
+  // Later refreshes use the search box as it stands; the first load has no query yet.
+  const refresh = (open = now.current.revision) =>
+    load(now.current.revisionQuery, open).catch((e) => setError(e.message));
+  useEffect(() => {
+    load('').catch((e) => setError(e.message));
   }, [load]);
   function clearMessages() {
     setError('');
     setMessage('');
-    setSaveError('');
-    setSaveNote([]);
+    setResult(null);
   }
   async function act(path: string, body: unknown = {}) {
     setBusy(true);
@@ -98,51 +137,87 @@ export function Admin() {
       setBusy(false);
     }
   }
-  async function save(from: Revision) {
+  const typed: Record<string, unknown> = JSON.parse(edit || '{}');
+  // Same as "saving would make a new revision": an empty row is nothing to lose.
+  const unsaved = !!revision && !sameData(settleTrade(typed, revision.data), revision.data);
+  const mayLeave = () => !unsaved || confirm('Bạn có thay đổi chưa lưu. Bỏ các thay đổi này?');
+  function open(next: Revision | undefined) {
+    setResult(null);
+    setSelected(next?.id ?? '');
+    setEdit(next ? JSON.stringify(next.data) : '');
+  }
+  /** Runs one action on the open revision; how it went is said beside its button. */
+  async function run(at: Place, action: () => Promise<string[]>) {
     // A second click can come before the button is disabled, and the API refuses a repeat.
-    if (saving.current) return;
-    saving.current = true;
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
     clearMessages();
-    const item = settleTrade(JSON.parse(edit), from.data);
-    // On screen too, so that a row number in the answer is the one the editor sees.
-    setEdit(JSON.stringify(item));
     try {
+      setResult({ at, lines: await action() });
+    } catch (e) {
+      setResult({ at, error: (e as Error).message });
+      // Someone was faster, for example with a newer revision: list it, so that it can be opened.
+      if (e instanceof ApiError && e.status === 409)
+        await load(revisionQuery, now.current.revision).catch(() => {});
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }
+  /** Opens the revision just made. `text`: the form as it was sent; what was typed since stays. */
+  async function openNew(next: Revision, text: string) {
+    // `next` stands in until the list is loaded again, or if it cannot be.
+    setData((d) => d && { ...d, revisions: [next, ...d.revisions] });
+    setSelected(next.id);
+    const list = await refresh(next);
+    const stored = (list?.revisions.find((r) => r.id === next.id) ?? next).data;
+    setEdit((current) => (current === text ? JSON.stringify(stored) : current));
+  }
+  const save = (from: Revision) =>
+    run('save', async () => {
+      const item = settleTrade(typed, from.data);
+      const text = JSON.stringify(item);
+      // On screen too, so that a row number in the answer is the one the editor sees.
+      setEdit(text);
       const saved = await api<SavedItem>('/admin/items', { item, fromRevisionId: from.id });
       const hasCases = !!data?.scenarios.some((s) => s.revisionId === from.id);
-      setSaveNote(saveReport(saved, item, from.data, hasCases));
-      let open = from;
-      if (!saved.unchanged) {
-        const gone = (a: Revision['media'][number]['asset']) =>
-          saved.dropped.some((d) =>
-            d.kind === 'photo'
-              ? a.role === 'identification'
-              : a.role === 'pronunciation' && a.nameKind === d.nameKind,
-          );
-        // Stands in until the list is loaded again, or if it cannot be.
-        const next: Revision = {
+      const lines = saveReport(saved, item, from.data, hasCases);
+      if (!saved.id || saved.id === from.id) {
+        await refresh();
+        return lines;
+      }
+      const gone = (a: Revision['media'][number]['asset']) =>
+        saved.dropped?.some((d) =>
+          d.kind === 'photo'
+            ? a.role === 'identification'
+            : a.role === 'pronunciation' && a.nameKind === d.nameKind,
+        );
+      await openNew(
+        {
           ...from,
           id: saved.id,
           version: from.version + 1,
           status: 'draft',
           data: item,
           media: from.media.filter((m) => !gone(m.asset)),
-        };
-        open = next;
-        setData((d) => d && { ...d, revisions: [next, ...d.revisions] });
-        setSelected(next.id);
-      }
-      await refresh(open);
-    } catch (e) {
-      setSaveError((e as Error).message);
-      // Someone saved a newer revision: list it, so that it can be opened.
-      if (e instanceof ApiError && e.status === 409)
-        await fetchOverview(revisionQuery, from).then(setData, () => {});
-    } finally {
-      saving.current = false;
-      setBusy(false);
-    }
-  }
+        },
+        text,
+      );
+      return lines;
+    });
+  const review = (from: Revision, step: 'submit' | 'approve', body: object = {}) =>
+    run('review', async () => {
+      await api(`/admin/revisions/${from.id}/${step}`, body);
+      await refresh();
+      return [step === 'submit' ? 'Đã gửi duyệt.' : 'Đã duyệt nội dung.'];
+    });
+  const clone = (from: Revision) =>
+    run('clone', async () => {
+      const made = await api<{ id: string }>(`/admin/revisions/${from.id}/clone`, {});
+      await openNew({ ...from, id: made.id, version: from.version + 1, status: 'draft' }, edit);
+      return ['Đã tạo và mở bản nháp mới.'];
+    });
   const extras = extraRows(revision?.data);
   const forms = useMemo(() => tradeForms((data?.revisions ?? []).map((r) => r.data)), [data]);
   return (
@@ -256,9 +331,12 @@ export function Admin() {
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            setSelected('');
+            if (!mayLeave()) return;
+            open(undefined);
             setBusy(true);
-            void load(revisionQuery).finally(() => setBusy(false));
+            void load(revisionQuery)
+              .catch((e) => setError(e.message))
+              .finally(() => setBusy(false));
           }}
         >
           <label>
@@ -285,11 +363,7 @@ export function Admin() {
             value={selected}
             disabled={busy}
             onChange={(e) => {
-              setSaveError('');
-              setSaveNote([]);
-              setSelected(e.target.value);
-              const r = data?.revisions.find((r) => r.id === e.target.value);
-              setEdit(r ? JSON.stringify(r.data, null, 2) : '');
+              if (mayLeave()) open(data?.revisions.find((r) => r.id === e.target.value));
             }}
           >
             <option value="">Chọn mục</option>
@@ -385,8 +459,9 @@ export function Admin() {
               ))}
             </div>
             <TradeFields
-              data={JSON.parse(edit || '{}')}
+              data={typed}
               forms={forms}
+              revisionId={revision.id}
               onChange={(next) => setEdit(JSON.stringify(next))}
             />
             {extras.length > 0 && (
@@ -410,21 +485,12 @@ export function Admin() {
             <button className="btn secondary" disabled={busy} onClick={() => void save(revision)}>
               Lưu revision nháp mới
             </button>
-            {saveError && (
-              <div role="alert" className="notice save-error">
-                {saveError}
-              </div>
-            )}
-            <div role="status" className="save-note">
-              {saveNote.map((line) => (
-                <p key={line}>{line}</p>
-              ))}
-            </div>
+            <ActionNote at="save" result={result} unsaved={unsaved} />
             <div className="pilot-actions">
               <button
                 className="btn secondary"
-                disabled={busy || revision.status !== 'draft'}
-                onClick={() => void act(`/admin/revisions/${revision.id}/submit`)}
+                disabled={busy || unsaved || revision.status !== 'draft'}
+                onClick={() => void review(revision, 'submit')}
               >
                 Gửi duyệt
               </button>
@@ -433,16 +499,21 @@ export function Admin() {
                 data={revision.data}
                 inReview={revision.status === 'review'}
                 busy={busy}
-                onApprove={(body) => void act(`/admin/revisions/${revision.id}/approve`, body)}
+                unsaved={unsaved}
+                onApprove={(body) => void review(revision, 'approve', body)}
               />
             </div>
+            <ActionNote at="review" result={result} />
             <button
               className="btn secondary"
               disabled={busy}
-              onClick={() => void act(`/admin/revisions/${revision.id}/clone`)}
+              onClick={() => {
+                if (mayLeave()) void clone(revision);
+              }}
             >
               Tạo nháp mới để thay ảnh/audio
             </button>
+            <ActionNote at="clone" result={result} />
             <Upload
               revisionId={revision.id}
               disabled={revision.status !== 'draft'}
