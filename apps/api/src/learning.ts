@@ -8,7 +8,7 @@ import {
 import type { AuthSession, Prisma } from './generated/prisma/client';
 import { randomUUID } from 'node:crypto';
 import { Db } from './db';
-import { Catalog, Kind } from './catalog';
+import { Catalog, Kind, seesIdentification } from './catalog';
 import { Media } from './media';
 import type { VoiceKind } from './contract';
 import { hash } from './security';
@@ -487,17 +487,23 @@ const formLabel = ({ row, form }: { row: { status: string }; form: string }) =>
   isApproved(row) ? form : `${form} (nháp)`;
 /** Other product forms an explanation names at most. */
 const OTHER_FORMS_MAX = 3;
-/** A question on the HS code of one product form; the photo is only an extra. */
+/**
+ * A question on the HS code of one product form. The photo is only an extra, left out for who may
+ * not see identification photos: beside the name it would answer a photo question.
+ */
 function codeQuestion(
   { target, form, hs6, options, others }: CodePick<RoundRow>,
   internal: boolean,
+  showPhoto: boolean,
 ): PrivateQuestion {
   const vi = labelOf(target, 'vi');
   const opts = options.map((o) => ({ ...o, id: randomUUID() }));
-  const photo = target.media
-    .map((m) => m.asset)
-    .filter((a) => usableImage(a, internal))
-    .sort(byFile)[0];
+  const photo = showPhoto
+    ? target.media
+        .map((m) => m.asset)
+        .filter((a) => usableImage(a, internal))
+        .sort(byFile)[0]
+    : undefined;
   const named = others.slice(0, OTHER_FORMS_MAX).map((o) => `${formLabel(o)} là ${o.hs6}`);
   return {
     type: 'code',
@@ -525,6 +531,16 @@ function codeQuestion(
 }
 /** Whether a question cannot be answered without its photo or sound. */
 const needsMedia = (q: PrivateQuestion) => q.type !== 'code';
+/**
+ * A stored result as this role may read it. The photo of a code question may have been hidden
+ * since the round began, and its credit goes with it.
+ */
+function resultFor(role: string, result: unknown): unknown {
+  if (!result || seesIdentification(role)) return result;
+  const shown = { ...(result as Record<string, unknown>) };
+  delete shown.photoSource;
+  return shown;
+}
 /** Counts a newly stored attempt in the session's log; sessions started before the log have none. */
 async function logAnswer(
   tx: Prisma.TransactionClient,
@@ -698,6 +714,7 @@ export class Learning {
     // A code is worked out, not recognised at a glance.
     if (mode === 'hsform') timed = false;
     const release = await this.catalog.current(actor);
+    const showPhoto = seesIdentification(actor.role);
     let questions: PrivateQuestion[] = [];
     let retryOf: string | undefined;
     // Account students review what the server schedules; a retry (reviewOf) keeps its own path.
@@ -761,7 +778,9 @@ export class Learning {
           if (!pick)
             throw new BadRequestException('Mục ôn không còn đủ dữ liệu trong bộ hiện hành.');
           const species = speciesOf(pick.target);
-          (coded.has(species) ? last : slots).push(() => codeQuestion(pick, release.internal));
+          (coded.has(species) ? last : slots).push(() =>
+            codeQuestion(pick, release.internal, showPhoto),
+          );
           coded.add(species);
           taken++;
           continue;
@@ -972,7 +991,7 @@ export class Learning {
           prefer: isApproved,
         });
         if (round.length < ROUND_MIN) throw tooSmall('Chưa đủ mã HS theo dạng hàng để mở lượt.');
-        for (const pick of round) questions.push(codeQuestion(pick, release.internal));
+        for (const pick of round) questions.push(codeQuestion(pick, release.internal, showPhoto));
       }
       if (mode === 'listening') {
         const { voice, round } = planListening({
@@ -1217,7 +1236,8 @@ export class Learning {
           const q = row.private as unknown as PrivateQuestion;
           let image: { url: string; expiresIn: number } | undefined,
             unavailable = false;
-          if (q.assetId) {
+          // A photo hidden since the round began is dropped like a missing one.
+          if (q.assetId && (needsMedia(q) || seesIdentification(actor.role))) {
             const a = await this.db.mediaAsset.findUnique({ where: { id: q.assetId } });
             if (!a || a.revokedAt) unavailable = needsMedia(q);
             else image = await this.media.url(a);
@@ -1250,7 +1270,7 @@ export class Learning {
             ...(q.answerLang ? { answerLang: q.answerLang } : {}),
             ...(q.goods ? { goods: q.goods } : {}),
             unavailable,
-            result: row.attempt?.result,
+            result: resultFor(actor.role, row.attempt?.result),
             ...(q.steps?.length ? { steps: viewSteps(q.steps, !!row.attempt) } : {}),
             ...(q.board ? { board: boardView(q.board) } : {}),
           };
@@ -1421,7 +1441,8 @@ export class Learning {
     key: string,
     answer: Record<string, unknown>,
   ) {
-    const result = await this.gradeOnce(actor, sessionId, questionId, key, answer);
+    const graded = await this.gradeOnce(actor, sessionId, questionId, key, answer);
+    const result = resultFor(actor.role, graded) as typeof graded;
     if (!studentId(actor)) return result;
     // The answer is already committed; a failing progress read must not turn it into an error.
     let progress: Awaited<ReturnType<ProgressService['afterSubmit']>> = [];

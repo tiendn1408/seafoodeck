@@ -70,6 +70,18 @@ function setup(specs: Spec[], wrong = false) {
     (await catalog.practiceOverview(actor)).practice.map((s) => s.codes);
   return { ...h, start, submit, codes };
 }
+/** Runs with HIDE_IDENTIFICATION_MEDIA set to `value`. */
+async function withFlag<T>(value: 'on' | 'off', run: () => Promise<T>): Promise<T> {
+  const old = process.env.HIDE_IDENTIFICATION_MEDIA;
+  process.env.HIDE_IDENTIFICATION_MEDIA = value;
+  try {
+    return await run();
+  } finally {
+    if (old === undefined) delete process.env.HIDE_IDENTIFICATION_MEDIA;
+    else process.env.HIDE_IDENTIFICATION_MEDIA = old;
+  }
+}
+const editor = { ...staff, role: 'editor' } as AuthSession;
 const speciesOf = (q: PrivateQuestion) => /^item-(\w+)\/hs\//.exec(q.targetId)![1];
 const codeOfTarget = (q: PrivateQuestion) => q.targetId.split('/hs/')[1];
 const labels = (q: { options?: { label: string }[] }) => q.options!.map((o) => o.label);
@@ -159,6 +171,86 @@ test('the photo is credited once answered, beside the source of the code', async
     assert.equal('photoSource' in score, !!q.assetId);
     assert.match(score.source as string, /^HS 2022, /);
   }
+});
+
+test('hidden identification photos: a round shows them to content staff only', async () => {
+  for (const [flag, actor, shown] of [
+    ['on', student, false],
+    ['on', trial, false],
+    ['on', editor, true],
+    ['off', student, true],
+  ] as const)
+    await withFlag(flag, async () => {
+      const h = setup(deck(3, () => ({ image: true })));
+      const { id, questions } = await h.start({ actor });
+      const { qs } = h.last();
+      const score = await h.submit(id, 0, { optionId: qs[0].correct }, actor);
+      const resumed = await h.learning.view(actor, id);
+      const why = `${flag} ${actor.role}`;
+      for (const q of qs) assert.deepEqual([!!q.assetId, !!q.photoSource], [shown, shown], why);
+      for (const q of [...questions, ...resumed.questions]) {
+        assert.equal(!!q.image, shown, why);
+        assert.equal(q.unavailable, false);
+      }
+      assert.equal('photoSource' in score, shown, why);
+      assert.equal('photoSource' in (resumed.questions[0].result as Score), shown, why);
+      assert.equal(score.correct, true);
+    });
+});
+
+test('a round stored before the photos were hidden stops showing them to learners', async () => {
+  for (const actor of [student, trial, editor]) {
+    const shown = actor === editor;
+    const h = setup(deck(3, () => ({ image: true })));
+    const { id } = await withFlag('off', () => h.start({ actor }));
+    const { qs } = h.last();
+    assert.ok(qs.every((q) => q.assetId && q.photoSource));
+    const answer = { optionId: qs[0].correct };
+    const first = await withFlag('off', () =>
+      h.learning.submit(actor, id, `${id}-q0`, 'the-same-key', answer),
+    );
+    assert.ok('photoSource' in (first as Score));
+    await withFlag('on', async () => {
+      // Resent with its key, resent with another one, and a question answered only now.
+      const scores = [
+        await h.learning.submit(actor, id, `${id}-q0`, 'the-same-key', answer),
+        await h.submit(id, 0, answer, actor),
+        await h.submit(id, 1, { optionId: qs[1].correct }, actor),
+      ] as Score[];
+      for (const score of scores) {
+        assert.equal('photoSource' in score, shown, actor.role);
+        assert.equal(score.correct, true);
+      }
+      const { questions } = await h.learning.view(actor, id);
+      for (const q of questions) {
+        assert.equal(!!q.image, shown, actor.role);
+        assert.equal(q.unavailable, false);
+        if (q.result) assert.equal('photoSource' in (q.result as Score), shown, actor.role);
+      }
+    });
+  }
+});
+
+test('a retry of a round stored before the photos were hidden has none for learners', async () => {
+  for (const actor of [trial, editor]) {
+    const h = setup(
+      deck(3, () => ({ image: true })),
+      true,
+    );
+    await withFlag('off', () => h.start({ actor }));
+    await withFlag('on', async () => {
+      const s = await h.learning.start(actor, 'review', 'en', undefined, 'sess-1');
+      for (const q of s.questions) assert.equal(!!q.image, actor === editor, actor.role);
+    });
+  }
+});
+
+test('hidden identification photos: a photo question keeps its own', async () => {
+  await withFlag('on', async () => {
+    const h = setup(deck(4, () => ({ image: true })));
+    const s = await h.learning.start(student, 'image');
+    assert.ok(s.questions.every((q) => q.image));
+  });
 });
 
 test('a photo revoked during the round is dropped and the question stays', async () => {

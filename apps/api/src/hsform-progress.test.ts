@@ -142,6 +142,37 @@ test('a due code comes back in a review as a code question on that species and c
   assert.deepEqual([row.mode, row.isReview, row.skill], ['review', true, 'hs']);
 });
 
+test('hidden identification photos: a due code has none for a learner, a photo question has', async () => {
+  const old = process.env.HIDE_IDENTIFICATION_MEDIA;
+  try {
+    for (const [flag, shown] of [
+      ['on', false],
+      ['off', true],
+    ] as const) {
+      process.env.HIDE_IDENTIFICATION_MEDIA = flag;
+      const h = setup(deck(6, () => ({ image: true })));
+      await h.learned(code('S2', '0304.12'));
+      await h.learned({ targetId: 'item-S1', skill: 'image' });
+      const s = await h.start('review');
+      const { qs } = h.last();
+      assert.deepEqual(qs.map((q) => q.type).sort(), ['code', 'image']);
+      for (const [i, q] of qs.entries()) {
+        const has = q.type === 'image' || shown;
+        assert.deepEqual([!!q.assetId, !!s.questions[i].image], [has, has], `${flag} ${q.type}`);
+        if (q.type !== 'code') continue;
+        const score = await h.submit(s.id, i, { optionId: q.correct });
+        assert.equal('photoSource' in score, shown, flag);
+      }
+      const editor = { ...staff, role: 'editor' } as AuthSession;
+      const own = await h.start('review', { actor: editor, targets: [code('S2', '0304.12')] });
+      assert.ok(own.questions[0].image, flag);
+    }
+  } finally {
+    if (old === undefined) delete process.env.HIDE_IDENTIFICATION_MEDIA;
+    else process.env.HIDE_IDENTIFICATION_MEDIA = old;
+  }
+});
+
 test('further codes of one species come after everything else in a review', async () => {
   const h = setup(deck(6));
   const targets = [
