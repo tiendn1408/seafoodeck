@@ -1,5 +1,5 @@
 import { DAY } from '../../domain/review';
-import type { Game, ProgressEntry, SessionSummaryResponse } from '../../pilot/api';
+import type { Game, Goods, ProgressEntry, SessionSummaryResponse } from '../../pilot/api';
 import { isQuickGame } from './quick/quickRound';
 
 /** Review rows the server returned with the game's answers, the latest per target and skill. */
@@ -10,7 +10,7 @@ export function progressOf(game: Game): ProgressEntry[] {
   return [...rows.values()];
 }
 
-/** One target of the haul: a species (or an HS case) with every skill practised this session. */
+/** One target of the haul (a species, an HS case or code) with every skill practised in it. */
 export type HaulEntry = {
   targetId: string;
   label: string;
@@ -25,6 +25,8 @@ export type HaulEntry = {
   /** Days until the earliest scheduled review, when the server reported one. */
   days: number | null;
   note: string;
+  /** HS codes only: what was asked. */
+  goods?: Goods;
 };
 export type HaulSummary = {
   caught: HaulEntry[];
@@ -51,12 +53,17 @@ type Row = {
   skipped: boolean;
   timedOut: boolean;
   at: string | undefined;
+  goods?: Goods;
 };
 
-/** "hồ sơ" for an HS-only haul, "mục" for a mixed one, "loài" otherwise. */
+/** "hồ sơ" for a haul of HS cases, "mục" with codes or a mix, "loài" otherwise. */
 function noun(entries: HaulEntry[]) {
   const hs = entries.filter((e) => e.kind === 'hs').length;
-  return hs && hs === entries.length ? 'hồ sơ' : hs ? 'mục' : 'loài';
+  return hs && hs === entries.length && !entries.some((e) => e.goods)
+    ? 'hồ sơ'
+    : hs
+      ? 'mục'
+      : 'loài';
 }
 const caughtNote = (days: number | null) => (days ? `ôn lại sau ${days} ngày` : 'Đã vào lưới');
 
@@ -85,7 +92,7 @@ export function summarizeHaul(
   const realByFront = new Map<string, string>();
   for (const [front, ids] of targetsByFront)
     if (ids.size === 1) realByFront.set(front, [...ids][0]);
-  const rows: Row[] = game.questions.flatMap((q) => {
+  const rows = game.questions.flatMap((q): Row[] => {
     const stored = q.result;
     if (!stored) return [];
     const real = stored.provisional && q.front ? realByFront.get(q.front) : undefined;
@@ -108,7 +115,7 @@ export function summarizeHaul(
         targetId: r.targetId,
         label: matching
           ? SKIPPED_MATCH_LABEL
-          : hs
+          : hs && !q.goods
             ? q.prompt.split('\n')[0]
             : (q.front ?? r.targetLabel ?? q.prompt.split('\n')[0]),
         kind: matching ? ('matching' as const) : hs ? ('hs' as const) : ('species' as const),
@@ -117,6 +124,7 @@ export function summarizeHaul(
         skipped: r.skipped,
         timedOut: quick && !!r.timedOut,
         at: r.at,
+        goods: q.goods,
       },
     ];
   });
@@ -156,6 +164,7 @@ export function summarizeHaul(
       targetId: first.targetId,
       label: first.label,
       kind: first.kind,
+      goods: first.goods,
       skills,
       caught,
       skipped,

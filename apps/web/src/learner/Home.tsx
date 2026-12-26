@@ -105,7 +105,8 @@ export function Home({
             ? [
                 {
                   index,
-                  group: groupOf.get(q.result.targetId) ?? 'none',
+                  // A code target is `<itemId>/hs/<code>`.
+                  group: groupOf.get(q.result.targetId.split('/hs/')[0]) ?? 'none',
                   correct: q.result.correct && !q.result.skipped,
                 },
               ]
@@ -312,7 +313,7 @@ export function Home({
                 >
                   <span className="home-skill-name">{s.label}</span>
                   <span className="home-skill-count">
-                    {s.done} / {s.total} {s.key === 'hs' ? 'hồ sơ' : 'loài'}
+                    {s.done} / {s.total} {s.key === 'hs' ? 'mục' : 'loài'}
                   </span>
                   {/* A short rope: the hauled-in part is coloured, the buoy marks how far. */}
                   <span className="home-gauge" aria-hidden="true">

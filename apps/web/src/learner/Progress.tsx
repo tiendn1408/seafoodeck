@@ -207,7 +207,7 @@ export function Progress({
               <li key={s.key}>
                 <span className="progress-name">{s.label}</span>
                 <span className="progress-count">
-                  {s.done} / {s.total} {s.key === 'hs' ? 'hồ sơ' : 'loài'}
+                  {s.done} / {s.total} {s.key === 'hs' ? 'mục' : 'loài'}
                 </span>
                 <Gauge value={s.total ? s.done / s.total : 0} color={skillColor[s.key]} />
               </li>

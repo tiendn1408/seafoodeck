@@ -37,6 +37,7 @@ const MODES: Record<string, string> = {
   image: 'Đoán hình',
   lookalike: 'Dễ nhầm',
   hs: 'HS',
+  hsform: 'Đoán mã HS',
   listening: 'Nghe tên',
 };
 /** Vietnamese label of a session mode code from `/me/progress`; unknown codes stay as given. */

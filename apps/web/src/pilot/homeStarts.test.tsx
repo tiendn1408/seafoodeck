@@ -4,6 +4,7 @@ import { act } from 'react';
 import PilotApp from './PilotApp';
 import { clearMe } from '../learner/meStore';
 import { resetPracticeChoice } from '../learner/practiceChoice';
+import { setTimerOn } from '../learner/study/timerSetting';
 import { button, click, mount, unmountAll } from '../learner/testDom';
 
 const listening = {
@@ -19,6 +20,7 @@ const scope = (group: string | null) => ({
   quiz: { mix: 4, photo: 4, name: 4, mixPhotos: 2 },
   lookalike: 4,
   hs: 3,
+  codes: 5,
   listening,
 });
 const overview = {
@@ -169,6 +171,17 @@ it('"Thả lưới" never follows the chosen group; the tiles do', async () => {
   expect(chosen(again)).toBe('Cá (4)');
   await click(button(again, 'Thả lưới'));
   expect(bodies[2]).toEqual({ mode: 'flashcard', kind: 'en', revisionId: 'r1', speciesCount: 3 });
+});
+
+it('"Đoán mã HS" never asks for a clock, whatever "Tính giờ" says', async () => {
+  setTimerOn(true);
+  const host = await app();
+  await chooseFish(host);
+  await click(button(host, 'Đoán mã HS'));
+  await tick();
+  await click(button(host, 'Dễ nhầm'));
+  expect(bodies[0]).toEqual({ mode: 'hsform', kind: 'en', group: 'fish' });
+  expect(bodies[1]).toMatchObject({ mode: 'lookalike', timed: true });
 });
 
 it('Ôn tập does not follow the chosen group', async () => {

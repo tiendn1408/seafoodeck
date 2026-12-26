@@ -106,6 +106,39 @@ describe('Review from /me/review', () => {
     expect(plain.textContent).toContain('HS theo dạng hàng');
   });
 
+  it('HS codes of a species are rows of its card, one per code, naming no code', async () => {
+    const code = (hs6: string, label = 'Loài 1 · mã HS') =>
+      entry(1, { targetId: 'i1/hs/' + hs6, label, skill: 'hs' });
+    const { host } = await show({ due: [code('0303.42'), code('0304.87')], scheduled: [] });
+    expect(host.querySelectorAll('.review-entry')).toHaveLength(1);
+    expect(host.querySelector('.species-card-name')!.textContent).toBe('Loài 1');
+    const names = () => [...host.querySelectorAll('.review-skill-name')].map((x) => x.textContent);
+    expect(names()).toEqual(['HS theo dạng hàng', 'HS theo dạng hàng']);
+    expect(host.innerHTML).not.toMatch(/\d{4}\.\d{2}/);
+  });
+
+  it('a manager reads which code each row is', async () => {
+    const { host } = await show({
+      due: [entry(1, { targetId: 'i1/hs/0304.87', label: 'Loài 1 · 0304.87', skill: 'hs' })],
+      scheduled: [],
+    });
+    expect(host.querySelector('.review-skill-name')!.textContent).toBe(
+      'HS theo dạng hàng · 0304.87',
+    );
+  });
+
+  it('without its card, a species is not named after one of its codes', async () => {
+    routes['GET /catalog/overview'] = () => json({ message: 'hỏng' }, 500);
+    const { host } = await show({
+      due: [
+        entry(1, { targetId: 'i1/hs/0304.87', label: 'Loài 1 · mã HS', skill: 'hs' }),
+        entry(1),
+      ],
+      scheduled: [],
+    });
+    expect(host.querySelector('.review-plain strong')!.textContent).toBe('Loài 1');
+  });
+
   it('starts a review with limit <= 30 and no reviewTargets', async () => {
     const many = Array.from({ length: 40 }, (_, i) =>
       entry(1, { targetId: 'i1-' + i, skill: 'name:en' }),

@@ -12,6 +12,6 @@ describe('skillLabel', () => {
     expect(skillLabel('audio:en')).toBe('Nghe và chọn tên');
   });
   it('says a species counts once it reached the 3-day step', () => {
-    expect(SKILL_COUNT_NOTE).toBe('Mỗi thanh đếm loài (hoặc hồ sơ HS) đã lên mốc 3 ngày.');
+    expect(SKILL_COUNT_NOTE).toBe('Mỗi thanh đếm loài (hoặc mục HS) đã lên mốc 3 ngày.');
   });
 });

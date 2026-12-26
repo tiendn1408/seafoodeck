@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import type { ApiQuestion } from '../../../pilot/api';
-import { SourceCredit } from '../QuestionView';
+import { SourceCredit } from '../SourceCredit';
 
 /**
  * The photo of a quick question. An expired URL is refreshed once by itself; after that a
  * placeholder offers another try. `onLoaded` fires only for a photo that is really on screen, so
- * a broken one never starts the clock.
+ * a broken one never starts the clock. In a code question the photo is an extra: its species is
+ * named, and `source` is that of the code.
  */
 export function QuickPhoto({
   q,
@@ -13,7 +14,7 @@ export function QuickPhoto({
   onRefresh,
 }: {
   q: ApiQuestion;
-  onLoaded: () => void;
+  onLoaded?: () => void;
   onRefresh: () => Promise<ApiQuestion | undefined>;
 }) {
   const [url, setUrl] = useState(q.unavailable ? undefined : q.image?.url);
@@ -28,14 +29,14 @@ export function QuickPhoto({
       })
       .catch(() => setUrl(undefined));
   }
-  const source = q.result?.source;
+  const source = q.goods ? q.result?.photoSource : q.result?.source;
   return (
     <figure className="quick-photo">
       {url ? (
         <img
           key={generation}
           src={url}
-          alt="Mẫu nguyên liệu cần nhận diện"
+          alt={q.goods?.vi ?? 'Mẫu nguyên liệu cần nhận diện'}
           width="640"
           height="420"
           onLoad={onLoaded}

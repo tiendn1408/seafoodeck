@@ -3,6 +3,7 @@ import { CircleCheck, CircleX, SkipForward, TimerOff } from 'lucide-react';
 import type { ApiQuestion, Score } from '../../../pilot/api';
 import { buzz } from '../../sound/haptics';
 import { playSfx } from '../../sound/sfx';
+import { CODE_NOTICE } from './AskedGoods';
 import { optionLang, resultNote, speciesBeside } from './quickRound';
 import { SheetNext } from './SheetNext';
 
@@ -73,9 +74,12 @@ export function FeedbackSheet({
               </strong>
               {points > 0 && <span className="quick-sheet-points">+{points}</span>}
             </p>
-            {tone === 'timeout' && answer && <p className="quick-sheet-answer">{answer}</p>}
+            {(tone === 'timeout' || (tone === 'correct' && q.type === 'code')) && answer && (
+              <p className="quick-sheet-answer">{answer}</p>
+            )}
             {/* Only when the round waits: 1 to 3 seconds are too short to read it. */}
             {waits && note && <p className="quick-sheet-note">{note}</p>}
+            {waits && q.type === 'code' && <p className="quick-sheet-note">{CODE_NOTICE}</p>}
           </div>
           {waits && <SheetNext onNext={onNext} />}
         </div>

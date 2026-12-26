@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from 'react';
 import {
   ArrowRight,
   BookOpen,
+  Hash,
   Headphones,
   PackageCheck,
   Split,
@@ -113,6 +114,7 @@ const TILES: { mode: PracticeMode; label: string; Icon: LucideIcon }[] = [
   { mode: 'quiz', label: 'Đố nhanh', Icon: Zap },
   { mode: 'lookalike', label: 'Dễ nhầm', Icon: Split },
   { mode: 'hs', label: 'HS theo dạng hàng', Icon: PackageCheck },
+  { mode: 'hsform', label: 'Đoán mã HS', Icon: Hash },
   { mode: 'listening', label: 'Nghe và chọn tên', Icon: Headphones },
 ];
 
@@ -144,6 +146,8 @@ export function PracticeTiles({
   const hasVoice = (k: MatchKind) => !!pickVoice(k, voices);
   const ask = shownAsk(scope, wantedAsk);
   const kind = shownVoice(scope, wantedKind, hasVoice);
+  // An older API knows no code rounds.
+  const tiles = TILES.filter(({ mode }) => mode !== 'hsform' || deck.codes !== undefined);
   const how = { ask, kind, hasVoice: hasVoice(kind) };
 
   function start(mode: PracticeMode) {
@@ -193,7 +197,7 @@ export function PracticeTiles({
       </PracticeHead>
       {notice}
       <div className="home-modes">
-        {TILES.map(({ mode, label, Icon }) => (
+        {tiles.map(({ mode, label, Icon }) => (
           <div className="home-mode-item" key={mode}>
             <ModeTile
               mode={mode}

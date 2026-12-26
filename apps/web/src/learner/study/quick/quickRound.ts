@@ -34,6 +34,8 @@ export function holdAfterTimeout(questions: ApiQuestion[], index: number): boole
 export function advanceDelay(questions: ApiQuestion[], index: number): number | null {
   const r = questions[index]?.result;
   if (!r) return null;
+  // A code is worked out: right or wrong, the explanation is there to be read.
+  if (questions[index].type === 'code' && !r.skipped) return null;
   if (r.timedOut) return holdAfterTimeout(questions, index) ? null : TIMEOUT_MS;
   return r.correct || r.skipped ? CORRECT_MS : null;
 }

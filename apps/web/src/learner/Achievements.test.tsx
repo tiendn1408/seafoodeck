@@ -70,6 +70,7 @@ describe('labels and dates', () => {
     expect(modeLabel('quiz')).toBe('Đố nhanh');
     expect(modeLabel('lookalike')).toBe('Dễ nhầm');
     expect(modeLabel('hs')).toBe('HS');
+    expect(modeLabel('hsform')).toBe('Đoán mã HS');
     expect(modeLabel('listening')).toBe('Nghe tên');
     expect(modeLabel('other')).toBe('other');
   });

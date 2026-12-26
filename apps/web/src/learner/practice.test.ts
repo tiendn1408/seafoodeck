@@ -73,6 +73,22 @@ describe('tileState', () => {
     expect(tileState('hs', pair, how).note).toBe('Nhóm này chưa đủ hồ sơ HS.');
   });
 
+  it('HS codes: counted in questions; closed for want of codes', () => {
+    expect(tileState('hsform', scope({ codes: 10 }), how)).toEqual({
+      open: true,
+      count: '10 câu',
+      note: 'Biết loài và dạng hàng, chọn mã 6 số.',
+    });
+    expect(tileState('hsform', { ...pair, codes: 0 }, how)).toEqual({
+      open: false,
+      count: 'Chưa mở',
+      note: 'Nhóm này chưa đủ mã HS.',
+    });
+    expect(tileState('hsform', scope({ codes: 0 }), how).note).toBe(
+      'Bộ nội dung này chưa đủ mã HS.',
+    );
+  });
+
   it('words the reason for the whole deck differently', () => {
     const deck = { ...pair, group: null, flashcard: 0 };
     expect(tileState('quiz', deck, how).note).toBe('Bộ nội dung này chưa đủ loài.');

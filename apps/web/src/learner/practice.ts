@@ -4,7 +4,8 @@
  */
 import { readLocal, writeLocal, type Ask, type MatchKind, type Scope } from '../pilot/api';
 
-export type PracticeMode = 'flashcard' | 'match' | 'quiz' | 'lookalike' | 'hs' | 'listening';
+export type PracticeMode =
+  'flashcard' | 'match' | 'quiz' | 'lookalike' | 'hs' | 'hsform' | 'listening';
 
 export const ASKS: readonly [Ask, string][] = [
   ['mix', 'Trộn'],
@@ -67,6 +68,13 @@ function facts(mode: PracticeMode, scope: Scope, ask: Ask, kind: MatchKind) {
         unit: 'hồ sơ',
         note: 'Đối chiếu quy cách, nhận biết dữ kiện còn thiếu.',
         lacks: 'chưa đủ hồ sơ HS',
+      };
+    case 'hsform':
+      return {
+        size: scope.codes,
+        unit: 'câu',
+        note: 'Biết loài và dạng hàng, chọn mã 6 số.',
+        lacks: 'chưa đủ mã HS',
       };
     case 'listening':
       return {

@@ -607,6 +607,10 @@
   background: var(--action);
   color: var(--action-ink);
 }
+.home-mode-port[data-mode='hsform'] {
+  background: var(--action);
+  color: var(--action-ink);
+}
 .home-mode-port[data-mode='listening'] {
   background: var(--group-other);
   color: var(--group-other-ink);

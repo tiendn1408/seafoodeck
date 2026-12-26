@@ -131,7 +131,7 @@ describe('Home for students (/me/home)', () => {
     expect(host.textContent).toContain('1 / 4 loài');
     // A species counts once it passed its first review (stage >= 1): say so by the gauges.
     expect(host.querySelector('.home-skills-note')?.textContent).toBe(
-      'Mỗi thanh đếm loài (hoặc hồ sơ HS) đã lên mốc 3 ngày.',
+      'Mỗi thanh đếm loài (hoặc mục HS) đã lên mốc 3 ngày.',
     );
     // The student hero keeps its full layout (catch, rope, action).
     expect(host.querySelector('.home-hero')!.classList.contains('home-hero--plain')).toBe(false);
@@ -392,6 +392,7 @@ describe('learner CSS polish (tokens, clamp, status pill)', () => {
       image: ['--group-crustacean', '--group-crustacean-ink'],
       lookalike: ['--group-fish', '--group-fish-ink'],
       hs: ['--action', '--action-ink'],
+      hsform: ['--action', '--action-ink'],
       listening: ['--group-other', '--group-other-ink'],
     };
     for (const [mode, [bg, ink]] of Object.entries(want)) {
@@ -556,6 +557,18 @@ it('names the legs of an open match round, not questions', async () => {
   expect(host.querySelector('.home-rope-caption')!.textContent).toBe(
     'Mẻ đang kéo · đã làm 1 / 3 chặng',
   );
+});
+
+it('colours the float of a code question by its species, and counts the HS gauge in "mục"', async () => {
+  const code = (id: string) => ({ id, type: 'code', prompt: '', unavailable: false });
+  const result = { targetId: 'i1/hs/0304.87', correct: true, skipped: false };
+  routes['GET /learning/sessions/s9'] = () =>
+    json({ id: 's9', mode: 'hsform', questions: [{ ...code('a'), result }, code('b')] });
+  const skills = [{ key: 'hs' as const, label: 'HS', done: 2, total: 9 }];
+  const host = await student(meHome({ activeSessionId: 's9', skills }));
+  const float = host.querySelector<HTMLElement>('.home-rope .float.caught')!;
+  expect(float.style.getPropertyValue('--float-fill')).toBe('var(--group-fish)');
+  expect(host.querySelector('.home-skill-count')!.textContent).toBe('2 / 9 mục');
 });
 
 it('enables Đoán hình but disables Dễ nhầm when no family-mates', async () => {

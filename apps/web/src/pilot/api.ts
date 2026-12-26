@@ -43,6 +43,8 @@ export interface Scope {
   };
   lookalike: number;
   hs: number;
+  /** Questions on HS codes by product form; absent from an older API. */
+  codes?: number;
   /** `device`: without recordings, this device needs a voice for the language. */
   listening: Record<MatchKind, { count: number; voice: 'recording' | 'device' }>;
 }
@@ -104,6 +106,10 @@ export interface Score {
   points?: { base: number; speed: number };
   /** Quick rounds: secondary names of the options, present once the question has a result. */
   optionNames?: Record<string, OtherNames>;
+  /** Code questions, not skipped: a species and product form of each option, by option id. */
+  optionUses?: Record<string, string>;
+  /** Code questions with a photo, not skipped: its credit; `source` is that of the code. */
+  photoSource?: string;
 }
 /** A species' names by language; the language already on screen is left out. */
 export type OtherNames = { vi?: string; en?: string; ja?: string; scientific?: string };
@@ -270,6 +276,13 @@ export interface RoundSetup {
   /** Listening: the language read aloud. */
   kind?: MatchKind;
 }
+/** What a code question asks about. `reviewed`: its codes were approved. */
+export interface Goods {
+  vi: string;
+  scientific: string;
+  form: string;
+  reviewed: boolean;
+}
 export interface AskedName {
   text: string;
   lang: MatchKind;
@@ -332,6 +345,8 @@ export interface ApiQuestion {
   setup?: RoundSetup;
   /** Name questions: the name asked about, which the prompt repeats. */
   asked?: AskedName;
+  /** Code questions only. */
+  goods?: Goods;
   /** `quiz`: the language of the options. */
   answerLang?: 'vi' | MatchKind;
   unavailable: boolean;

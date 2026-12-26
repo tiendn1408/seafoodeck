@@ -35,6 +35,7 @@ const modeNames: Record<string, string> = {
   image: 'Đoán hình nguyên liệu',
   name: 'Đố nhanh',
   hs: 'HS theo dạng hàng',
+  code: 'Đoán mã HS',
 };
 
 export type UserKind = 'student' | 'trial';

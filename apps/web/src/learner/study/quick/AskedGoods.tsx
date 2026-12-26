@@ -1,0 +1,26 @@
+import { useId } from 'react';
+import type { Goods } from '../../../pilot/api';
+
+/** Shown with every code question once it is answered. */
+export const CODE_NOTICE = 'Mã để học, không dùng khai báo.';
+export const DRAFT_NOTE = 'Nháp, chưa duyệt';
+
+/**
+ * What a code question asks about: the species, then its product form in the heading. The heading
+ * takes the focus in place of the question's region, and is described by the species, so a screen
+ * reader says both.
+ */
+export function AskedGoods({ goods }: { goods: Goods }) {
+  const id = useId();
+  return (
+    <div className="quick-goods">
+      <p id={id} className="quick-goods-species">
+        <strong>{goods.vi}</strong> · <i lang="la">{goods.scientific}</i>
+      </p>
+      <h1 data-focus-target="" tabIndex={-1} aria-describedby={id}>
+        {goods.form} vào mã nào?
+      </h1>
+      {!goods.reviewed && <p className="quick-draft">{DRAFT_NOTE}</p>}
+    </div>
+  );
+}

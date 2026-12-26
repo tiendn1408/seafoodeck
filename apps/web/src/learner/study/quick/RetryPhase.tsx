@@ -3,7 +3,7 @@ import type { ApiQuestion, Game, Score } from '../../../pilot/api';
 import { stopAudio } from '../../../pilot/Media';
 import { SoundControl } from '../../sound/SoundControl';
 import { QuickQuestion } from './QuickQuestion';
-import { CORRECT_MS, retryScore, shuffled } from './quickRound';
+import { advanceDelay, retryScore, shuffled } from './quickRound';
 import { useAutoAdvance } from './useAutoAdvance';
 
 const noop = () => {};
@@ -44,7 +44,8 @@ export function RetryPhase({
     if (left.length) setState(ask(left, turn + 1));
     else onDone();
   }
-  useAutoAdvance(result?.correct ? CORRECT_MS : null, next);
+  const delay = stored ? advanceDelay([{ ...stored, result }], 0) : null;
+  useAutoAdvance(delay, next);
 
   // Every question starts at the top, with the focus on it.
   const stage = useRef<HTMLDivElement>(null);
@@ -86,7 +87,7 @@ export function RetryPhase({
         onScore={noop}
         onPick={(optionId) => setState((s) => ({ ...s, result: retryScore(stored, optionId) }))}
         onRefresh={() => onRefresh(stored.id)}
-        onNext={result && !result.correct ? next : undefined}
+        onNext={result && delay === null ? next : undefined}
       />
     </div>
   );

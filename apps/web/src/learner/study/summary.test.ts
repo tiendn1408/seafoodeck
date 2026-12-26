@@ -240,6 +240,38 @@ describe('summarizeHaul', () => {
     expect(summarizeHaul(g, []).title).toBe('1 / 2 mục vào lưới');
   });
 
+  it('a code question: one entry per code, named by species and code, "mục"', () => {
+    const goods = { vi: 'Cá ngừ', scientific: 'Thunnus', form: 'Phi lê', reviewed: true };
+    const code = (id: string, hs6: string, over = {}, reviewed = true) =>
+      question(
+        id,
+        { targetId: 'tuna/hs/' + hs6, targetLabel: 'Cá ngừ · ' + hs6, skill: 'hs', ...over },
+        { type: 'code', prompt: 'Cá ngừ · Phi lê', goods: { ...goods, reviewed } },
+      );
+    const s = summarizeHaul(
+      game(
+        [
+          code('q1', '0304.87'),
+          code('q2', '0303.42', {}, false),
+          code('q3', '0302.32', {
+            correct: false,
+            skipped: true,
+            answered: false,
+            targetLabel: 'Cá ngừ · Phi lê',
+          }),
+        ],
+        'hsform',
+      ),
+      [due('tuna/hs/0304.87', 'hs', 3)],
+    );
+    expect(s.title).toBe('2 / 3 mục vào lưới');
+    expect(s.caught).toMatchObject([
+      { label: 'Cá ngừ · 0304.87', kind: 'hs', goods: { vi: 'Cá ngừ', reviewed: true }, days: 3 },
+      { label: 'Cá ngừ · 0303.42', kind: 'hs', goods: { reviewed: false } },
+    ]);
+    expect(s.missed[0]).toMatchObject({ label: 'Cá ngừ · Phi lê', skipped: true });
+  });
+
   it('a provisional rating joins the real target of another card of the same species', () => {
     const g = game(
       [

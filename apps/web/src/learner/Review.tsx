@@ -34,12 +34,18 @@ function byTarget(rows: MeReviewEntry[]) {
   return [...map.entries()];
 }
 
+/** A HS code of a species: the server names the code to a manager only. */
+function rowName({ itemId, skill, label }: MeReviewEntry) {
+  const code = itemId && skill === 'hs' ? /\d{4}\.\d{2}$/.exec(label)?.[0] : undefined;
+  return skillLabel(skill) + (code ? ` · ${code}` : '');
+}
+
 function Skills({ rows }: { rows: MeReviewEntry[] }) {
   return (
     <ul className="review-skills">
       {rows.map((r) => (
         <li key={r.targetId + '|' + r.skill} className="review-skill">
-          <span className="review-skill-name">{skillLabel(r.skill)}</span>
+          <span className="review-skill-name">{rowName(r)}</span>
           <span className="review-skill-when">
             Mốc {STEPS[r.stage] ?? STEPS[STEPS.length - 1]} ngày · {day(r.dueAt)}
           </span>
@@ -64,6 +70,8 @@ function Rows({
       {byTarget(rows).map(([key, rs]) => {
         const itemId = rs[0].itemId;
         const item = itemId ? species.get(itemId) : undefined;
+        // The label of a code names the code too, not the species alone.
+        const named = rs.find((r) => r.skill !== 'hs') ?? rs[0];
         const level: MasteryLevel = (itemId && mastery?.[itemId]?.level) || 0;
         return (
           <li key={key} className="review-entry">
@@ -76,7 +84,7 @@ function Rows({
               />
             ) : (
               <div className="review-plain">
-                <strong>{itemId ? rs[0].label : 'HS theo dạng hàng · ' + rs[0].label}</strong>
+                <strong>{itemId ? named.label : 'HS theo dạng hàng · ' + rs[0].label}</strong>
                 <Skills rows={rs} />
               </div>
             )}

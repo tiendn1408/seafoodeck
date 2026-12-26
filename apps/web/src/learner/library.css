@@ -681,7 +681,6 @@
 .review-skill-name {
   color: var(--ice-ink);
   font-weight: 700;
-  white-space: nowrap;
 }
 .review-skill-when {
   color: var(--ice-muted);

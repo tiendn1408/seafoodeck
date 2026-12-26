@@ -16,6 +16,7 @@ import { setFeedbackContext, useFeedbackOpen } from '../../feedbackContext';
 import { draftStorageKey, ListeningVoice } from '../QuestionView';
 import { timeoutKey } from '../sessionTimer';
 import { resendLost, sendAnswer } from '../submitQueues';
+import { AskedGoods } from './AskedGoods';
 import { AskedName } from './AskedName';
 import { FeedbackSheet } from './FeedbackSheet';
 import { OtherNames } from './OtherNames';
@@ -72,6 +73,8 @@ export function QuickQuestion({
   const [token] = useState(() => readLocal(tokenKey, '') || randomUuid());
   useEffect(() => void writeLocal(tokenKey, token), [token, tokenKey]);
   const [picked, setPicked] = useState<string | null>(null);
+  // Kept when the photo is withdrawn meanwhile: the options must not move under a finger.
+  const [withPhoto] = useState(!!q.image);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<(Sent & { message: string }) | null>(null);
   const sending = useRef(false);
@@ -205,6 +208,7 @@ export function QuickQuestion({
   const autoPlay = fresh && !locked;
   let media: ReactNode = null;
   if (q.type === 'image') media = <QuickPhoto q={q} onLoaded={onReady} onRefresh={onRefresh} />;
+  else if (q.goods) media = withPhoto && <QuickPhoto q={q} onRefresh={onRefresh} />;
   else if (q.type !== 'name')
     media = (
       <div className="quick-voice">
@@ -234,12 +238,21 @@ export function QuickQuestion({
       ref={section}
       className="quick-question"
       data-type={q.type}
-      // A name question's heading takes the focus instead (`AskedName`).
-      {...(q.asked ? {} : { 'data-focus-target': '', tabIndex: -1 })}
+      // The heading of a name or code question takes the focus instead.
+      {...(q.asked || q.goods ? {} : { 'data-focus-target': '', tabIndex: -1 })}
       aria-label={label}
     >
-      {q.asked ? <AskedName asked={q.asked} /> : <h1 className="quick-prompt">{q.prompt}</h1>}
-      {media}
+      {q.goods ? (
+        <>
+          {media}
+          <AskedGoods goods={q.goods} />
+        </>
+      ) : (
+        <>
+          {q.asked ? <AskedName asked={q.asked} /> : <h1 className="quick-prompt">{q.prompt}</h1>}
+          {media}
+        </>
+      )}
       <div
         className="quick-options"
         data-columns={optionColumns(q.options?.map((o) => o.label) ?? [])}
@@ -265,6 +278,9 @@ export function QuickQuestion({
               <span className="study-option-label">
                 <span lang={labelLang}>{o.label}</span>
                 <OtherNames names={result?.skipped ? undefined : result?.optionNames?.[o.id]} />
+                {result?.optionUses?.[o.id] && (
+                  <small className="quick-names">{result.optionUses[o.id]}</small>
+                )}
               </span>
               {(right || wrong) && (
                 <span className="quick-verdict" aria-hidden="true">

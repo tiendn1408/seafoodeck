@@ -45,7 +45,10 @@ import { BoardEnd } from './board/LegEnd';
 import { MatchBoard } from './board/MatchBoard';
 import { Flashcard } from './flash/Flashcard';
 import { answerLanguage } from './flash/languages';
+import { AskedGoods, CODE_NOTICE } from './quick/AskedGoods';
+import { QuickPhoto } from './quick/QuickPhoto';
 import { TAP_GUARD_MS } from './quick/quickRound';
+import { SourceCredit } from './SourceCredit';
 
 /**
  * What a self-rating means before the server answers: right for "Đã nhớ", self-rated, never
@@ -72,6 +75,7 @@ export function provisionalScore(game: Game, q: ApiQuestion, rating: 'known' | '
 /** The Vietnamese species name a question is about, when the question tells us. */
 export function coverName(q: ApiQuestion): string | undefined {
   if (q.type === 'flashcard') return q.front;
+  if (q.goods) return q.goods.vi;
   if (q.type === 'image' || q.type === 'name') return q.result?.targetLabel;
   return undefined;
 }
@@ -79,23 +83,6 @@ export function coverName(q: ApiQuestion): string | undefined {
 /** Where a question's unsent answer is kept between visits. */
 export const draftStorageKey = (gameId: string, questionId: string) =>
   `seafood-deck:draft:${gameId}:${questionId}`;
-
-/** Photo credit carried by an answered image question ("credit · rights\nsource"). */
-export function SourceCredit({ source }: { source: string }) {
-  const [line, link = ''] = source.split('\n');
-  return (
-    <div className="pilot-media-credit">
-      <p>{line}</p>
-      {/^https?:\/\/\S+$/.test(link) ? (
-        <a href={link} target="_blank" rel="noreferrer">
-          Nguồn ảnh và quyền sử dụng
-        </a>
-      ) : (
-        link && <p>{link}</p>
-      )}
-    </div>
-  );
-}
 
 function Feedback({ q, result }: { q: ApiQuestion; result: Score }) {
   // One sound per question: not again for a re-render or a provisional score that the server
@@ -141,6 +128,7 @@ function Feedback({ q, result }: { q: ApiQuestion; result: Score }) {
           </span>
         </p>
       )}
+      {q.goods && !result.skipped && <p>{CODE_NOTICE}</p>}
       {result.steps?.length ? <HsStepsResult steps={result.steps} view={q.steps} /> : null}
       {result.correctPairs && (
         <ul>
@@ -247,7 +235,10 @@ export function QuestionView({
   const [imageGeneration, setImageGeneration] = useState(0);
   const tokenKey = draftKey + ':key';
   const [token] = useState(() => readLocal(tokenKey, '') || randomUuid());
-  const catalog = useCatalogItem(species, speciesSettled);
+  // Kept when the photo is withdrawn meanwhile, so that the options stay in place.
+  const [withPhoto] = useState(!!q.image);
+  // Not for a code question: nothing here shows the species' profile, which lists its codes.
+  const catalog = useCatalogItem(q.goods ? null : species, speciesSettled);
   const section = useRef<HTMLElement>(null);
   const [answeredHere, setAnsweredHere] = useState(false);
   // Phone image question: the answer reveals the names above the options; bring them into
@@ -456,7 +447,12 @@ export function QuestionView({
             <span className="study-radio" aria-hidden="true">
               {right ? <Check size={14} /> : wrong ? <X size={14} /> : null}
             </span>
-            <span className="study-option-label">{o.label}</span>
+            <span className="study-option-label">
+              {o.label}
+              {result?.optionUses?.[o.id] && (
+                <small className="quick-names">{result.optionUses[o.id]}</small>
+              )}
+            </span>
           </button>
         );
       })}
@@ -517,13 +513,17 @@ export function QuestionView({
       >
         Nộp câu trả lời
       </button>
-      {['image', 'listening'].includes(q.type) && (
+      {['image', 'listening', 'code'].includes(q.type) && (
         <button
           className="btn secondary"
           disabled={busy || timeUp}
           onClick={() => void submit({ skip: true })}
         >
-          {q.type === 'listening' ? (q.voice ? 'Bỏ qua câu' : 'Bỏ qua bản thu') : 'Bỏ qua ảnh'}
+          {q.type === 'image'
+            ? 'Bỏ qua ảnh'
+            : q.type === 'listening' && !q.voice
+              ? 'Bỏ qua bản thu'
+              : 'Bỏ qua câu'}
         </button>
       )}
     </div>
@@ -620,6 +620,17 @@ export function QuestionView({
         <h1 className="study-card-prompt">{q.prompt}</h1>
         <MatchBoard game={game} q={q} fresh={fresh} onGame={onGame} onScore={onScore} />
         <BoardEnd q={q} />
+        {next}
+      </div>
+    );
+  } else if (q.goods) {
+    body = (
+      <div className="study-card">
+        {withPhoto && <QuickPhoto q={q} onRefresh={onRefresh} />}
+        <AskedGoods goods={q.goods} />
+        {options}
+        {actions}
+        {feedback}
         {next}
       </div>
     );
@@ -744,8 +755,8 @@ export function QuestionView({
       ref={section}
       className="pilot-question study-question"
       data-type={q.type}
-      data-focus-target=""
-      tabIndex={-1}
+      // The heading of a code question takes the focus instead.
+      {...(q.goods ? {} : { 'data-focus-target': '', tabIndex: -1 })}
       aria-label={`Câu ${index + 1} / ${game.questions.length}`}
     >
       {error && !timeUp && <ErrorNote message={error} />}

@@ -35,13 +35,15 @@ import { questionClockKey, useQuestionClock } from './useQuestionClock';
 import '../study.css';
 import './quick.css';
 
+/** Rounds that say their name. */
+const TITLES: Record<string, string> = { quiz: 'Đố nhanh', hsform: 'Đoán mã HS' };
 /** Combo lengths that get the burst. */
 const MILESTONES = [3, 5];
 
 /**
- * A quick round (Đố nhanh, Đoán hình, Dễ nhầm, Nghe): one tap answers, the result slides up, and
- * the next question follows by itself unless the answer was wrong. Each question has its own
- * server clock.
+ * A quick round (Đố nhanh, Đoán hình, Dễ nhầm, Nghe, Đoán mã HS): one tap answers, the result
+ * slides up, and the next question follows by itself unless the answer was wrong. Each question
+ * has its own server clock. Đoán mã HS is never timed, and waits after a right answer too.
  */
 export function QuickStudy({
   game,
@@ -165,7 +167,7 @@ export function QuickStudy({
       <div className="quick-head">
         <div className="study-bar">
           <p className="study-mode">
-            {game.mode === 'quiz' && <span className="quick-title">Đố nhanh</span>}
+            {TITLES[game.mode] && <span className="quick-title">{TITLES[game.mode]}</span>}
             <span className="study-count">
               Câu {at + 1} / {questions.length}
             </span>
@@ -173,20 +175,22 @@ export function QuickStudy({
           </p>
           <div className="study-tools">
             <SoundControl />
-            <button
-              type="button"
-              className="study-timer-toggle"
-              aria-pressed={timerOn}
-              title="Tính giờ"
-              onClick={() => setTimerOn(!timerOn)}
-            >
-              {timerOn ? (
-                <Timer size={18} aria-hidden="true" />
-              ) : (
-                <TimerOff size={18} aria-hidden="true" />
-              )}
-              <span className="study-visually-hidden">Tính giờ</span>
-            </button>
+            {game.mode !== 'hsform' && (
+              <button
+                type="button"
+                className="study-timer-toggle"
+                aria-pressed={timerOn}
+                title="Tính giờ"
+                onClick={() => setTimerOn(!timerOn)}
+              >
+                {timerOn ? (
+                  <Timer size={18} aria-hidden="true" />
+                ) : (
+                  <TimerOff size={18} aria-hidden="true" />
+                )}
+                <span className="study-visually-hidden">Tính giờ</span>
+              </button>
+            )}
             <a className="study-pause" href="#home" title="Tạm dừng">
               <Pause size={18} aria-hidden="true" />
               <span className="study-pause-text">Tạm dừng</span>

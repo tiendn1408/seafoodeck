@@ -13,6 +13,7 @@ import { useCatalogItem, type SpeciesRef } from './species';
 import type { UserKind } from './Study';
 import { isMatchRound } from './board/board';
 import { BoardTable } from './board/BoardTable';
+import { DRAFT_NOTE } from './quick/AskedGoods';
 
 /** A skipped matching question: one neutral line, linked to no species. */
 function SkippedMatchRow({ entry }: { entry: HaulEntry }) {
@@ -26,8 +27,8 @@ function SkippedMatchRow({ entry }: { entry: HaulEntry }) {
 }
 
 function CatchRow({ entry, species }: { entry: HaulEntry; species: SpeciesRef | null }) {
-  const { item } = useCatalogItem(entry.kind === 'species' ? species : null, true);
-  const tone = groupTone(entry.kind === 'species' ? species?.group : null);
+  const { item } = useCatalogItem(species, true);
+  const tone = groupTone(species?.group);
   const name = (kind: string) => item?.names.find((n) => n.kind === kind)?.label;
   const en = name('en'),
     ja = name('ja');
@@ -38,7 +39,7 @@ function CatchRow({ entry, species }: { entry: HaulEntry; species: SpeciesRef | 
       style={{ '--tone': tone.css } as CSSProperties}
     >
       <span className="haul-port" aria-hidden="true">
-        {entry.kind === 'species' && item && coverPhoto(item) ? (
+        {item && coverPhoto(item) ? (
           <SignedImage id={coverPhoto(item)!.id} thumbnail />
         ) : (
           <MissingPhoto />
@@ -47,7 +48,10 @@ function CatchRow({ entry, species }: { entry: HaulEntry; species: SpeciesRef | 
       <div className="haul-names">
         <strong>{entry.label}</strong>
         {entry.kind === 'hs' ? (
-          <span className="haul-sub">HS theo dạng hàng</span>
+          <span className="haul-sub">
+            HS theo dạng hàng
+            {entry.goods && !entry.goods.reviewed && ` · ${DRAFT_NOTE}`}
+          </span>
         ) : (
           (en || ja) && (
             <span className="haul-sub">
@@ -157,13 +161,15 @@ export function Summary({
   const passed = haul.missed.filter((m) => m.skipped).length,
     late = haul.missed.filter((m) => m.timedOut).length,
     slipped = haul.missed.length - passed - late;
+  // Two codes of one species are two entries.
+  const unit = entries.some((e) => e.goods) ? 'mục' : 'loài';
   const lede = !haul.total
     ? 'Mẻ này chưa có câu nào được chấm.'
     : !haul.missed.length
       ? 'Cả mẻ đã vào lưới.'
       : [
-          slipped && `${slipped} loài sổng lưới${scheduled ? ', ôn lại vào ngày mai' : ''}.`,
-          late && `${late} loài hết giờ, chưa lên lịch ôn.`,
+          slipped && `${slipped} ${unit} sổng lưới${scheduled ? ', ôn lại vào ngày mai' : ''}.`,
+          late && `${late} ${unit} hết giờ, chưa lên lịch ôn.`,
           passed && `${passed} mục bỏ qua, không lên lịch ôn.`,
         ]
           .filter(Boolean)
@@ -177,7 +183,7 @@ export function Summary({
   ) : (
     entries.length > 0 && (
       <div className="haul-catch">
-        <ul className="haul-list" aria-label="Các loài trong mẻ">
+        <ul className="haul-list" aria-label={`Các ${unit} trong mẻ`}>
           {entries.map((e) =>
             e.kind === 'matching' ? (
               <SkippedMatchRow key={e.targetId} entry={e} />
@@ -185,7 +191,7 @@ export function Summary({
               <CatchRow
                 key={e.targetId}
                 entry={e}
-                species={e.kind === 'species' ? lookup(e.label) : null}
+                species={lookup(e.kind === 'species' ? e.label : e.goods?.vi)}
               />
             ),
           )}

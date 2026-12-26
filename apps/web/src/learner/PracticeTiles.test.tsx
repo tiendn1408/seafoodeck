@@ -264,6 +264,37 @@ describe('the tiles', () => {
   });
 });
 
+describe('Đoán mã HS', () => {
+  const NAME = 'Đoán mã HS';
+  it('comes right after "HS theo dạng hàng" and follows the group, not the species', async () => {
+    overview = {
+      ...base,
+      practice: [scope(null, { codes: 10 }), scope('fish', { codes: 6 })],
+    };
+    const { host, onStart } = await home();
+    expect(
+      [...host.querySelectorAll('.home-mode-name')].map((x) => x.textContent).slice(4, 6),
+    ).toEqual(['HS theo dạng hàng', NAME]);
+    expect(tile(host, NAME).textContent).toContain('10 câu');
+    await choose(host, 'Loài 3');
+    await click(tile(host, NAME));
+    expect(onStart).toHaveBeenLastCalledWith('hsform', {});
+    await choose(host, 'Cá (7)');
+    expect(tile(host, NAME).textContent).toContain('6 câu');
+    await click(tile(host, NAME));
+    expect(onStart).toHaveBeenLastCalledWith('hsform', { group: 'fish' });
+  });
+  it('is closed with its reason without codes, and absent with an older API', async () => {
+    overview = { ...base, practice: [scope(null, { codes: 0 })] };
+    const { host } = await home();
+    expect(tile(host, NAME).disabled).toBe(true);
+    expect(tile(host, NAME).textContent).toContain('Bộ nội dung này chưa đủ mã HS.');
+    unmountAll();
+    overview = base;
+    expect(tile((await home()).host, NAME)).toBeUndefined();
+  });
+});
+
 describe('Kiểu câu', () => {
   it('stands right after its tile; the start sends the style on screen, and it is remembered', async () => {
     const first = await home();

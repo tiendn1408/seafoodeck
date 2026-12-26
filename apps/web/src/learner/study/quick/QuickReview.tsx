@@ -1,7 +1,8 @@
 import { ChevronDown, CircleCheck, CircleX, SkipForward, TimerOff } from 'lucide-react';
 import type { ApiQuestion, Score } from '../../../pilot/api';
-import { SourceCredit } from '../QuestionView';
+import { SourceCredit } from '../SourceCredit';
 import { KINDS } from '../board/board';
+import { CODE_NOTICE, DRAFT_NOTE } from './AskedGoods';
 import { OtherNames } from './OtherNames';
 import { optionLang, resultNote, speciesBeside } from './quickRound';
 
@@ -33,18 +34,22 @@ export function QuickReview({ questions }: { questions: ApiQuestion[] }) {
         right === undefined && species
           ? { head: 'Loài', text: species }
           : { head: 'Đáp án', text: right ?? result.targetLabel, lang };
-      const title = species ? { text: species, lang: undefined } : answer;
-      return [{ id: q.id, at: i + 1, result, state, title, answer, asked: q.asked }];
+      // A code question is named by species and code; a skipped one by what was asked.
+      const label = q.goods ? (result.targetLabel ?? q.prompt) : species;
+      const title = label ? { text: label, lang: undefined } : answer;
+      return [{ at: i + 1, q, result, state, title, answer }];
     })
     .sort((a, b) => STATES[a.state].rank - STATES[b.state].rank);
   return (
     <>
       <h2 className="haul-heading">Xem lại từng câu</h2>
       <ul className="quick-review">
-        {rows.map(({ id, at, result, state, title, answer, asked }) => {
+        {rows.map(({ q, at, result, state, title, answer }) => {
           const { Icon, text } = STATES[state];
+          const { asked, goods } = q;
+          const credit = goods ? q.image && result.photoSource : result.source;
           return (
-            <li key={id}>
+            <li key={q.id}>
               <details data-state={state}>
                 <summary>
                   <Icon size={20} aria-hidden="true" />
@@ -62,14 +67,24 @@ export function QuickReview({ questions }: { questions: ApiQuestion[] }) {
                       Tên đã hỏi: <span lang={KINDS[asked.lang].lang}>{asked.text}</span>
                     </p>
                   )}
-                  <p>
-                    <strong>
-                      {answer.head}: <span lang={answer.lang}>{answer.text}</span>
-                    </strong>
-                    <OtherNames names={result.optionNames?.[result.correctOption ?? '']} />
-                  </p>
+                  {goods && !result.skipped && <p>Đã hỏi: {q.prompt}</p>}
+                  {!(goods && result.skipped) && (
+                    <p>
+                      <strong>
+                        {answer.head}: <span lang={answer.lang}>{answer.text}</span>
+                      </strong>
+                      <OtherNames names={result.optionNames?.[result.correctOption ?? '']} />
+                    </p>
+                  )}
+                  {goods && !goods.reviewed && <p className="quick-draft">{DRAFT_NOTE}</p>}
                   <p>{resultNote(result)}</p>
-                  {result.source && <SourceCredit source={result.source} />}
+                  {goods && !result.skipped && <p>{CODE_NOTICE}</p>}
+                  {goods && result.source && (
+                    <div className="pilot-media-credit">
+                      <p>Nguồn mã HS: {result.source}</p>
+                    </div>
+                  )}
+                  {credit && <SourceCredit source={credit} />}
                 </div>
               </details>
             </li>
