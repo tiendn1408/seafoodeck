@@ -293,3 +293,13 @@ test('retry of a classic match copies the whole question, as before', async () =
   await h.review({ reviewOf: s.id });
   assert.deepEqual(h.question(0), q);
 });
+
+test('a due pair finds its few fitting names in a large deck that shares one name', async () => {
+  // Only S1 and S2 differ from S0: a random part of the deck would mostly miss them.
+  const specs = deck(400).map((s, i) => (i < 3 ? s : { ...s, ja: 'ja S0' }));
+  for (let i = 0; i < 5; i++) {
+    const h = setup(specs, [t('match:ja', 0)]);
+    await h.review();
+    assert.deepEqual([h.rows(), h.rights()], [[['S0']], [3]]);
+  }
+});

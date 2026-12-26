@@ -118,9 +118,13 @@ function reviewBoard(
   species: BoardSpecies[],
   pool: BoardSpecies[],
 ): ReviewBoard | undefined {
-  const distinct = distinctNames([...species, ...shuffled(pool)], (s) => [s.vi, s.names[kind]]);
+  const distinct = distinctNames(
+    [...species, ...shuffled(pool)],
+    (s) => [s.vi, s.names[kind]],
+    optionsFor(species.length),
+  );
   if (species.some((s, i) => distinct[i] !== s) || distinct.length < MIN_OPTIONS) return undefined;
-  const decoys = distinct.slice(species.length, optionsFor(species.length));
+  const decoys = distinct.slice(species.length);
   return { kind, species, decoys: decoys.map((s) => s.names[kind]) };
 }
 /**

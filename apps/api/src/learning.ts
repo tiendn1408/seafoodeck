@@ -1163,28 +1163,18 @@ export class Learning {
     return roundRows(rows).filter((r) => showsTrade(r, release.internal));
   }
   /**
-   * Species for review boards: every playable one among the match targets, then a random sample of
-   * the deck for decoys.
+   * Species for review boards, due ones and decoys; none when no name pair is due.
    */
   private async reviewPool(
     releaseId: string,
     targets: { targetId: string; skill: string }[],
   ): Promise<BoardSpecies[]> {
-    const wanted = new Set(
-      targets.flatMap((t) =>
-        typeof t?.skill === 'string' && t.skill.startsWith('match:') ? [t.targetId] : [],
-      ),
-    );
-    if (!wanted.size) return [];
-    const playable = await this.db.revision.findMany({
-      where: playableWhere(releaseId),
-      select: { id: true, itemId: true },
-    });
-    const sample = shuffled(playable.filter((r) => !wanted.has(r.itemId))).slice(0, 100);
-    const ids = [...playable.filter((r) => wanted.has(r.itemId)), ...sample].map((r) => r.id);
+    if (!targets.some((t) => typeof t?.skill === 'string' && t.skill.startsWith('match:')))
+      return [];
+    // The whole deck: when many species share a name, a sample could miss the few that differ.
     const rows = await this.db.revision.findMany({
-      where: { id: { in: ids } },
-      include: { names: true },
+      where: playableWhere(releaseId),
+      select: { itemId: true, names: { select: { kind: true, label: true } } },
     });
     return rows.map(boardSpecies);
   }
