@@ -581,7 +581,7 @@
         "scientific": "Anguilla anguilla",
         "family": "Anguillidae",
         "source": "Tên khoa học và tên Anh: Quy định (EU) 2026/1383, phụ lục B. Tên Việt và tên Nhật chưa đối chiếu nguồn, cần người duyệt kiểm.",
-        "note": "Nháp, chưa duyệt chuyên môn. Tên Việt và tên Nhật là bản nháp chưa đối chiếu, chờ chuyên gia duyệt. Chưa có ảnh."
+        "note": ""
       }
     },
     {
@@ -610,7 +610,7 @@
         "family": "Acipenseridae",
         "familyVi": "Họ Cá tầm",
         "source": "Các tên và họ: bản nhập prototype seafood-master-2, mục siberian_sturgeon (docs/sources/prototype-import/species.json), chưa kiểm chứng; bản đó ghi tên Việt là \"Cá tầm Siberi\". Cần người duyệt kiểm.",
-        "note": "Nháp, chưa duyệt chuyên môn. Các tên là bản nháp chưa đối chiếu, chờ chuyên gia duyệt. Chưa có ảnh, chưa có mã HS."
+        "note": ""
       }
     }
   ]

@@ -105,7 +105,8 @@ function Fresh({
   overview: CatalogOverview | null;
   readOnly: boolean;
 }) {
-  const scheduled = new Set(entries.map((r) => r.itemId));
+  // A code asks no name, so the server still counts its species as new.
+  const scheduled = new Set(entries.filter((r) => r.skill !== 'hs').map((r) => r.itemId));
   const fresh = overview?.items.filter((i) => !scheduled.has(i.itemId)) ?? [];
   if (!fresh.length) return null;
   return (

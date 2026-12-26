@@ -77,6 +77,8 @@ test('draft file: 23 species whose codes, CITES and new items the API accepts', 
     }
     if (s.item) {
       assert.equal(s.item.scientific, s.scientific);
+      // Learners read the note, also once the species is approved.
+      assert.doesNotMatch(s.item.note, /nháp|duyệt/i);
       validateItem({ ...s.item, ...(s.hsForms ? { hsForms: s.hsForms } : {}), cites: s.cites });
     }
   }

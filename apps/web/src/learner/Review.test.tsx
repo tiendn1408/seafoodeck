@@ -96,6 +96,18 @@ describe('Review from /me/review', () => {
     expect(due.querySelector('[aria-label="Mức nhớ 2/4"]')).not.toBeNull();
   });
 
+  it('keeps a species known only by its HS code among those not in the schedule', async () => {
+    const { host } = await show({
+      due: [entry(1), entry(2, { targetId: 'i2/hs/0303.12', skill: 'hs' })],
+      scheduled: [entry(1, { targetId: 'i1/hs/0303.11', skill: 'hs' })],
+    });
+    const fresh = host.querySelector('#review-fresh')!.closest('section')!;
+    expect(fresh.querySelector('.ice-count')!.textContent).toBe('2');
+    expect(fresh.textContent).toContain('Loài 2');
+    expect(fresh.textContent).toContain('Loài 3');
+    expect(fresh.textContent).not.toContain('Loài 1');
+  });
+
   it('shows HS rows in their own group labelled by the entry label', async () => {
     const { host } = await show({
       due: [entry(1, { itemId: null, targetId: 'hs1', label: 'HS 0306', skill: 'hs:form' })],

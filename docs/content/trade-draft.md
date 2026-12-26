@@ -45,7 +45,7 @@
 3. **Các mã "Other" đã điền:** phi lê tươi của cá ngừ vây vàng, và phi lê của cá sòng cùng bốn loài ở mục 1 (0304.49, 0304.89). Không có dòng nào gọi tên chúng.
 4. **Phi lê cá chình châu Âu** (0304.39, 0304.69): tên nhóm có ghi "eels (Anguilla spp.)", nhưng dòng mã chỉ ghi "Other".
 5. **Nguồn CITES:** chưa đọc được trang cites.org. Quy định của EU ghi số phụ lục CITES trong ngoặc, ví dụ "Anguilla anguilla (II)". Cần đối chiếu lại với danh mục trên trang của CITES.
-6. **Tên hai loài mới:** tên Việt và tên Nhật của cá chình châu Âu chưa có nguồn. Tên cá tầm Siberia lấy từ bản nhập cũ chưa kiểm chứng, bản đó ghi "Cá tầm Siberi". Cả hai chưa có ảnh và ghi chú nhận diện.
+6. **Tên hai loài mới:** tên Việt và tên Nhật của cá chình châu Âu chưa có nguồn. Tên cá tầm Siberia lấy từ bản nhập cũ chưa kiểm chứng, bản đó ghi "Cá tầm Siberi". Tên của cả hai chờ chuyên gia duyệt. Cả hai chưa có ảnh và ghi chú nhận diện. Ô ghi chú (`note`) của hai loài để trống vì người học đọc được ô này.
 7. **Cá chình sống** (0301.92, "Eels (Anguilla spp.)") không có trong bảng, vì các dạng hàng của bản nháp chỉ gồm tươi, ướp lạnh, đông lạnh và phi lê.
 8. **Tôm đông lạnh** (0306.17): mã này gồm tôm chưa nấu, và cả tôm hun khói hoặc tôm còn vỏ đã hấp, luộc chín rồi đông lạnh. Chuyên gia quyết định dạng hàng ghi "Đông lạnh" đã đủ rõ chưa.
 

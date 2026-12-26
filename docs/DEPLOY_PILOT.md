@@ -216,7 +216,7 @@ Bản này **không có migration** và không có biến môi trường mới: 
 2. Lên API **trước**, chờ healthy, rồi mới lên web học viên và Studio. Lên Studio trước thì nút "Lưu revision nháp mới" báo lỗi 400 cho tới khi API mới chạy.
 3. Báo người học và nhân sự tải lại các trang đang mở. Trang học viên cũ vẫn chơi được các bài cũ nhưng chưa có "Đoán mã HS". Trang Studio cũ không duyệt được loài có mã HS hoặc CITES cho tới khi tải lại.
 4. Kiểm mà không ghi dữ liệu học hay nội dung:
-   - Trang chủ của một tài khoản học viên có ô "Đoán mã HS". Bộ chưa có mã thì ô ghi "Chưa mở" và "Bộ nội dung này chưa đủ mã HS.": đó là do nội dung, không phải lỗi triển khai.
+   - Trang chủ của một tài khoản học viên có ô "Đoán mã HS". Muốn xem phải đăng nhập: việc này tạo một phiên đăng nhập, không tạo dữ liệu học hay nội dung. Bộ chưa có mã thì ô ghi "Chưa mở" và "Bộ nội dung này chưa đủ mã HS.": đó là do nội dung, không phải lỗi triển khai.
    - Mở hồ sơ một loài chưa nhập dữ liệu: có dòng "Chưa có mã HS cho loài này." và "Chưa kiểm CITES cho loài này."
    - Trong Studio, chọn một revision: form có phần "Mã HS theo dạng hàng", "CITES" và ô tên thương mại Nhật. Chỉ xem, không bấm lưu.
    - Không chạy smoke, E2E hay script QA trên VPS: chúng tạo và xuất bản nội dung thử.
