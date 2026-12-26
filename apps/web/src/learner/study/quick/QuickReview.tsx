@@ -2,7 +2,8 @@ import { ChevronDown, CircleCheck, CircleX, SkipForward, TimerOff } from 'lucide
 import type { ApiQuestion, Score } from '../../../pilot/api';
 import { SourceCredit } from '../SourceCredit';
 import { KINDS } from '../board/board';
-import { CODE_NOTICE, DRAFT_NOTE } from './AskedGoods';
+import { DRAFT_NOTE } from '../../draftNote';
+import { CODE_NOTICE } from './AskedGoods';
 import { OtherNames } from './OtherNames';
 import { optionLang, resultNote, speciesBeside } from './quickRound';
 

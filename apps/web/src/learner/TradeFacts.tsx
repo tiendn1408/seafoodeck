@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { CatalogItem, Cites, HsForm } from '../pilot/api';
-import { DRAFT_NOTE } from './study/quick/AskedGoods';
+import { DRAFT_NOTE } from './draftNote';
 import './trade-facts.css';
 
 /** YYYY-MM-DD as d/m/yyyy. Not through a Date, which can land on the day before. */
@@ -83,6 +83,7 @@ export function CitesFacts({ cites, reviewed }: { cites: Cites | null; reviewed?
               ? 'Thường bị cấm buôn bán thương mại quốc tế.'
               : 'Buôn bán quốc tế cần giấy phép CITES.'}
           </p>
+          <p>Đối chiếu ngày {plainDay(cites.checkedAt)}.</p>
         </>
       ) : (
         <>

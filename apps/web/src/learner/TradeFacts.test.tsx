@@ -146,6 +146,7 @@ describe('CITES on a profile', () => {
     expect(block.textContent).toContain(says);
     expect(block.textContent).toContain('Chỉ quần thể Đại Tây Dương.');
     expect(block.textContent).toContain('Species+ đối chiếu');
+    expect(block.textContent).toContain('Đối chiếu ngày 26/12/2026.');
     expect(host.textContent).not.toContain(not);
     expect(host.textContent).not.toContain('Không có trong danh mục');
     expect(host.textContent).not.toContain(UNCHECKED);

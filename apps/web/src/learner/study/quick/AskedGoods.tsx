@@ -1,9 +1,9 @@
 import { useId } from 'react';
 import type { Goods } from '../../../pilot/api';
+import { DRAFT_NOTE } from '../../draftNote';
 
 /** Shown with every code question once it is answered. */
 export const CODE_NOTICE = 'Mã để học, không dùng khai báo.';
-export const DRAFT_NOTE = 'Nháp, chưa duyệt';
 
 /**
  * What a code question asks about: the species, then its product form in the heading. The heading

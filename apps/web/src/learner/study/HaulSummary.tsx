@@ -13,7 +13,7 @@ import { useCatalogItem, type SpeciesRef } from './species';
 import type { UserKind } from './Study';
 import { isMatchRound } from './board/board';
 import { BoardTable } from './board/BoardTable';
-import { DRAFT_NOTE } from './quick/AskedGoods';
+import { DRAFT_NOTE } from '../draftNote';
 
 /** A skipped matching question: one neutral line, linked to no species. */
 function SkippedMatchRow({ entry }: { entry: HaulEntry }) {
