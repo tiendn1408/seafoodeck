@@ -40,12 +40,14 @@
 
 ## Chuyên gia cần chốt
 
-1. **Bốn loài chưa có mã nguyên con:** cá chim vây vàng, cá chim đen, cá cam Nhật Bản, cá cam Kampachi. Lời văn "jacks, crevalles (Caranx spp.)" không nói rõ có gồm chúng không. Hàng đông lạnh có thể là 0303.59 hoặc 0303.89.
+1. **Bốn loài chưa có mã nguyên con:** cá chim vây vàng, cá chim đen, cá cam Nhật Bản, cá cam Kampachi. Lời văn "jacks, crevalles (Caranx spp.)" không nói rõ có gồm chúng không. Hàng tươi có thể là 0302.49 hoặc 0302.89, hàng đông lạnh có thể là 0303.59 hoặc 0303.89. Cả bốn mã đều chỉ ghi "Other".
 2. **Cá tầm Siberia chưa có mã nào.** Chương 3 không nhắc tới cá tầm. Các mã có thể dùng đều chỉ ghi "Other": 0302.89 (tươi), 0303.89 (đông lạnh), 0304.49 và 0304.89 (phi lê).
 3. **Các mã "Other" đã điền:** phi lê tươi của cá ngừ vây vàng, và phi lê của cá sòng cùng bốn loài ở mục 1 (0304.49, 0304.89). Không có dòng nào gọi tên chúng.
 4. **Phi lê cá chình châu Âu** (0304.39, 0304.69): tên nhóm có ghi "eels (Anguilla spp.)", nhưng dòng mã chỉ ghi "Other".
 5. **Nguồn CITES:** chưa đọc được trang cites.org. Quy định của EU ghi số phụ lục CITES trong ngoặc, ví dụ "Anguilla anguilla (II)". Cần đối chiếu lại với danh mục trên trang của CITES.
 6. **Tên hai loài mới:** tên Việt và tên Nhật của cá chình châu Âu chưa có nguồn. Tên cá tầm Siberia lấy từ bản nhập cũ chưa kiểm chứng, bản đó ghi "Cá tầm Siberi". Cả hai chưa có ảnh và ghi chú nhận diện.
+7. **Cá chình sống** (0301.92, "Eels (Anguilla spp.)") không có trong bảng, vì các dạng hàng của bản nháp chỉ gồm tươi, ướp lạnh, đông lạnh và phi lê.
+8. **Tôm đông lạnh** (0306.17): mã này gồm tôm chưa nấu, và cả tôm hun khói hoặc tôm còn vỏ đã hấp, luộc chín rồi đông lạnh. Chuyên gia quyết định dạng hàng ghi "Đông lạnh" đã đủ rõ chưa.
 
 ### Tên thương mại Nhật
 
@@ -69,6 +71,8 @@ Chỉ điền một tên: **ブラックタイガー** cho tôm sú, vì ghi ch�
 ## Đưa bản nháp vào Studio
 
 Script tìm loài theo tên khoa học và lưu thành bản nháp mới, giữ ảnh và hồ sơ HS của loài. Mã HS, CITES hay tên thương mại đã có thì không bị ghi đè. Script không tự duyệt và không xuất bản, nên chạy lại vẫn an toàn.
+
+Hồ sơ HS được chép sang bản mới ở trạng thái nháp, nên phải duyệt lại. Sau khi xuất bản, người học làm lại các hồ sơ đó từ đầu, vì tiến độ cũ không chuyển sang.
 
 Chạy thử trước, lệnh này không ghi gì:
 

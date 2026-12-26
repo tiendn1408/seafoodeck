@@ -480,3 +480,29 @@ test('run: credentials come from the environment, are never printed, and never f
   assert.equal(login.code, 1);
   assert.match(login.out, /Không đăng nhập được/);
 });
+
+test('plan: an item that the open release holds under a new name is reported as renamed', () => {
+  const renamed = stored(
+    'x',
+    'x2',
+    rev('x1', 1, base('x', EEL.scientific)),
+    rev('x2', 2, base('x', 'Anguilla japonica')),
+  );
+  const plan = planTradeDraft(draftOf(EEL), [renamed]);
+  assert.deepEqual([plan.update, plan.create], [[], []]);
+  assert.match(plan.skip[0].reason, /đang mở.*"Anguilla japonica"/);
+  assert.doesNotMatch(plan.skip[0].reason, /chưa nằm trong bộ/);
+});
+
+test('run: a species that could not be looked up still keeps its items from another species', async () => {
+  const api = server({
+    rows: [row('tuna', TUNA.scientific, 1, { aliases: [SHRIMP.scientific] })],
+    open: ['tuna-1'],
+    fail: (_, url) =>
+      url.searchParams.get('q') === TUNA.scientific ? [500, { message: 'hỏng' }] : null,
+  });
+  const { code, out } = await go(api, draftOf(TUNA, SHRIMP));
+  assert.equal(code, 1);
+  assert.deepEqual(api.saves(), []);
+  assert.match(out, /Cá ngừ.*hỏng/);
+});

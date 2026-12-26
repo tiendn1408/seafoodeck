@@ -42,13 +42,14 @@ function speciesOf(data, species) {
 /**
  * What to save. `items`: the items of the store, each `{ externalId, openId, revisions }` with
  * `openId` its revision in the open release (null: not in it) and `revisions` `{ id, version, data }`,
- * the newest always among them.
+ * the newest always among them. Only species in `only` are planned, but names are matched against the
+ * whole draft, so that no species takes the item of one that could not be looked up.
  */
-export function planTradeDraft(draft, items) {
+export function planTradeDraft(draft, items, only = draft.species) {
   const update = [],
     create = [],
     skip = [];
-  for (const species of draft.species) {
+  for (const species of only) {
     const { scientific, vi } = species;
     const pass = (reason, item) =>
       skip.push({
@@ -97,8 +98,16 @@ export function planTradeDraft(draft, items) {
         });
     }
     if (open.length) continue;
-    const outside = items.find((i) => i.revisions.some(isAbout));
-    if (outside)
+    const others = items.filter((i) => i.revisions.some(isAbout));
+    const outside = others.find((i) => !i.openId);
+    if (!outside && others.length) {
+      const [item] = others;
+      const { data } = item.revisions.find((r) => r.id === item.openId) ?? newestOf(item);
+      pass(
+        `Mục này nằm trong bộ đang mở nhưng đã đổi tên khoa học thành "${data.scientific}", nên không sửa và không tạo thêm.`,
+        item,
+      );
+    } else if (outside)
       pass(
         missing(newestOf(outside).data).length
           ? 'Kho đã có loài này nhưng chưa nằm trong bộ đang mở, nên không sửa và không tạo thêm.'
@@ -277,7 +286,7 @@ export async function run({ argv, env, draft, fetchImpl = fetch, log = console.l
     }
   }
   const sorted = [...items.values()].sort((a, b) => (a.externalId < b.externalId ? -1 : 1));
-  const plan = planTradeDraft({ ...draft, species: readable }, sorted);
+  const plan = planTradeDraft(draft, sorted, readable);
 
   const lines = { update: [], create: [] };
   for (const kind of ['update', 'create'])
