@@ -523,3 +523,12 @@ test('without codes and CITES an approval needs no body', async () => {
   assert.deepEqual(await h.approve(id), { id, status: 'approved' });
   assert.deepEqual(h.mem.t.audits.at(-1)!.detail, {});
 });
+
+test('a clone that conflicts with a save or an upload is tried again', async () => {
+  const h = setup();
+  const from = await h.stocked();
+  h.mem.failures.push(Object.assign(new Error('conflict'), { code: 'P2034' }));
+  const made = await h.clone(from);
+  assert.equal(h.mem.t.revisions.length, 2);
+  assert.deepEqual(h.links(made.id), h.links(from));
+});

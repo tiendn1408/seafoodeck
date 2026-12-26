@@ -581,7 +581,11 @@ export class AdminController {
       };
       await withSerializableRetry(() =>
         this.db.$transaction(link, { isolationLevel: 'Serializable' }),
-      );
+      ).catch(async (e) => {
+        // Unlinked, nobody could find it again; `Media.cleanup` then removes its files.
+        await this.db.mediaAsset.delete({ where: { id: asset.id } }).catch(() => {});
+        throw e;
+      });
       await this.db.audit.create({
         data: {
           actorId: req.actor.userId ?? req.actor.id,

@@ -104,7 +104,7 @@ await admin.login(true);const overview=await admin.ok('/admin/overview'),origina
 const template=(await admin.ok('/admin/csv-template')).csv;const id='qa-'+Date.now();const quote=s=>'"'+s.replaceAll('"','""')+'"';const line=[id,'QA','Cá','SKU kiểm thử nội bộ','Internal QA SKU','','','Synthetic QA data, not customer material','','','Pipeline test only','Not a species claim','','',''].map(quote).join(',');const csv=template+line+'\n';
 const bad=await admin.ok('/admin/import/preview',{csv:csv+line+'\n'});assert.equal(bad.errors.length,1);assert.equal((await admin.req('/admin/import',{csv:csv+line+'\n'})).status,400);
 const imported=await admin.ok('/admin/import',{csv}),again=await admin.ok('/admin/import',{csv});assert.deepEqual(imported.revisionIds,again.revisionIds);const revisionId=imported.revisionIds[0];assert.equal((await learner.req('/catalog/items/'+revisionId)).status,404);
-const upload=async(bytes,name,role='profile')=>{const form=new FormData();form.append('file',new Blob([bytes],{type:'image/jpeg'}),name);for(const [k,v]of Object.entries({source:'Existing licensed fixture, internal pipeline QA only',credit:'QA test; see original fixture NOTICE',rights:'Internal test only; no publication approval',role,aiGenerated:'false',...(role==='pronunciation'?{nameKind:'en'}:{})}))form.append(k,v);return admin.req(`/admin/revisions/${revisionId}/media`,form);};
+const upload=async(bytes,name,role='profile',to=revisionId)=>{const form=new FormData();form.append('file',new Blob([bytes],{type:'image/jpeg'}),name);for(const [k,v]of Object.entries({source:'Existing licensed fixture, internal pipeline QA only',credit:'QA test; see original fixture NOTICE',rights:'Internal test only; no publication approval',role,aiGenerated:'false',...(role==='pronunciation'?{nameKind:'en'}:{})}))form.append(k,v);return admin.req(`/admin/revisions/${to}/media`,form);};
 assert.equal((await upload(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'),'pretend.jpg')).status,400);assert.equal((await upload(Buffer.from('ID3 broken MP3'),'pretend.mp3','pronunciation')).status,400);
 const photo=await upload(readFileSync('test-fixtures/pilot-media/r101-v1.jpg'),'fixture.jpg');assert.equal(photo.status,201);assert.equal((await learner.req(`/media/${photo.data.id}/url`)).status,403);assert.equal((await fetch((await admin.ok(`/media/${photo.data.id}/url`)).url)).status,200);
 let audioId=null;try{const audio=await upload(readFileSync('/tmp/seafoodeck-audio-check.mp3'),'internal-tts-test.mp3','pronunciation');assert.equal(audio.status,201);audioId=audio.data.id;assert.equal((await fetch((await admin.ok(`/media/${audioId}/url`)).url)).status,200);}catch(e){if(e.code!=='ENOENT')throw e;}
@@ -159,6 +159,21 @@ for(let i=1;i<=RACES;i++){
  raceBase=id;
 }
 pass('two saves of one revision at the same moment: one new revision, one 409',{races:RACES});
+// A photo uploaded while someone saves: on the newest revision, or refused; never left on the old one.
+const racePhoto=readFileSync('test-fixtures/pilot-media/r101-v1.jpg');
+const sentAt=performance.now();assert.equal((await upload(racePhoto,'race.jpg','product',raceBase)).status,201);const took=performance.now()-sentAt;
+const photos={201:0,409:0};
+for(let i=1;i<=10;i++){
+ const [photo,save]=await Promise.all([upload(racePhoto,'race.jpg','product',raceBase),
+  new Promise(r=>setTimeout(r,took*(.5+i*.06))).then(()=>admin.req('/admin/items',{item:raceItem(`ảnh ${i}`),fromRevisionId:raceBase}))]);
+ const at=JSON.stringify([photo.status,photo.data.message,save.status,save.data.message]);
+ assert.equal(save.status,201,at);assert.ok(photo.status===201||photo.status===409,at);photos[photo.status]++;
+ const {revisions}=await admin.ok('/admin/overview?q='+raceId),newest=revisions.find(r=>r.id===save.data.id);
+ const products=newest.media.filter(m=>m.asset.role==='product');assert.equal(products.length,1,at);
+ if(photo.status===201)assert.equal(products[0].asset.id,photo.data.id,at);
+ raceBase=save.data.id;
+}
+pass('an upload and a save at the same moment: the photo is on the newest revision or refused',photos);
 // Regression: a due HS case beyond the normal three must be rebuilt by its own ID.
 const tunaSearch=await admin.ok('/admin/overview?q=yellowfin-tuna');
 assert.ok(tunaSearch.revisionTotal>0);

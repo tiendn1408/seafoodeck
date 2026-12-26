@@ -23,6 +23,7 @@ function setup(newest: string[], failures: unknown[] = []) {
       deleteMany: async () => ({ count: 0 }),
       create: async ({ data }: { data: { assetId: string } }) => links.push(data.assetId),
     },
+    mediaAsset: { delete: async () => void stored.pop() },
     audit: { create: async () => ({}) },
     $transaction: async (run: (tx: unknown) => Promise<unknown>) => {
       const before = links.length;
@@ -74,7 +75,7 @@ test('an older draft is refused before anything is stored', async () => {
 test('a save during the upload: the file is not left behind on the old draft', async () => {
   const h = setup(['r1', 'r2']);
   await assert.rejects(h.upload(), refused);
-  assert.deepEqual(h.links, []);
+  assert.deepEqual([h.stored, h.links], [[], []]);
 });
 
 test('a conflict with a save at the same moment is tried again', async () => {
@@ -84,5 +85,5 @@ test('a conflict with a save at the same moment is tried again', async () => {
   assert.deepEqual(wins.links, ['a1']);
   const loses = setup(['r1', 'r1', 'r2'], [conflict()]);
   await assert.rejects(loses.upload(), refused);
-  assert.deepEqual([loses.stored, loses.links], [['a1'], []]);
+  assert.deepEqual([loses.stored, loses.links], [[], []]);
 });

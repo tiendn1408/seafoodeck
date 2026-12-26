@@ -1,7 +1,7 @@
 /** Pure rules of a name-matching board: its question, its picks and what the learner may see. */
 import { randomUUID } from 'node:crypto';
 import type { PrivateQuestion } from './learning';
-import { distinctNames } from './distinct';
+import { distinctNames, nameKey } from './distinct';
 import { shuffled } from './shuffle';
 
 export type MatchKind = 'en' | 'ja' | 'scientific';
@@ -118,13 +118,18 @@ function reviewBoard(
   species: BoardSpecies[],
   pool: BoardSpecies[],
 ): ReviewBoard | undefined {
-  const distinct = distinctNames(
-    [...species, ...shuffled(pool)],
-    (s) => [s.vi, s.names[kind]],
+  const seated = distinctNames(species, (s) => [s.vi, s.names[kind]]);
+  if (seated.length < species.length) return undefined;
+  // Not a namesake of a seated species: its name would be right there. Two decoys may share a
+  // Vietnamese name, which is not shown.
+  const asked = new Set(species.map((s) => nameKey(s.vi)));
+  const others = shuffled(pool).filter((s) => !asked.has(nameKey(s.vi)));
+  const decoys = distinctNames(
+    [...species, ...others],
+    (s) => [s.names[kind]],
     optionsFor(species.length),
-  );
-  if (species.some((s, i) => distinct[i] !== s) || distinct.length < MIN_OPTIONS) return undefined;
-  const decoys = distinct.slice(species.length);
+  ).slice(species.length);
+  if (species.length + decoys.length < MIN_OPTIONS) return undefined;
   return { kind, species, decoys: decoys.map((s) => s.names[kind]) };
 }
 /**

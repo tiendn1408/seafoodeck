@@ -303,3 +303,16 @@ test('a due pair finds its few fitting names in a large deck that shares one nam
     assert.deepEqual([h.rows(), h.rights()], [[['S0']], [3]]);
   }
 });
+
+test('two decoys may share a Vietnamese name: it is never shown', async () => {
+  // Drawn first, S1 must not keep S2 and S3 off the board.
+  const specs = deck(4);
+  specs[1] = { ...specs[1], vi: 'A', ja: 'x' };
+  specs[2] = { ...specs[2], vi: 'A', ja: 'y' };
+  specs[3] = { ...specs[3], vi: 'C', ja: 'x' };
+  for (let i = 0; i < 40; i++) {
+    const h = setup(specs, [t('match:ja', 0)]);
+    await h.review();
+    assert.deepEqual(h.rights(), [3]);
+  }
+});

@@ -27,6 +27,7 @@ import {
 import { Transform } from 'class-transformer';
 import { copyAttachments } from './catalog';
 import { Db } from './db';
+import { withSerializableRetry } from './progress-record';
 import { findUserByUsername } from './users';
 import {
   AdminOnlyGuard,
@@ -216,56 +217,58 @@ export class AdminExtraController {
   }
   @Post('revisions/:id/clone') async clone(@Req() req: ActorRequest, @Param('id') id: string) {
     requireRole(req, ['editor', 'admin']);
-    return this.db.$transaction(
-      async (tx) => {
-        const old = await tx.revision.findUniqueOrThrow({
-          where: { id },
-          include: { names: true, media: true },
-        });
-        const latest = await tx.revision.findFirstOrThrow({
-          where: { itemId: old.itemId },
-          orderBy: { version: 'desc' },
-        });
-        if (latest.status === 'draft' && latest.id !== old.id)
-          throw new ConflictException('Đã có revision nháp mới hơn.');
-        const created = await tx.revision.create({
-          data: {
-            itemId: old.itemId,
-            version: latest.version + 1,
-            status: 'draft',
-            digest: old.digest,
-            data: old.data!,
-            createdBy: req.actor.userId!,
-            names: {
-              create: old.names.map((n) => ({
-                kind: n.kind,
-                label: n.label,
-                aliases: n.aliases,
-                acceptedForms: n.acceptedForms,
-                searchText: n.searchText,
-                source: n.source,
-                pronunciation: n.pronunciation,
-              })),
+    return withSerializableRetry(() =>
+      this.db.$transaction(
+        async (tx) => {
+          const old = await tx.revision.findUniqueOrThrow({
+            where: { id },
+            include: { names: true, media: true },
+          });
+          const latest = await tx.revision.findFirstOrThrow({
+            where: { itemId: old.itemId },
+            orderBy: { version: 'desc' },
+          });
+          if (latest.status === 'draft' && latest.id !== old.id)
+            throw new ConflictException('Đã có revision nháp mới hơn.');
+          const created = await tx.revision.create({
+            data: {
+              itemId: old.itemId,
+              version: latest.version + 1,
+              status: 'draft',
+              digest: old.digest,
+              data: old.data!,
+              createdBy: req.actor.userId!,
+              names: {
+                create: old.names.map((n) => ({
+                  kind: n.kind,
+                  label: n.label,
+                  aliases: n.aliases,
+                  acceptedForms: n.acceptedForms,
+                  searchText: n.searchText,
+                  source: n.source,
+                  pronunciation: n.pronunciation,
+                })),
+              },
             },
-          },
-        });
-        await copyAttachments(
-          tx,
-          id,
-          created.id,
-          old.media.map((m) => m.assetId),
-        );
-        await tx.audit.create({
-          data: {
-            actorId: req.actor.userId!,
-            action: 'revision.clone',
-            targetId: created.id,
-            detail: { from: id },
-          },
-        });
-        return { id: created.id, status: 'draft' };
-      },
-      { isolationLevel: 'Serializable' },
+          });
+          await copyAttachments(
+            tx,
+            id,
+            created.id,
+            old.media.map((m) => m.assetId),
+          );
+          await tx.audit.create({
+            data: {
+              actorId: req.actor.userId!,
+              action: 'revision.clone',
+              targetId: created.id,
+              detail: { from: id },
+            },
+          });
+          return { id: created.id, status: 'draft' };
+        },
+        { isolationLevel: 'Serializable' },
+      ),
     );
   }
 }
