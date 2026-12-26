@@ -58,6 +58,7 @@ import {
 import { validateHs, validateSteps, type HsData } from './hs';
 import { AccessGuard, ActorRequest, requireRole, AdminOnlyGuard, EditingGuard } from './security';
 import { Catalog, csvHeader, readCsv, validateItem, Kind } from './catalog';
+import { withSerializableRetry } from './progress-record';
 import { Media, discard, MediaInfo } from './media';
 import { ASKS, Learning, type RoundChoice } from './learning';
 import { GROUPS, type Group } from './groups';
@@ -550,24 +551,36 @@ export class AdminController {
         (await this.db.releaseItem.count({ where: { revisionId: id } }))
       )
         throw new ConflictException('Tạo revision nháp mới trước khi thay media.');
+      const mustBeNewest = async (db: Pick<Db, 'revision'>) => {
+        const newest = await db.revision.findFirst({
+          where: { itemId: rev.itemId },
+          orderBy: { version: 'desc' },
+          select: { id: true },
+        });
+        if (newest?.id !== id)
+          throw new ConflictException(
+            'Loài này đã có bản mới hơn. Mở bản mới nhất rồi thêm ảnh hoặc bản thu ở đó.',
+          );
+      };
+      await mustBeNewest(this.db);
       if (!['true', 'false'].includes(req.body.aiGenerated))
         throw new BadRequestException('Cần khai rõ AI true/false.');
       const asset = await this.media.upload(file.path, {
         ...req.body,
         aiGenerated: req.body.aiGenerated === 'true',
       } as MediaInfo);
-      await this.db.$transaction(
-        async (tx) => {
-          if (await tx.releaseItem.count({ where: { revisionId: id } }))
-            throw new ConflictException(
-              'Revision đã được xuất bản trong lúc upload; tạo nháp mới.',
-            );
-          await tx.mediaLink.deleteMany({
-            where: { revisionId: id, asset: { role: asset.role, nameKind: asset.nameKind } },
-          });
-          await tx.mediaLink.create({ data: { revisionId: id, assetId: asset.id } });
-        },
-        { isolationLevel: 'Serializable' },
+      const link = async (tx: Prisma.TransactionClient) => {
+        if (await tx.releaseItem.count({ where: { revisionId: id } }))
+          throw new ConflictException('Revision đã được xuất bản trong lúc upload; tạo nháp mới.');
+        // Again: a save during the upload copied the media before this file was there.
+        await mustBeNewest(tx);
+        await tx.mediaLink.deleteMany({
+          where: { revisionId: id, asset: { role: asset.role, nameKind: asset.nameKind } },
+        });
+        await tx.mediaLink.create({ data: { revisionId: id, assetId: asset.id } });
+      };
+      await withSerializableRetry(() =>
+        this.db.$transaction(link, { isolationLevel: 'Serializable' }),
       );
       await this.db.audit.create({
         data: {
