@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { Admin } from './Admin';
 import { button, click, field, mount, setValue, unmountAll } from '@web/learner/testDom';
+import { confirmLeave, leaveGuarded } from '@web/pilot/leaveGuard';
 
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status }));
@@ -293,6 +294,25 @@ describe('editing a species', () => {
       expect(select(host).value).toBe(opened);
       if (opened) expect(field(host, 'Tên Anh').value).toBe(tuna.en);
       expect(host.textContent).not.toContain(UNSAVED);
+    });
+    it('guard the page while there are any: closing the tab, other screens, sign-out', async () => {
+      const closing = () => {
+        const e = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(e);
+        return e.defaultPrevented;
+      };
+      const host = await open();
+      expect([closing(), leaveGuarded()]).toEqual([false, false]);
+      setValue(field(host, 'Tên Anh'), 'Yellowfin');
+      expect([closing(), leaveGuarded()]).toEqual([true, true]);
+      const no = answerWith(false);
+      expect(confirmLeave()).toBe(false);
+      expect(no.mock.calls).toEqual([[ASK]]);
+      setValue(field(host, 'Tên Anh'), tuna.en);
+      expect([closing(), leaveGuarded()]).toEqual([false, false]);
+      setValue(field(host, 'Tên Anh'), 'Yellowfin');
+      unmountAll();
+      expect([closing(), leaveGuarded()]).toEqual([false, false]);
     });
     it('are asked about after a refused save too', async () => {
       const host = await open();

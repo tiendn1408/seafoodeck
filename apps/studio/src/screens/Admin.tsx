@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { extraRows } from './itemExtras';
 import { api, ApiError, type CatalogItem } from '@web/pilot/api';
+import { setLeaveGuard } from '@web/pilot/leaveGuard';
 import { SignedImage, Pronunciation } from '@web/pilot/Media';
 import { HsAdmin, type AdminTariff } from './HsAdmin';
 import { TradeApproval } from './TradeApproval';
 import { TradeFields } from './TradeFields';
 import { sameData, saveReport, settleTrade, tradeForms, type SavedItem } from './trade';
 import './admin.css';
+
+const LEAVE = 'Bạn có thay đổi chưa lưu. Bỏ các thay đổi này?';
 interface Revision {
   id: string;
   version: number;
@@ -140,7 +143,21 @@ export function Admin() {
   const typed: Record<string, unknown> = JSON.parse(edit || '{}');
   // Same as "saving would make a new revision": an empty row is nothing to lose.
   const unsaved = !!revision && !sameData(settleTrade(typed, revision.data), revision.data);
-  const mayLeave = () => !unsaved || confirm('Bạn có thay đổi chưa lưu. Bỏ các thay đổi này?');
+  const mayLeave = () => !unsaved || confirm(LEAVE);
+  useEffect(() => {
+    if (!unsaved) return;
+    const ask = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', ask);
+    // The shell asks before sign-out and other screens.
+    const release = setLeaveGuard(LEAVE);
+    return () => {
+      window.removeEventListener('beforeunload', ask);
+      release();
+    };
+  }, [unsaved]);
   function open(next: Revision | undefined) {
     setResult(null);
     setSelected(next?.id ?? '');
