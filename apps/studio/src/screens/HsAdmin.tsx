@@ -68,8 +68,8 @@ export function HsAdmin({
     seasoned: 'unknown',
     smoked: 'unknown',
   });
-  const referenceStored = useUnsaved(reference);
-  const caseStored = useUnsaved([
+  const [, referenceStored] = useUnsaved(reference);
+  const [, caseStored] = useUnsaved([
     prompt,
     explanation,
     kind,

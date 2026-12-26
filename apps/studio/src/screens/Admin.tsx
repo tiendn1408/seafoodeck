@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { extraRows } from './itemExtras';
 import { api, ApiError, type CatalogItem } from '@web/pilot/api';
 import { useLeaveGuard } from '@web/pilot/leaveGuard';
@@ -146,7 +146,10 @@ export function Admin() {
   const typed: Record<string, unknown> = JSON.parse(edit || '{}');
   // Same as "saving would make a new revision": an empty row is nothing to lose.
   const unsaved = !!revision && !sameData(settleTrade(typed, revision.data), revision.data);
-  const mayLeave = () => !unsaved || confirm(LEAVE);
+  // The upload form goes when no revision is open; another one keeps its text.
+  const uploadUnsaved = useRef(false);
+  const mayLeave = (closing = false) =>
+    !(unsaved || (closing && uploadUnsaved.current)) || confirm(LEAVE);
   useLeaveGuard(unsaved || (!!csv && csv !== keptCsv), LEAVE);
   function open(next: Revision | undefined) {
     setResult(null);
@@ -274,7 +277,9 @@ export function Admin() {
                 setError('CSV tối đa 2 MiB.');
                 return;
               }
-              void file.text().then((text) => {
+              void file.text().then((read) => {
+                // As the text box gives it back.
+                const text = read.replace(/\r\n?/g, '\n');
                 setCsv(text);
                 setKeptCsv(text);
                 setPreview(null);
@@ -340,7 +345,7 @@ export function Admin() {
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            if (!mayLeave()) return;
+            if (!mayLeave(true)) return;
             open(undefined);
             setBusy(true);
             void load(revisionQuery)
@@ -372,7 +377,8 @@ export function Admin() {
             value={selected}
             disabled={busy}
             onChange={(e) => {
-              if (mayLeave()) open(data?.revisions.find((r) => r.id === e.target.value));
+              if (mayLeave(!e.target.value))
+                open(data?.revisions.find((r) => r.id === e.target.value));
             }}
           >
             <option value="">Chọn mục</option>
@@ -527,6 +533,7 @@ export function Admin() {
               revisionId={revision.id}
               disabled={revision.status !== 'draft'}
               refresh={() => refresh()}
+              unsavedRef={uploadUnsaved}
             />
             <div className="pilot-admin-media">
               {revision.media.map(({ asset: a }) => (
@@ -669,10 +676,12 @@ function Upload({
   revisionId,
   disabled,
   refresh,
+  unsavedRef,
 }: {
   revisionId: string;
   disabled: boolean;
   refresh: () => Promise<unknown>;
+  unsavedRef: RefObject<boolean>;
 }) {
   const [file, setFile] = useState<File | null>(null),
     [role, setRole] = useState('profile'),
@@ -688,7 +697,7 @@ function Upload({
     [readingConvention, setReadingConvention] = useState(''),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState('');
-  const stored = useUnsaved([
+  const [unsaved, stored] = useUnsaved([
     source,
     credit,
     rights,
@@ -698,6 +707,12 @@ function Upload({
     spokenLabel,
     readingConvention,
   ]);
+  useEffect(() => {
+    unsavedRef.current = unsaved;
+    return () => {
+      unsavedRef.current = false;
+    };
+  }, [unsaved, unsavedRef]);
   return (
     <form
       className="pilot-upload"

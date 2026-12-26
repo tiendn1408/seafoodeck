@@ -167,7 +167,7 @@ for(let i=1;i<=10;i++){
  const [photo,save]=await Promise.all([upload(racePhoto,'race.jpg','product',raceBase),
   new Promise(r=>setTimeout(r,took*(.5+i*.06))).then(()=>admin.req('/admin/items',{item:raceItem(`ảnh ${i}`),fromRevisionId:raceBase}))]);
  const at=JSON.stringify([photo.status,photo.data.message,save.status,save.data.message]);
- assert.equal(save.status,201,at);assert.ok(photo.status===201||photo.status===409,at);photos[photo.status]++;
+ assert.equal(save.status,201,at);assert.ok(photo.status===201||(photo.status===409&&photo.data.message.startsWith('Loài này đã có bản mới hơn.')),at);photos[photo.status]++;
  const {revisions}=await admin.ok('/admin/overview?q='+raceId),newest=revisions.find(r=>r.id===save.data.id);
  const products=newest.media.filter(m=>m.asset.role==='product');assert.equal(products.length,1,at);
  if(photo.status===201)assert.equal(products[0].asset.id,photo.data.id,at);

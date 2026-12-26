@@ -328,6 +328,14 @@ describe('editing a species', () => {
       )!;
       setValue(text, 'FAO');
       expect(leaveGuarded()).toBe(true);
+      // A search closes the revision and the form with it; another revision keeps the text.
+      const no = answerWith(false);
+      await search(host);
+      expect(no).toHaveBeenCalledTimes(1);
+      expect(text.isConnected).toBe(true);
+      pick(select(host), 'c1');
+      expect(no).toHaveBeenCalledTimes(1);
+      expect(text.value).toBe('FAO');
       setValue(text, '');
       expect(leaveGuarded()).toBe(false);
     });
