@@ -314,6 +314,23 @@ describe('editing a species', () => {
       unmountAll();
       expect([closing(), leaveGuarded()]).toEqual([false, false]);
     });
+    it('count in the CSV and upload forms too', async () => {
+      const host = await open();
+      const csv = [...host.querySelectorAll('textarea')].find((t) =>
+        t.closest('label')?.textContent?.startsWith('Nội dung CSV'),
+      )!;
+      setValue(csv, 'a,b');
+      expect(leaveGuarded()).toBe(true);
+      setValue(csv, '');
+      expect(leaveGuarded()).toBe(false);
+      const text = host.querySelector<HTMLInputElement>(
+        '.pilot-upload input:not([type="file"]):not([type="checkbox"]), .pilot-upload textarea',
+      )!;
+      setValue(text, 'FAO');
+      expect(leaveGuarded()).toBe(true);
+      setValue(text, '');
+      expect(leaveGuarded()).toBe(false);
+    });
     it('are asked about after a refused save too', async () => {
       const host = await open();
       await click(button(host, 'Thêm dạng hàng'));
@@ -458,6 +475,26 @@ describe('editing a species', () => {
     await tick();
     expect(select(host).value).toBe('c1');
     expect(field(host, 'Tên Việt').value).toBe('Cá tuyết');
+  });
+
+  it('an upload refused for a newer revision lists it', async () => {
+    const host = await open();
+    const file = host.querySelector<HTMLInputElement>('.pilot-upload input[type="file"]')!;
+    Object.defineProperty(file, 'files', { value: [new File(['x'], 'a.png')] });
+    act(() => void file.dispatchEvent(new Event('change', { bubbles: true })));
+    const plain = fetch;
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+      init?.body instanceof FormData
+        ? json({ message: 'Đã có bản mới hơn.' }, 409)
+        : plain(url, init),
+    );
+    revisions = [revision('r3', 3, 'draft', tuna), ...revisions];
+    const form = host.querySelector('.pilot-upload')!;
+    act(() => void form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    await tick();
+    expect(form.textContent).toContain('Đã có bản mới hơn.');
+    expect(select(host).value).toBe('r2');
+    expect([...select(host).options].map((o) => o.value)).toContain('r3');
   });
 
   it('refuses with the row number on screen: blank rows are gone, half-filled ones stay', async () => {

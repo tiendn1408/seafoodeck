@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 /**
  * The text of a result sheet. A long one scrolls by itself while "Tiếp" keeps the focus, so it
@@ -7,7 +7,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 export function SheetText({ children }: { children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [scrolls, setScrolls] = useState(false);
-  useEffect(() => {
+  // Before the paint, so that the text is announced once, as it stays.
+  useLayoutEffect(() => {
     const el = box.current!;
     const measure = () => setScrolls(el.scrollHeight > el.clientHeight + 1);
     measure();

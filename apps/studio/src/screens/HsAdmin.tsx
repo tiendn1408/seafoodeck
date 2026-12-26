@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '@web/pilot/api';
 import { StepFields, stepProblem, stepsPayload, type StepDraft } from './StepFields';
+import { useUnsaved } from './useUnsaved';
 import './admin.css';
 export interface AdminTariff {
   id: string;
@@ -67,12 +68,25 @@ export function HsAdmin({
     seasoned: 'unknown',
     smoked: 'unknown',
   });
-  async function act(path: string, body: unknown = {}) {
+  const referenceStored = useUnsaved(reference);
+  const caseStored = useUnsaved([
+    prompt,
+    explanation,
+    kind,
+    tariffId,
+    wrong,
+    requiredFact,
+    followUp,
+    steps,
+    facts,
+  ]);
+  async function act(path: string, body: unknown = {}, stored?: () => void) {
     setBusy(true);
     setMessage('');
     try {
       await api(path, body);
       setMessage('Đã lưu.');
+      stored?.();
       await refresh();
     } catch (e) {
       setMessage((e as Error).message);
@@ -93,7 +107,7 @@ export function HsAdmin({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void act('/admin/tariffs', reference);
+            void act('/admin/tariffs', reference, referenceStored);
           }}
         >
           <label>
@@ -198,36 +212,40 @@ export function HsAdmin({
                 .map((label) => ({ label, correct: false })),
               { label: 'Chưa đủ thông tin', correct: kind === 'insufficient' },
             ];
-            void act('/admin/scenarios', {
-              revisionId,
-              tariffId: tariffId || undefined,
-              data: {
-                prompt,
-                explanation,
-                kind,
-                facts: Object.fromEntries(
-                  Object.entries(facts).map(([k, v]) => [
-                    k,
-                    v === 'unknown' ? 'unknown' : v === 'true',
-                  ]),
-                ),
-                options,
-                ...(activeSteps.length ? { guideSteps: stepsPayload(activeSteps) } : {}),
-                ...(kind === 'insufficient'
-                  ? {
-                      requiredFact,
-                      followUps: [
-                        { label: followUp, correct: true, fact: requiredFact },
-                        {
-                          label: 'Hỏi lại thông tin không ảnh hưởng dạng hàng',
-                          correct: false,
-                          fact: 'irrelevant',
-                        },
-                      ],
-                    }
-                  : {}),
+            void act(
+              '/admin/scenarios',
+              {
+                revisionId,
+                tariffId: tariffId || undefined,
+                data: {
+                  prompt,
+                  explanation,
+                  kind,
+                  facts: Object.fromEntries(
+                    Object.entries(facts).map(([k, v]) => [
+                      k,
+                      v === 'unknown' ? 'unknown' : v === 'true',
+                    ]),
+                  ),
+                  options,
+                  ...(activeSteps.length ? { guideSteps: stepsPayload(activeSteps) } : {}),
+                  ...(kind === 'insufficient'
+                    ? {
+                        requiredFact,
+                        followUps: [
+                          { label: followUp, correct: true, fact: requiredFact },
+                          {
+                            label: 'Hỏi lại thông tin không ảnh hưởng dạng hàng',
+                            correct: false,
+                            fact: 'irrelevant',
+                          },
+                        ],
+                      }
+                    : {}),
+                },
               },
-            });
+              caseStored,
+            );
           }}
         >
           <p>

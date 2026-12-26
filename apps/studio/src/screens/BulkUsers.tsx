@@ -1,7 +1,7 @@
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { api, ApiError } from '@web/pilot/api';
 import { Dialog } from './Dialog';
-import { setLeaveGuard } from '@web/pilot/leaveGuard';
+import { useLeaveGuard } from '@web/pilot/leaveGuard';
 import { ErrorNote } from '@web/learner/ErrorNote';
 import './users.css';
 
@@ -193,19 +193,7 @@ export function BulkDialog({ onClose, onDone }: { onClose: () => void; onDone: (
   const parsed = parseBulkCsv(text);
   const guarded = busy || (!!final && !downloaded && final.created > 0);
 
-  useEffect(() => {
-    if (!guarded) return;
-    const ask = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', ask);
-    const release = setLeaveGuard(LEAVE);
-    return () => {
-      window.removeEventListener('beforeunload', ask);
-      release();
-    };
-  }, [guarded]);
+  useLeaveGuard(guarded, LEAVE);
 
   const edit = (value: string) => {
     setText(value);

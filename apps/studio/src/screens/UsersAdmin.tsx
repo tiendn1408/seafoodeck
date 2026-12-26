@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { api } from '@web/pilot/api';
 import type { AdminUserPage, AdminUserRow } from '../api';
-import { setLeaveGuard } from '@web/pilot/leaveGuard';
+import { useLeaveGuard } from '@web/pilot/leaveGuard';
 import { Dialog } from './Dialog';
 import { BulkDialog } from './BulkUsers';
 import { ErrorNote } from '@web/learner/ErrorNote';
@@ -121,20 +121,7 @@ export function UsersAdmin({ selfId }: { selfId?: string }) {
     return () => clearTimeout(t);
   }, [query, q, paused]);
   // Reloading or closing the tab would lose the own temporary password: ask first.
-  useEffect(() => {
-    if (!paused) return;
-    const ask = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', ask);
-    // The shell asks before sign-out and in-app navigation (hash changes) discard it.
-    const release = setLeaveGuard(LEAVE_QUESTION);
-    return () => {
-      window.removeEventListener('beforeunload', ask);
-      release();
-    };
-  }, [paused]);
+  useLeaveGuard(paused, LEAVE_QUESTION);
 
   const params = new URLSearchParams();
   if (role) params.set('role', role);

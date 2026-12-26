@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { HsAdmin, type AdminScenario, type AdminTariff } from './HsAdmin';
 import { button, click, mount, unmountAll } from '@web/learner/testDom';
+import { leaveGuarded } from '@web/pilot/leaveGuard';
 
 const tariff: AdminTariff = {
   id: 't1',
@@ -303,4 +304,21 @@ it('blocks more than 5 wrong answers, over-long fields and wrong equal to correc
   await submit(host);
   expect(status(host)).toContain('hai đáp án sai bị trùng nhau');
   expect(bodies).toHaveLength(0);
+});
+
+it('guards what is typed in either form until it is stored', async () => {
+  const host = render();
+  expect(leaveGuarded()).toBe(false);
+  setText(labelled(host, 'Phiên bản danh mục'), 'AHTN 2022');
+  expect(leaveGuarded()).toBe(true);
+  setText(labelled(host, 'Phiên bản danh mục'), '');
+  expect(leaveGuarded()).toBe(false);
+  fillBase(host);
+  expect(leaveGuarded()).toBe(true);
+  await submit(host);
+  expect(leaveGuarded()).toBe(false);
+  setText(labelled(host, 'Giải thích'), 'vì hấp');
+  expect(leaveGuarded()).toBe(true);
+  unmountAll();
+  expect(leaveGuarded()).toBe(false);
 });

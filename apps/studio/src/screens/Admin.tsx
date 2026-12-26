@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { extraRows } from './itemExtras';
 import { api, ApiError, type CatalogItem } from '@web/pilot/api';
-import { setLeaveGuard } from '@web/pilot/leaveGuard';
+import { useLeaveGuard } from '@web/pilot/leaveGuard';
 import { SignedImage, Pronunciation } from '@web/pilot/Media';
 import { HsAdmin, type AdminTariff } from './HsAdmin';
 import { TradeApproval } from './TradeApproval';
 import { TradeFields } from './TradeFields';
 import { sameData, saveReport, settleTrade, tradeForms, type SavedItem } from './trade';
+import { LEAVE, useUnsaved } from './useUnsaved';
 import './admin.css';
-
-const LEAVE = 'Bạn có thay đổi chưa lưu. Bỏ các thay đổi này?';
 interface Revision {
   id: string;
   version: number;
@@ -91,6 +90,8 @@ export function Admin() {
     [error, setError] = useState(''),
     [message, setMessage] = useState(''),
     [csv, setCsv] = useState(''),
+    // As loaded from a file or the template, or as imported: only typing on top can be lost.
+    [keptCsv, setKeptCsv] = useState(''),
     [preview, setPreview] = useState<{
       count: number;
       errors: { row: number; message: string }[];
@@ -134,8 +135,10 @@ export function Admin() {
       await api(path, body);
       setMessage('Đã lưu.');
       await refresh();
+      return true;
     } catch (e) {
       setError((e as Error).message);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -144,20 +147,7 @@ export function Admin() {
   // Same as "saving would make a new revision": an empty row is nothing to lose.
   const unsaved = !!revision && !sameData(settleTrade(typed, revision.data), revision.data);
   const mayLeave = () => !unsaved || confirm(LEAVE);
-  useEffect(() => {
-    if (!unsaved) return;
-    const ask = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', ask);
-    // The shell asks before sign-out and other screens.
-    const release = setLeaveGuard(LEAVE);
-    return () => {
-      window.removeEventListener('beforeunload', ask);
-      release();
-    };
-  }, [unsaved]);
+  useLeaveGuard(unsaved || (!!csv && csv !== keptCsv), LEAVE);
   function open(next: Revision | undefined) {
     setResult(null);
     setSelected(next?.id ?? '');
@@ -263,6 +253,7 @@ export function Admin() {
             void api<{ csv: string }>('/admin/csv-template')
               .then((d) => {
                 setCsv(d.csv);
+                setKeptCsv(d.csv);
                 setPreview(null);
               })
               .catch((e) => setError(e.message))
@@ -285,6 +276,7 @@ export function Admin() {
               }
               void file.text().then((text) => {
                 setCsv(text);
+                setKeptCsv(text);
                 setPreview(null);
               });
             }}
@@ -323,7 +315,7 @@ export function Admin() {
           <button
             className="btn primary"
             disabled={busy || !preview || preview.errors.length > 0}
-            onClick={() => void act('/admin/import', { csv })}
+            onClick={() => void act('/admin/import', { csv }).then((ok) => ok && setKeptCsv(csv))}
           >
             Nhập nháp
           </button>
@@ -534,7 +526,7 @@ export function Admin() {
             <Upload
               revisionId={revision.id}
               disabled={revision.status !== 'draft'}
-              onUploaded={() => refresh()}
+              refresh={() => refresh()}
             />
             <div className="pilot-admin-media">
               {revision.media.map(({ asset: a }) => (
@@ -676,11 +668,11 @@ export function Admin() {
 function Upload({
   revisionId,
   disabled,
-  onUploaded,
+  refresh,
 }: {
   revisionId: string;
   disabled: boolean;
-  onUploaded: () => Promise<unknown>;
+  refresh: () => Promise<unknown>;
 }) {
   const [file, setFile] = useState<File | null>(null),
     [role, setRole] = useState('profile'),
@@ -696,6 +688,16 @@ function Upload({
     [readingConvention, setReadingConvention] = useState(''),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState('');
+  const stored = useUnsaved([
+    source,
+    credit,
+    rights,
+    originalId,
+    locale,
+    voice,
+    spokenLabel,
+    readingConvention,
+  ]);
   return (
     <form
       className="pilot-upload"
@@ -722,9 +724,14 @@ function Upload({
         void api(`/admin/revisions/${revisionId}/media`, body)
           .then(() => {
             setMessage('Đã upload nháp, chưa duyệt.');
-            return onUploaded();
+            stored();
+            return refresh();
           })
-          .catch((e) => setMessage(e.message))
+          .catch((e) => {
+            setMessage(e.message);
+            // There is a newer revision: list it, so that it can be opened.
+            if (e instanceof ApiError && e.status === 409) return refresh();
+          })
           .finally(() => setBusy(false));
       }}
     >
