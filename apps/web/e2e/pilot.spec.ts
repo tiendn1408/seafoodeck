@@ -45,6 +45,7 @@ const QA_ACCOUNTS = {
   must: { role: 'student', must: true },
   quiz: { role: 'student' },
   group: { role: 'student' },
+  code: { role: 'student' },
 };
 let users: Record<keyof typeof QA_ACCOUNTS, QaUser>;
 test.beforeAll(async ({ playwright }, info) => {
@@ -980,6 +981,7 @@ test.describe('Đố nhanh và học theo nhóm', () => {
       ['Đố nhanh', '5 câu'],
       ['Dễ nhầm', '3 câu'],
       ['HS theo dạng hàng', '3 hồ sơ'],
+      ['Đoán mã HS', '4 câu'],
     ])
       await expect(tile(page, name)).toContainText(size);
     await page.getByRole('radio', { name: 'Nhìn hình', exact: true }).check();
@@ -1030,6 +1032,7 @@ test.describe('Đố nhanh và học theo nhóm', () => {
       ['Đố nhanh', 'Nhóm này chưa đủ loài.'],
       ['Dễ nhầm', 'Nhóm này chưa đủ loài.'],
       ['HS theo dạng hàng', 'Nhóm này chưa đủ hồ sơ HS.'],
+      ['Đoán mã HS', 'Nhóm này chưa đủ mã HS.'],
       ['Nghe và chọn tên', 'Nhóm này chưa đủ loài.'],
     ]) {
       await expect(tile(page, name)).toBeDisabled();
@@ -1052,6 +1055,162 @@ test.describe('Đố nhanh và học theo nhóm', () => {
       new Set(['Tôm sú', 'Tôm thẻ chân trắng']),
     );
     await rateAll(page);
+  });
+
+  /** The narrowest phone on the mobile project, the project's own size on desktop. */
+  const narrow = async (page: Page, info: { project: { name: string } }) => {
+    if (!isDesktop(info)) await page.setViewportSize({ width: 320, height: 568 });
+  };
+  /** Compared with the device: on phones the layout viewport grows with the page. */
+  const sideways = async (page: Page) => {
+    const { width } = page.viewportSize()!;
+    return page.evaluate(
+      (w) => Math.max(document.documentElement.scrollWidth, innerWidth) - w,
+      width,
+    );
+  };
+
+  test('Đoán mã HS: a round to the summary, no code outside the options before the answer, every answer waits for "Tiếp"', async ({
+    page,
+  }, info) => {
+    await narrow(page, info);
+    await login(page, users.code);
+    const own = tile(page, 'Đoán mã HS');
+    await expect(own).toContainText('Biết loài và dạng hàng, chọn mã 6 số.');
+    await expect(own).toContainText('7 câu');
+    const game = await start(page, 'Đoán mã HS');
+    expect(game.mode).toBe('hsform');
+    expect(JSON.stringify(game)).not.toMatch(
+      /"(correctOption|correct|targetId|targetName|targetLabel|explanation|source|photoSource|assetId|optionUses)":/,
+    );
+    const { questions } = game;
+    expect(questions).toHaveLength(7);
+    const codeOf = ({ goods }: ApiQuestion) =>
+      speciesOf(goods!.vi).hsForms.find((f) => f.form === goods!.form)!.hs6;
+    const sheet = page.locator('.quick-sheet');
+    const MISSED = 1;
+    for (const [i, q] of questions.entries()) {
+      await expect(count(page, i, 7)).toBeVisible();
+      if (i === 2) {
+        await page.reload();
+        await expect(count(page, i, 7)).toBeVisible();
+      }
+      const { vi, scientific, form } = q.goods!;
+      await expect(
+        page.getByRole('heading', { level: 1, name: `${form} vào mã nào?`, exact: true }),
+      ).toBeVisible();
+      await expect(page.locator('.quick-goods')).toContainText(vi);
+      await expect(page.locator('.quick-goods [lang="la"]')).toHaveText(scientific);
+      await expect(page.locator('.quick-goods')).toContainText('Nháp, chưa duyệt');
+      await expect(page.getByRole('button', { name: 'Tính giờ' })).toHaveCount(0);
+      const code = codeOf(q);
+      const right = q.options!.find((o) => o.label === code)!;
+      // The code is one of the options; nothing else on the page holds it or says what one is for.
+      const rest = await page.evaluate(() => {
+        const copy = document.documentElement.cloneNode(true) as HTMLElement;
+        copy.querySelector('.quick-options')!.remove();
+        return copy.outerHTML;
+      });
+      expect(rest).not.toContain(code);
+      await expect(page.locator('.quick-option')).toHaveText(q.options!.map((o) => o.label));
+      expect(await sideways(page), `question ${i + 1}`).toBeLessThanOrEqual(0);
+      const targets = await page
+        .locator('.quick-option, .quick-skip')
+        .evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height));
+      expect(Math.min(...targets)).toBeGreaterThanOrEqual(44);
+
+      const picked = i === MISSED ? q.options!.find((o) => o.id !== right.id)! : right;
+      const score = await answer(page, game, i, () => picked.id);
+      expect(score.correct).toBe(i !== MISSED);
+      expect(score.correctOption).toBe(right.id);
+      await expect(option(page, q, right.id)).toHaveClass(/is-right/);
+      await expect(option(page, q, right.id)).toContainText(`${vi} · ${form}`);
+      await expect(page.locator('.quick-option .quick-names')).toHaveCount(q.options!.length);
+      await expect(sheet).toContainText(`Đáp án: ${code}`);
+      await expect(sheet).toContainText(score.explanation);
+      await expect(sheet).toContainText('Mã để học, không dùng khai báo.');
+      expect(await sideways(page), `answer ${i + 1}`).toBeLessThanOrEqual(0);
+      if (i === 0) {
+        // A right answer of any other quick round would have moved on by now.
+        await page.waitForTimeout(1800);
+        await expect(count(page, i, 7)).toBeVisible();
+        await expect(sheet).toContainText('Mã để học, không dùng khai báo.');
+      }
+      await page.getByRole('button', { name: 'Tiếp', exact: true }).click();
+    }
+
+    // The missed code is asked again first; that changes neither the score nor the list.
+    await expect(page.getByRole('heading', { name: 'Làm lại câu sai' })).toBeVisible();
+    await toSummary(page);
+    await expect(page.getByRole('heading', { name: '6 / 7 mục vào lưới' })).toBeVisible();
+    await expect(page.locator('.haul-points')).toHaveText('60 điểm');
+    const labels = await page.locator('.quick-review-name strong').allTextContents();
+    expect([...labels].sort()).toEqual(
+      questions.map((q) => `${q.goods!.vi} · ${codeOf(q)}`).sort(),
+    );
+    expect(await sideways(page), 'summary').toBeLessThanOrEqual(0);
+    expect(await sessionRow(page, game.id)).toMatchObject({ mode: 'hsform', answered: 7 });
+    await page.getByRole('link', { name: 'Tiến độ', exact: true }).click();
+    await expect(page.locator('.progress-sessions-list li').first()).toContainText('Đoán mã HS');
+  });
+
+  test('a profile shows codes by form and CITES: listed, not listed, not checked', async ({
+    page,
+  }, info) => {
+    await narrow(page, info);
+    await login(page, users.code);
+    const open = async (id: string) => {
+      const species = SPECIES.find((s) => s.id === `qa-group-${id}`)!;
+      await page.goto('/#profile/' + species.id);
+      await expect(
+        page.getByRole('heading', { level: 1, name: species.vi, exact: true }),
+      ).toBeVisible();
+      return species;
+    };
+    const facts = page.locator('.trade-cites');
+    const tag = page.locator('.cover .cites-tag');
+
+    const pink = await open('pink');
+    const table = page.getByRole('table', { name: /Mã HS theo dạng hàng/ });
+    await expect(table).toContainText('Nháp, chưa duyệt');
+    await expect(table.getByRole('rowheader')).toHaveText(pink.hsForms.map((f) => f.form));
+    await expect(table.locator('.trade-code')).toHaveText(pink.hsForms.map((f) => f.hs6));
+    await expect(
+      page.getByText('Mã 6 số để học, không dùng khai báo hải quan.', { exact: true }),
+    ).toBeVisible();
+    const source = table.getByText(pink.hsForms[0].source, { exact: true });
+    await expect(source).toBeHidden();
+    await table.locator('summary').first().click();
+    await expect(source).toBeVisible();
+    await expect(facts).toContainText(
+      'Không có trong danh mục CITES khi đối chiếu ngày 26/12/2026.',
+    );
+    await expect(facts).toContainText('Vẫn cần kiểm quy định của từng nước.');
+    await expect(facts).toContainText('Nháp, chưa duyệt');
+    await expect(tag).toHaveCount(0);
+    expect(await sideways(page), 'not listed').toBeLessThanOrEqual(0);
+
+    const sockeye = await open('sockeye');
+    await expect(table.locator('.trade-code')).toHaveText(sockeye.hsForms.map((f) => f.hs6));
+    await expect(tag).toHaveText('CITES Phụ lục II');
+    await expect(facts).toContainText('Buôn bán quốc tế cần giấy phép CITES.');
+    await expect(facts).toContainText('Đối chiếu ngày 26/12/2026.');
+    expect(await sideways(page), 'listed').toBeLessThanOrEqual(0);
+
+    const chum = await open('chum');
+    await expect(page.getByText('Chưa có mã HS cho loài này.', { exact: true })).toBeVisible();
+    await expect(table).toHaveCount(0);
+    await expect(facts).toContainText('Chưa kiểm CITES cho loài này.');
+    await expect(facts).not.toContainText('Không có trong danh mục');
+    await expect(tag).toHaveCount(0);
+    expect(await sideways(page), 'not checked').toBeLessThanOrEqual(0);
+
+    await page.goto('/#library');
+    const card = (vi: string) => page.locator('.library-card').filter({ hasText: vi });
+    await expect(card(sockeye.vi).locator('.cites-tag')).toHaveText('CITES Phụ lục II');
+    await expect(card(chum.vi)).toBeVisible();
+    await expect(page.locator('.library-card .cites-tag')).toHaveCount(1);
+    expect(await sideways(page), 'library').toBeLessThanOrEqual(0);
   });
 });
 

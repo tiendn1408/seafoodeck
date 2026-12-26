@@ -7,6 +7,15 @@ export interface QaSpecies {
   ja: string;
   scientific: string;
   family: string;
+  /** Empty: no codes. */
+  hsForms: { form: string; hs6: string; source: string }[];
+  /** Null: not checked. */
+  cites: {
+    status: 'listed' | 'not_listed';
+    appendix?: 'I' | 'II' | 'III';
+    source: string;
+    checkedAt: string;
+  } | null;
 }
 export const SPECIES: QaSpecies[];
 export function publishGroupDeck(

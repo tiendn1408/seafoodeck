@@ -1,11 +1,34 @@
 /**
  * A small internal release with species groups, for the smoke script and the e2e suite: the seeded
- * deck has none. The photos and the HS cases are borrowed fixtures and do not show these species.
+ * deck has none. The photos and the HS cases are borrowed fixtures and do not show these species, and
+ * the CITES records are made up.
  * Internal test content only, local stacks only.
  */
 import { readFileSync } from 'node:fs';
 import { refuseNonLocal } from './local-origin.mjs';
 
+const SOURCE = 'Synthetic QA data, not customer material';
+/**
+ * HS codes by product form and CITES records, by species. The other species have neither. Two fish
+ * open a code round; the crustaceans have too few codes for one.
+ */
+const row = (form, hs6) => ({ form, hs6, source: `${SOURCE} (${hs6})` });
+const TRADE = {
+  pink: {
+    hsForms: [
+      row('Nguyên con đông lạnh', '0303.12'),
+      row('Phi lê tươi, ướp lạnh', '0304.41'),
+      row('Phi lê đông lạnh', '0304.81'),
+    ],
+    cites: { status: 'not_listed', source: SOURCE, checkedAt: '2026-12-26' },
+  },
+  sockeye: {
+    hsForms: [row('Nguyên con đông lạnh', '0303.11'), row('Phi lê đông lạnh', '0304.81')],
+    cites: { status: 'listed', appendix: 'II', source: SOURCE, checkedAt: '2026-12-26' },
+  },
+  tiger: { hsForms: [row('Tươi, ướp lạnh', '0306.36'), row('Đông lạnh', '0306.17')] },
+  squid: { hsForms: [row('Đông lạnh', '0307.43')] },
+};
 const s = (id, group, photo, vi, en, ja, scientific, family) => ({
   id: `qa-group-${id}`,
   group,
@@ -15,6 +38,8 @@ const s = (id, group, photo, vi, en, ja, scientific, family) => ({
   ja,
   scientific,
   family,
+  hsForms: TRADE[id]?.hsForms ?? [],
+  cites: TRADE[id]?.cites ?? null,
 });
 /** `group` null: not tagged. `photo`: a file of test-fixtures/pilot-media, or null. */
 export const SPECIES = [
@@ -44,7 +69,7 @@ export async function publishGroupDeck(api, origin, argv = []) {
   // New revisions each time: one that is in a release takes no photo or case any more.
   const stamp = String(Date.now());
   const revisionIds = [];
-  for (const { id, group, photo, family, vi, en, ja, scientific } of SPECIES) {
+  for (const { id, group, photo, family, vi, en, ja, scientific, hsForms, cites } of SPECIES) {
     const [revisionId] = await api.post('/admin/items', {
       item: {
         externalId: id,
@@ -56,12 +81,14 @@ export async function publishGroupDeck(api, origin, argv = []) {
         en,
         ja,
         scientific,
-        source: 'Synthetic QA data, not customer material',
+        source: SOURCE,
         identification: `Ghi chú QA cho ${vi}`,
         note: 'Internal pipeline test only',
         aliases: [],
         forms: [],
         pronunciation: {},
+        ...(hsForms.length ? { hsForms } : {}),
+        ...(cites ? { cites } : {}),
       },
     });
     revisionIds.push(revisionId);

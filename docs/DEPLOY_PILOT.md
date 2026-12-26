@@ -208,6 +208,27 @@ Lượt Đố nhanh đang mở dở khi quay lại (sống tối đa 120 phút) 
 - Câu nhìn hình như cũ, có đồng hồ. Câu nhìn tên hiện tên trong câu hỏi, ví dụ “Coho salmon” là loài nào?, bên dưới là một ô trống ghi "Chưa có bản thu", và đồng hồ đứng yên ở 10 giây (câu đã bắt đầu tính giờ từ trước thì chạy tiếp).
 - Trong lúc chưa trả API, lịch sử ở web cũ ghi lượt này là "quiz". Khi API cũng đã về bản cũ, lịch sử ghi là "Đoán hình" hoặc "Ghép tên", tùy câu đầu tiên của lượt, và "Chơi lại" ở tổng kết của lượt này báo lỗi: về Trang chủ mở bài khác.
 
+## Bản mã HS theo dạng hàng và CITES (không có migration)
+
+Bản này **không có migration** và không có biến môi trường mới: dữ liệu mới nằm trong JSON của từng bản nội dung và của câu hỏi. Đổi cả ba ảnh: API, web học viên và Studio.
+
+1. Backup DB và object như mục "Những lần nâng cấp tiếp theo".
+2. Lên API **trước**, chờ healthy, rồi mới lên web học viên và Studio. Lên Studio trước thì nút "Lưu revision nháp mới" báo lỗi 400 cho tới khi API mới chạy.
+3. Báo người học và nhân sự tải lại các trang đang mở. Trang học viên cũ vẫn chơi được các bài cũ nhưng chưa có "Đoán mã HS". Trang Studio cũ không duyệt được loài có mã HS hoặc CITES cho tới khi tải lại.
+4. Kiểm mà không ghi dữ liệu học hay nội dung:
+   - Trang chủ của một tài khoản học viên có ô "Đoán mã HS". Bộ chưa có mã thì ô ghi "Chưa mở" và "Bộ nội dung này chưa đủ mã HS.": đó là do nội dung, không phải lỗi triển khai.
+   - Mở hồ sơ một loài chưa nhập dữ liệu: có dòng "Chưa có mã HS cho loài này." và "Chưa kiểm CITES cho loài này."
+   - Trong Studio, chọn một revision: form có phần "Mã HS theo dạng hàng", "CITES" và ô tên thương mại Nhật. Chỉ xem, không bấm lưu.
+   - Không chạy smoke, E2E hay script QA trên VPS: chúng tạo và xuất bản nội dung thử.
+
+Triển khai **không** kèm nội dung. Nạp bản nháp mã HS và CITES (`docs/content/trade-draft.json`) là quyết định riêng của chủ dự án, làm sau và không thuộc các bước trên.
+
+**Quay lại:** trả ảnh web học viên và Studio về digest cũ **trước**, rồi mới trả ảnh API. Không phục hồi DB: mã đã nhập, câu đã trả lời, điểm và lịch ôn vẫn nằm trong DB. Sau đó báo mọi người tải lại các trang đang mở.
+
+- API cũ không dựng được mục ôn mã HS nên bỏ qua chúng; "Thả lưới" vẫn mở với các mục khác.
+- Lượt "Đoán mã HS" đang mở dở có thể không chơi tiếp được, và câu trả lời lúc đó không vào tiến độ. Về Trang chủ mở bài khác.
+- Đừng sửa loài đã có mã HS hoặc CITES bằng bản cũ: bản lưu mới sẽ mất các dòng đó, và mất ảnh như trước đây. Bản nội dung trước đó vẫn còn trong Studio.
+
 ## Backup và phục hồi
 
 Script backup xuất SQL, manifest object và bytes kèm SHA-256, image refs. Secrets/config phải lưu riêng cùng snapshot, vì dump không chứa khóa S3 hay env. Phục hồi vào project/volume mới: khởi động db/storage; `psql` SQL vào DB trống trước khi chạy migration; chạy `node dist/objects.js restore` trong API image với `BACKUP_DIR` trỏ thư mục backup đã bind mount; migrate, bootstrap nếu cần, up API/web. So sánh item count/release, manifest SHA-256, đọc ảnh qua signed URL và chơi thử. Không mở bản backup ra internet.

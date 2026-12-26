@@ -70,14 +70,14 @@ const hs=await learner.ok('/learning/sessions',{mode:'hs'});assert.equal(hs.ques
 for(const q of hs.questions){const sample=pack.scenarios.find(s=>q.prompt.startsWith(s.title));const code=pack.tariffs.find(t=>t.id===sample.tariffId).code;const option=q.options.find(o=>sample.answerType==='insufficient'?o.label==='Chưa đủ thông tin':o.label===code);const submission={optionId:option.id};if(sample.answerType==='insufficient'){assert.equal((await learner.req(`/learning/sessions/${hs.id}/questions/${q.id}/attempts`,{key:randomUUID(),answer:submission})).status,400);submission.followUpId=q.followUps.find(o=>o.label===sample.followUps.find(f=>f.id===sample.missingFact).label).id;}const result=await learner.ok(`/learning/sessions/${hs.id}/questions/${q.id}/attempts`,{key:randomUUID(),answer:submission});assert.equal(result.correct,true);}
 pass('HS whole/fillet distinct codes and mandatory missing-fact follow-up');
 // Everything Home offers: a count opens a round of at least that size, a 0 is refused with a reason.
-const HIDDEN=/"(correct|correctOption|correctFollowUp|targetId|targetName|targetLabel|targets|pairs|decoys?|explanation|source|assetId|optionNames|reveal|trap)":/;
+const HIDDEN=/"(correct|correctOption|correctFollowUp|targetId|targetName|targetLabel|targets|pairs|decoys?|explanation|source|photoSource|assetId|optionNames|optionUses|reveal|trap)":/;
 async function checkPractice(client,viNames=[]){
  const {practice}=await client.ok('/catalog/overview');assert.equal(practice[0].group,null,'the whole deck comes first');
  let opened=0,refused=0;
  for(const scope of practice){
   const listening=Object.entries(scope.listening).map(([kind,l])=>[l.count,{mode:'listening',kind}]);
   const quiz=['mix','photo','name'].map(ask=>[scope.quiz[ask],{mode:'quiz',ask,timed:true}]);
-  for(const [count,body] of [[scope.flashcard,{mode:'flashcard',speciesCount:3}],[scope.match,{mode:'match',board:true}],...quiz,[scope.lookalike,{mode:'lookalike'}],[scope.hs,{mode:'hs'}],...listening]){
+  for(const [count,body] of [[scope.flashcard,{mode:'flashcard',speciesCount:3}],[scope.match,{mode:'match',board:true}],...quiz,[scope.lookalike,{mode:'lookalike'}],[scope.hs,{mode:'hs'}],[scope.codes,{mode:'hsform'}],...listening]){
    const at=JSON.stringify({group:scope.group,...body});
    const r=await client.req('/learning/sessions',{...body,...(scope.group?{group:scope.group}:{})});
    if(!count){assert.equal(r.status,400,at);assert.match(r.data.message,/chưa đủ/i,at);refused++;continue;}
@@ -120,14 +120,45 @@ const groupDeck=await publishGroupDeck({get:p=>admin.ok(p),post:(p,b)=>admin.ok(
 try{
  const {practice}=await learner.ok('/catalog/overview');
  assert.deepEqual(practice.map(p=>[p.group,p.species]),[[null,10],['fish',5],['crustacean',2],['mollusc',2]]);
- assert.deepEqual(practice[2],{group:'crustacean',species:2,flashcard:6,match:0,quiz:{mix:0,photo:0,name:0,mixPhotos:0},lookalike:0,hs:0,listening:practice[2].listening});
+ assert.deepEqual(practice[2],{group:'crustacean',species:2,flashcard:6,match:0,quiz:{mix:0,photo:0,name:0,mixPhotos:0},lookalike:0,hs:0,codes:0,listening:practice[2].listening});
  assert.deepEqual(practice[1].quiz,{mix:5,photo:3,name:5,mixPhotos:2});assert.equal(practice[1].lookalike,3);assert.equal(practice[1].hs,3);
+ assert.deepEqual(practice.map(p=>p.codes),[7,4,0,0]);
  pass('practice by group: the same check over four scopes',await checkPractice(learner,SPECIES.map(x=>x.vi)));
+// "Đoán mã HS": a right and a wrong answer. `timed` is ignored, and nothing tells the code before the answer.
+ const coded=await learner.ok('/learning/sessions',{mode:'hsform',timed:true});assert.equal(coded.questions.length,7);
+ assert.ok(!HIDDEN.test(JSON.stringify(coded.questions)),'the code stays on the server');
+ for(const [i,q] of coded.questions.entries()){
+  assert.equal(q.type,'code');assert.equal(q.quick.limitMs,null);assert.equal(q.goods.reviewed,false);
+  const labels=q.options.map(o=>o.label);assert.ok(labels.length>=3&&labels.length<=4);assert.equal(new Set(labels).size,labels.length);
+  const {hs6,source}=SPECIES.find(x=>x.vi===q.goods.vi).hsForms.find(f=>f.form===q.goods.form);
+  const right=q.options.find(o=>o.label===hs6),pick=i?right:q.options.find(o=>o.label!==hs6);
+  const r=await learner.ok(`/learning/sessions/${coded.id}/questions/${q.id}/attempts`,{key:randomUUID(),answer:{optionId:pick.id}});
+  assert.equal(r.correct,i>0);assert.equal(r.correctOption,right.id);assert.equal(r.source,source);assert.deepEqual(r.points,{base:i?10:0,speed:0});
+  assert.deepEqual(Object.keys(r.optionUses).sort(),q.options.map(o=>o.id).sort());assert.ok(r.explanation);
+ }
+ pass('HS codes by form: untimed round, no code before the answer, every option explained after it',{questions:coded.questions.length});
 }finally{await groupDeck.restore();}
 assert.equal((await learner.ok('/catalog/items?limit=1')).releaseId,original.id);
 const clone=await admin.ok(`/admin/revisions/${revisionId}/clone`,{});assert.notEqual(clone.id,revisionId);
 await admin.ok(`/admin/media/${photo.data.id}/revoke`,{});assert.equal((await admin.req(`/media/${photo.data.id}/url`)).status,404);
 pass('media revision clone and revocation stop new signed URLs');
+// Two saves of one revision at the same moment, on the real database: one new revision, one refusal.
+const raceId='qa-save-race-'+Date.now();
+const raceItem=note=>({externalId:raceId,sku:'QA',group:'QA',vi:'SKU lưu đồng thời',en:'Concurrent save SKU',ja:'',scientific:'',source:'Synthetic QA data, not customer material',identification:'',note,aliases:[],forms:[],pronunciation:{}});
+let [raceBase]=await admin.ok('/admin/items',{item:raceItem('gốc')});
+const RACES=5;
+for(let i=1;i<=RACES;i++){
+ const saves=await Promise.all(['a','b'].map(x=>admin.req('/admin/items',{item:raceItem(`lần ${i}${x}`),fromRevisionId:raceBase})));
+ const at=JSON.stringify(saves.map(r=>[r.status,r.data.message]));
+ assert.deepEqual(saves.map(r=>r.status).sort(),[201,409],at);
+ assert.equal(saves.find(r=>r.status===409).data.message,'Loài này đã có bản mới hơn. Mở bản mới nhất rồi sửa tiếp.',at);
+ const {id,unchanged}=saves.find(r=>r.status===201).data;assert.equal(unchanged,false);
+ const {revisions}=await admin.ok('/admin/overview?q='+raceId);
+ assert.deepEqual(revisions.map(r=>r.version).sort((x,y)=>x-y),Array.from({length:i+1},(_,n)=>n+1));
+ assert.equal(revisions.find(r=>r.version===i+1).id,id);
+ raceBase=id;
+}
+pass('two saves of one revision at the same moment: one new revision, one 409',{races:RACES});
 // Regression: a due HS case beyond the normal three must be rebuilt by its own ID.
 const tunaSearch=await admin.ok('/admin/overview?q=yellowfin-tuna');
 assert.ok(tunaSearch.revisionTotal>0);

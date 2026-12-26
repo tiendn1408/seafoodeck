@@ -95,7 +95,7 @@ Lịch sử và Thành tích ghi "Đố nhanh"; các lượt Đoán hình cũ v�
 
 Ô **"Học loài nào?"** ở Trang chủ có ba phần: "Để app chọn", "Cả nhóm" và "Từng loài".
 
-- **Cả nhóm:** cả sáu bài trong "Luyện nghiệp vụ" chỉ hỏi loài của nhóm đó. Đáp án sai có thể lấy từ nhóm khác khi nhóm thiếu loài; riêng Nghe chỉ dùng loài trong lượt. "Thả lưới" và Ôn tập không theo nhóm.
+- **Cả nhóm:** cả bảy bài trong "Luyện nghiệp vụ" chỉ hỏi loài của nhóm đó. Đáp án sai có thể lấy từ nhóm khác khi nhóm thiếu loài; riêng Nghe chỉ dùng loài trong lượt. "Thả lưới" và Ôn tập không theo nhóm.
 - **Từng loài:** chỉ có tác dụng với Ghép tên và Flashcard.
 - **Bài nào mở được và có mấy câu là do API đếm** từ bộ đang xuất bản, cho cả bộ và từng nhóm (`practice` trong `GET /api/v1/catalog/overview`). Bài không đủ dữ liệu ghi "Chưa mở" kèm lý do. Ví dụ nhóm có 2 loài chỉ mở Flashcard.
 - **Muốn có nhóm trong danh sách:** gắn nhóm cho loài trong Studio rồi xuất bản. Thêm loài, ảnh nhận diện, bản thu hay hồ sơ HS cũng vậy, Trang chủ tự đổi theo, không cần sửa code. Bộ chưa gắn nhóm nào thì không có phần "Cả nhóm".
@@ -128,6 +128,10 @@ Chỉ có ở tài khoản học viên và chỉ người đó thấy: người 
 ## Câu HS nhiều bước
 
 Hồ sơ HS có thể có 1 đến 3 bước dẫn trước bước chọn mã (ví dụ: tươi hay đông lạnh, đã nấu chín chưa, còn vỏ hay đã bóc). Màn học chỉ hiện bước đang làm: chọn một lựa chọn rồi bấm **"Nộp bước"**. Lựa chọn của bước là **cuối cùng**: nộp xong không đổi được (tải lại trang hay bấm lại cũng giữ lựa chọn đầu). Nộp xong bước nào thì bước đó hiện đúng/sai, đáp án đúng nếu chọn sai, và ghi chú **"Bẫy:"** nếu hồ sơ có; ghi chú bẫy chỉ hiện **sau khi nộp bước**, không bao giờ hiện trên đề. Nộp đủ các bước thì mới hiện các mã và nút "Nộp câu trả lời". Cả hồ sơ tính đúng chỉ khi mọi bước đúng và mã đúng; lời giải cuối liệt kê lại từng bước kèm ghi chú bẫy. Lựa chọn chưa nộp của bước được giữ trên máy như câu trả lời nháp, nhưng không tính là đã nộp. Hồ sơ không có bước dẫn chạy như trước. Trong dữ liệu hồ sơ, bước dẫn nằm ở khóa `guideSteps`; khóa `steps` của nội dung cũ (dạng khác) không được đọc.
+
+## Mã HS theo dạng hàng và CITES
+
+Cùng một loài, dạng hàng đổi thì mã HS đổi. Hồ sơ loài có bảng mã 6 số theo từng dạng hàng kèm nguồn, và cho biết loài có trong danh mục CITES hay không; chưa ai kiểm thì ghi "Chưa kiểm CITES cho loài này." Ô **"Đoán mã HS"** ở Trang chủ ra câu hỏi từ chính bảng đó: cho loài và dạng hàng, chọn mã, tối đa 10 câu, không tính giờ, trả lời xong thì chờ "Tiếp" để đọc giải thích. Nhập mã, CITES và nguồn trong form sửa loài ở Studio rồi xuất bản là có thêm câu, không cần sửa code. Bản có mã HS hoặc CITES chỉ duyệt được khi đã đánh dấu "Tôi đã đối chiếu mã HS và CITES với nguồn"; bản nháp trong bộ nội bộ luôn kèm nhãn "Nháp, chưa duyệt". Mã chỉ để học, không dùng khai báo hải quan.
 
 ## Nhập dữ liệu prototype
 

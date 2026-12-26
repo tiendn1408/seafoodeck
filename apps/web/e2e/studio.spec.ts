@@ -123,6 +123,130 @@ test('admin can preview CSV errors and publish/rollback a QA draft through the b
   }
 });
 
+test('a save keeps the photo; codes and CITES are approved only after the tick', async ({
+  page,
+  playwright,
+}) => {
+  const externalId = `qa-trade-${stamp}`;
+  const vi = `Cá QA mã HS ${stamp}`;
+  const admin = await apiSession(playwright, STUDIO, asOwner());
+  type Stored = {
+    id: string;
+    version: number;
+    status: string;
+    data: Record<string, unknown>;
+    media: { asset: { id: string } }[];
+  };
+  /** The revisions of the species, newest first. */
+  const stored = async () => {
+    const reply = await admin.get('/admin/overview?q=' + externalId);
+    expect(reply.status()).toBe(200);
+    const { revisions } = (await reply.json()) as { revisions: Stored[] };
+    return revisions.sort((a, b) => b.version - a.version);
+  };
+  try {
+    const created = await admin.post('/admin/items', {
+      item: {
+        externalId,
+        sku: 'QA',
+        group: 'QA',
+        vi,
+        en: 'QA trade fish',
+        ja: '',
+        scientific: 'Piscis probatus',
+        source: 'Internal synthetic QA only',
+        identification: '',
+        note: '',
+        aliases: [],
+        forms: [],
+        pronunciation: {},
+      },
+    });
+    expect(created.status()).toBe(201);
+    const [first] = (await created.json()) as string[];
+    const form = new FormData();
+    const bytes = readFileSync(
+      new URL('../../../test-fixtures/pilot-media/r101-v1.jpg', import.meta.url),
+    );
+    form.append('file', new File([bytes], 'r101-v1.jpg', { type: 'image/jpeg' }));
+    for (const [key, value] of Object.entries({
+      role: 'identification',
+      aiGenerated: 'false',
+      originalImageId: 'r101-v1.jpg',
+      source: 'Existing licensed fixture, internal pipeline QA only',
+      credit: 'QA test; see original fixture NOTICE',
+      rights: 'Internal test only; no publication approval',
+    }))
+      form.append(key, value);
+    const uploaded = await admin.upload(`/admin/revisions/${first}/media`, form);
+    expect(uploaded.status()).toBe(201);
+    const photoId = ((await uploaded.json()) as { id: string }).id;
+
+    await adminLogin(page);
+    await page.getByLabel('Tìm revision theo ID hoặc tên').fill(externalId);
+    await page.getByRole('button', { name: 'Tìm revision', exact: true }).click();
+    const picker = page.getByLabel('Chọn revision');
+    await picker.selectOption({ label: `${vi} · v1 · draft` });
+    const photo = page.locator('.pilot-admin-media img');
+    const photoLoads = async () => {
+      await expect(photo).toHaveCount(1);
+      await photo.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() => photo.evaluate((i) => (i as HTMLImageElement).naturalWidth))
+        .toBeGreaterThan(0);
+    };
+    await photoLoads();
+
+    await page.getByRole('button', { name: 'Thêm dạng hàng', exact: true }).click();
+    const row = page.getByRole('group', { name: 'Dòng 1', exact: true });
+    await row.getByLabel(/^Dạng hàng/).fill('Phi lê đông lạnh');
+    await row.getByLabel(/^Mã HS 6 số/).fill('0304.81');
+    await row.getByLabel(/^Nguồn/).fill('QA, 0304.81');
+    await page.getByLabel(/^Tình trạng CITES/).selectOption('listed');
+    await page.getByLabel(/^Phụ lục/).selectOption('II');
+    await page.getByLabel(/^Nguồn đối chiếu/).fill('QA CITES');
+    const save = page.getByRole('button', { name: 'Lưu revision nháp mới', exact: true });
+    const saved = page.locator('.save-note');
+    await save.click();
+    await expect(saved).toHaveText('Đã lưu.');
+    await expect(picker.locator('option:checked')).toHaveText(`${vi} · v2 · draft`);
+    await photoLoads();
+    const [second, ...older] = await stored();
+    expect(older.map((r) => r.id)).toEqual([first]);
+    expect(second.version).toBe(2);
+    expect(second.media.map((m) => m.asset.id)).toEqual([photoId]);
+    expect(second.data).toMatchObject({
+      hsForms: [{ form: 'Phi lê đông lạnh', hs6: '0304.81', source: 'QA, 0304.81' }],
+      cites: { status: 'listed', appendix: 'II', source: 'QA CITES' },
+    });
+    await save.click();
+    await expect(saved).toHaveText('Không có gì thay đổi.');
+    expect(await stored()).toHaveLength(2);
+
+    const reviewed = page.locator('.review-note');
+    await page.getByRole('button', { name: 'Gửi duyệt', exact: true }).click();
+    await expect(reviewed).toHaveText('Đã gửi duyệt.');
+    const listed = page.locator('.trade-approval');
+    await expect(listed).toContainText('Phi lê đông lạnh: 0304.81');
+    await expect(listed).toContainText('CITES: Có trong danh mục, Phụ lục II');
+    const approve = page.getByRole('button', { name: 'Duyệt nội dung', exact: true });
+    await expect(approve).toBeDisabled();
+    // The server asks for it too, whatever page sends the approval.
+    const refused = await admin.post(`/admin/revisions/${second.id}/approve`, {});
+    expect(refused.status()).toBe(400);
+    expect((await refused.json()).message).toBe(
+      'Cần xác nhận đã đối chiếu mã HS và CITES với nguồn.',
+    );
+    await page.getByLabel('Tôi đã đối chiếu mã HS và CITES với nguồn').check();
+    await approve.click();
+    await expect(reviewed).toHaveText('Đã duyệt nội dung.');
+    await expect(picker.locator('option:checked')).toHaveText(`${vi} · v2 · approved`);
+    expect((await stored())[0].status).toBe('approved');
+  } finally {
+    await admin.dispose();
+  }
+});
+
 /** The admin's Users screen filtered to one username (the local DB holds hundreds of QA users). */
 async function findUser(page: Page, username: string) {
   if (!/#admin\/users$/.test(page.url())) await page.goto('/#admin/users');
