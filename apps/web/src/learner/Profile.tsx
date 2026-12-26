@@ -84,9 +84,7 @@ export function Profile({
                 {item.hsForms && <p className="trade-none">Chưa có mã HS cho loài này.</p>}
               </>
             )}
-            <p className="profile-meta">
-              {item.group} · {item.sku}
-            </p>
+            <p className="profile-meta">{[item.group, item.sku].filter(Boolean).join(' · ')}</p>
             {item.cites !== undefined && (
               <CitesFacts cites={item.cites} reviewed={item.tradeReviewed} />
             )}

@@ -76,6 +76,12 @@ describe('Profile study actions', () => {
       revisionId: profileItem.revisionId,
     });
   });
+  it('leaves out the separator when a species has no SKU', async () => {
+    serve({ ...profileItem, sku: '' });
+    const host = mount(<Profile id="x" internal={false} canStudy onStart={async () => {}} />);
+    await tick();
+    expect(host.querySelector('.profile-meta')!.textContent).toBe('Nhuyễn thể hai mảnh vỏ');
+  });
   it('hides the study actions when the viewer cannot study', async () => {
     const onStart = vi.fn(async () => {});
     const host = mount(<Profile id="x" internal={false} canStudy={false} onStart={onStart} />);
