@@ -1,7 +1,9 @@
 import type { CSSProperties, ReactNode } from 'react';
+import type { CatalogItem } from '../pilot/api';
 import { SignedImage } from '../pilot/Media';
 import { groupTone } from './groups';
 import { MissingPhoto } from './MissingPhoto';
+import { CitesTag, DraftNote, isListed } from './TradeFacts';
 import './species-card.css';
 
 export type SpeciesCardItem = {
@@ -10,7 +12,7 @@ export type SpeciesCardItem = {
   scientific: string;
   taxonomicGroup: string | null | undefined;
   imageId: string | null;
-};
+} & Pick<CatalogItem, 'cites' | 'tradeReviewed'>;
 
 /**
  * A species as a card: photo shown whole (object-fit: contain), Vietnamese name, italic
@@ -36,6 +38,7 @@ export function SpeciesCard({
   aside?: ReactNode;
 }) {
   const tone = groupTone(item.taxonomicGroup);
+  const group = <span className="species-card-tag">{tone.label}</span>;
   return (
     <article
       className={`species-card species-card--${variant}`}
@@ -52,7 +55,17 @@ export function SpeciesCard({
         {item.imageId ? <SignedImage id={item.imageId} thumbnail /> : <MissingPhoto />}
       </div>
       <div className="species-card-copy">
-        <span className="species-card-tag">{tone.label}</span>
+        {isListed(item) ? (
+          <>
+            <span className="species-card-tags">
+              {group}
+              <CitesTag item={item} />
+            </span>
+            <DraftNote reviewed={item.tradeReviewed} />
+          </>
+        ) : (
+          group
+        )}
         <a className="species-card-name" href={href}>
           {item.vi}
         </a>

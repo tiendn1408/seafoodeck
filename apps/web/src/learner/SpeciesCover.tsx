@@ -3,6 +3,7 @@ import { MediaCredit, SignedImage } from '../pilot/Media';
 import type { CatalogItem } from '../pilot/api';
 import { groupTone } from './groups';
 import { MissingPhoto } from './MissingPhoto';
+import { CitesTag, DraftNote, isListed } from './TradeFacts';
 import './cover.css';
 
 export type CoverMode = 'profile' | 'flashcard' | 'image';
@@ -41,6 +42,7 @@ function Row({ code, label, children }: { code: string; label: string; children:
  *   whose species could not be resolved to a full catalogue entry).
  * - `reveal.vi=false` hides the Vietnamese name and all that could give it away (group, family,
  *   credit) but shows the photo: a flashcard front that asks for the species.
+ * - The CITES appendix is on a profile only: a question must not hint at its species.
  * - `photo={null}` leaves the photo frame out.
  * - `photo` / `credit` replace the catalogue photo and its credit: a study question shows its
  *   own signed image, credited from the answer. The credit is hidden while masked.
@@ -114,6 +116,12 @@ export function SpeciesCover({
         {!masked && (
           <p className="cover-tags">
             <span className="cover-group">{tone.label}</span>
+            {mode === 'profile' && isListed(item) && (
+              <>
+                <CitesTag item={item} />
+                <DraftNote reviewed={item.tradeReviewed} />
+              </>
+            )}
             {family && <span className="cover-family">{family}</span>}
           </p>
         )}

@@ -6,6 +6,7 @@ import { MachineVoice } from '../pilot/MachineVoice';
 import type { VoiceKind } from '../pilot/speechVoice';
 import { ErrorNote } from './ErrorNote';
 import { SpeciesCover } from './SpeciesCover';
+import { CitesFacts, HsTable } from './TradeFacts';
 import './profile.css';
 
 const languages: Record<string, { code: string; label: string }> = {
@@ -18,8 +19,8 @@ const langAttr: Record<string, string> = { vi: 'vi', en: 'en', ja: 'ja', scienti
 
 /**
  * Species profile: the "Ấn bản loài" cover on deep water, then a cold ice sheet with the
- * identification notes, reference product forms and, per name, its reading guide, audio
- * status and source.
+ * identification notes, HS codes by product form (or the reference forms), the CITES record and,
+ * per name, its reading guide, audio status and source.
  */
 export function Profile({
   id,
@@ -66,19 +67,29 @@ export function Profile({
             {item.note && <p className="profile-note">{item.note}</p>}
           </div>
           <div>
-            <h2>Dạng hàng tham khảo</h2>
-            {item.forms.length ? (
-              <ul className="profile-forms">
-                {item.forms.map((f) => (
-                  <li key={f}>{f}</li>
-                ))}
-              </ul>
+            {item.hsForms?.length ? (
+              <HsTable rows={item.hsForms} reviewed={item.tradeReviewed} />
             ) : (
-              <p className="profile-prose">Chưa có dữ liệu quy cách.</p>
+              <>
+                <h2>Dạng hàng tham khảo</h2>
+                {item.forms.length ? (
+                  <ul className="profile-forms">
+                    {item.forms.map((f) => (
+                      <li key={f}>{f}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="profile-prose">Chưa có dữ liệu quy cách.</p>
+                )}
+                {item.hsForms && <p className="trade-none">Chưa có mã HS cho loài này.</p>}
+              </>
             )}
             <p className="profile-meta">
               {item.group} · {item.sku}
             </p>
+            {item.cites !== undefined && (
+              <CitesFacts cites={item.cites} reviewed={item.tradeReviewed} />
+            )}
           </div>
         </section>
         <section className="profile-names" aria-labelledby="profile-names">

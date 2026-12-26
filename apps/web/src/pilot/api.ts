@@ -9,6 +9,21 @@ export interface AuthView {
   /** `GET /auth/me`: self-service signup and password reset by email are open. */
   signupEnabled?: boolean;
 }
+/** An HS code of a species in one product form, like 0304.87. */
+export interface HsForm {
+  form: string;
+  hs6: string;
+  source: string;
+}
+export interface Cites {
+  status: 'listed' | 'not_listed';
+  /** Only when listed. */
+  appendix?: 'I' | 'II' | 'III';
+  source: string;
+  /** A plain day, YYYY-MM-DD. */
+  checkedAt: string;
+  note?: string;
+}
 export interface CatalogItem {
   revisionId: string;
   externalId: string;
@@ -25,6 +40,12 @@ export interface CatalogItem {
   enAliases?: string[];
   jaKanji?: string | null;
   jaTrade?: string | null;
+  /** Here and below: absent from an older API. */
+  hsForms?: HsForm[];
+  /** Null: nobody has checked this species, which is not the same as not listed. */
+  cites?: Cites | null;
+  /** False: the codes and the CITES record come from an unapproved revision. */
+  tradeReviewed?: boolean;
 }
 /** What each game would hold now, counted by the server; 0 means a start is refused. */
 export interface Scope {

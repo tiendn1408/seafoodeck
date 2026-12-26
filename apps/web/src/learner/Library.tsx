@@ -50,6 +50,8 @@ function Entry({
           scientific: nameOf(item, 'scientific'),
           taxonomicGroup: item.taxonomicGroup,
           imageId: coverPhoto(item)?.id ?? null,
+          cites: item.cites,
+          tradeReviewed: item.tradeReviewed,
         }}
         sub={<Names item={item} />}
         aside={level === null ? undefined : <MasteryScales level={level} />}
