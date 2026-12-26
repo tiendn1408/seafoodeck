@@ -2,6 +2,7 @@ import type { Ref } from 'react';
 import { CircleCheck, Flag } from 'lucide-react';
 import type { ApiQuestion, BoardView } from '../../../pilot/api';
 import { SheetNext } from '../quick/SheetNext';
+import { SheetText } from '../quick/SheetText';
 import { firstTries, KINDS, missedPairs } from './board';
 
 /** How the board went: species right at the first pick, then the missed ones with their names. */
@@ -9,7 +10,7 @@ function Outcome({ q, board, title }: { q: ApiQuestion; board: BoardView; title:
   const missed = missedPairs(q);
   const Icon = missed.length ? Flag : CircleCheck;
   return (
-    <div className="quick-sheet-text">
+    <SheetText>
       <p className="quick-sheet-head">
         <Icon size={24} aria-hidden="true" />
         <strong>
@@ -25,7 +26,7 @@ function Outcome({ q, board, title }: { q: ApiQuestion; board: BoardView; title:
           ))}
         </ul>
       )}
-    </div>
+    </SheetText>
   );
 }
 

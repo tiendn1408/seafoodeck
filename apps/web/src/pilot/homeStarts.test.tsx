@@ -42,7 +42,7 @@ const overview = {
   practice: [scope(null), scope('fish')],
 };
 const review = { kind: 'review', targets: [{ targetId: 'i1', skill: 'en' }] };
-let cast: object, status: number, message: string, role: string;
+let cast: object, status: number, message: string, role: string, active: string | null;
 let bodies: Record<string, unknown>[];
 let scrolls: { el: Element; how: ScrollIntoViewOptions }[];
 let reduced: boolean;
@@ -53,7 +53,7 @@ beforeEach(() => {
   sessionStorage.clear();
   location.hash = '#home';
   [cast, status, message, role] = [review, 400, 'Nhóm này không còn đủ loài.', 'student'];
-  [bodies, scrolls, reduced] = [[], [], false];
+  [bodies, scrolls, reduced, active] = [[], [], false, null];
   vi.stubGlobal('scrollTo', vi.fn());
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: reduced && query.includes('reduced-motion'),
@@ -87,7 +87,7 @@ beforeEach(() => {
           cast,
           due: 0,
           skills: [],
-          activeSessionId: null,
+          activeSessionId: active,
         });
       if (path === '/learning/sessions') {
         bodies.push(JSON.parse(String(init!.body)));
@@ -146,6 +146,16 @@ it.each([
     expect(scrolls.at(-1)!.el === note).toBe(true);
     expect(scrolls.at(-1)!.how.behavior).toBe('smooth');
   }
+});
+
+it('"Tiếp tục phiên học" that fails: the note comes into view and takes the focus', async () => {
+  active = 's1';
+  const host = await app();
+  await click(button(host, 'Tiếp tục phiên học'));
+  await tick();
+  const note = host.querySelector('.home-stage > .pilot-error')!;
+  expect(document.activeElement === note).toBe(true);
+  expect(scrolls.map((s) => s.el === note)).toEqual([true]);
 });
 
 it('jumps to the note without motion when motion is reduced', async () => {

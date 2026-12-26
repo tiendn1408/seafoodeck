@@ -6,6 +6,7 @@ import { playSfx } from '../../sound/sfx';
 import { CODE_NOTICE } from './AskedGoods';
 import { optionLang, resultNote, speciesBeside } from './quickRound';
 import { SheetNext } from './SheetNext';
+import { SheetText } from './SheetText';
 
 /**
  * The result of a quick question, fixed above the tab bar. The live region stays mounted (empty)
@@ -60,7 +61,7 @@ export function FeedbackSheet({
     <div className="quick-sheet" role="status" ref={ref}>
       {tone && Icon && (
         <div className="quick-sheet-card" data-tone={tone}>
-          <div className="quick-sheet-text">
+          <SheetText>
             <p className="quick-sheet-head">
               <Icon size={24} aria-hidden="true" />
               <strong>
@@ -80,7 +81,7 @@ export function FeedbackSheet({
             {/* Only when the round waits: 1 to 3 seconds are too short to read it. */}
             {waits && note && <p className="quick-sheet-note">{note}</p>}
             {waits && q.type === 'code' && <p className="quick-sheet-note">{CODE_NOTICE}</p>}
-          </div>
+          </SheetText>
           {waits && <SheetNext onNext={onNext} />}
         </div>
       )}

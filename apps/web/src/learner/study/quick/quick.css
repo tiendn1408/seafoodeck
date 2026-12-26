@@ -445,6 +445,10 @@
   overflow-y: auto;
   overflow-wrap: anywhere;
 }
+/* Inside, as the card would clip it. */
+.quick-sheet-text:focus-visible {
+  outline-offset: -2px;
+}
 .quick-sheet-text p {
   margin: 0;
 }

@@ -242,6 +242,7 @@ export default function PilotApp() {
     try {
       opened(await api<Game>(`/learning/sessions/${sessionId}`));
     } catch (e) {
+      bringNote.current = shown.current === 'home';
       setError((e as Error).message);
     } finally {
       setPending(false);
