@@ -140,6 +140,17 @@ describe('ManagerLearnerDetail', () => {
     expect(host.textContent).not.toMatch(/7 ngày gần nhất|điểm/);
   });
 
+  it('names an HS code in the review list by its species and code', async () => {
+    const code = { ...review.due[0], targetId: 'i1/hs/0304.87', label: 'Loài 1 · 0304.87' };
+    routes['GET /manager/learners/lan/review'] = () =>
+      json({ due: [{ ...code, skill: 'hs' }], scheduled: [] });
+    const host = await open();
+    expect(host.querySelector('.review-list')!.textContent).toContain('Loài 1');
+    expect(host.querySelector('.review-skill-name')!.textContent).toBe(
+      'HS theo dạng hàng · 0304.87',
+    );
+  });
+
   it('only reads /manager/learners/<id>... and the catalogue: no /me, no writes', async () => {
     await open();
     expect(calls.every((c) => c.startsWith('GET '))).toBe(true);

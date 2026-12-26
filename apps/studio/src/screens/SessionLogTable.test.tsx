@@ -62,6 +62,10 @@ describe('formatDuration', () => {
 });
 
 describe('SessionLogTable', () => {
+  it('names a round of codes', async () => {
+    const { host } = await open(() => json({ sessions: [row({ mode: 'hsform' })] }));
+    expect(host.querySelector('tbody th')!.textContent).toBe('Đoán mã HS');
+  });
   it('renders a completed row in Vietnam time with duration and counts', async () => {
     const { host } = await open(() => json({ sessions: [row()] }));
     const text = host.textContent!;

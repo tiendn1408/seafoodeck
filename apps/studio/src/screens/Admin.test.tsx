@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { Admin } from './Admin';
-import { field, mount, setValue, unmountAll } from '@web/learner/testDom';
+import { button, click, field, mount, setValue, unmountAll } from '@web/learner/testDom';
 
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status }));
@@ -57,4 +57,274 @@ it('marks the release learners are served in the release history', async () => {
     'aaaaaaaa · Nội bộ · 1 mục',
     'bbbbbbbb · Nội bộ · 1 mục · Hiện hành',
   ]);
+});
+
+describe('editing a species', () => {
+  const row = { form: 'Phi lê đông lạnh', hs6: '0304.87', source: 'HS 2022, 0304.87' };
+  const cites = { status: 'listed', appendix: 'II', source: 'Species+', checkedAt: '2026-12-05' };
+  const tuna = {
+    externalId: 'yellowfin',
+    vi: 'Cá ngừ vây vàng',
+    en: 'Yellowfin tuna',
+    ja: 'キハダ',
+    scientific: 'Thunnus albacares',
+    pronunciation: { en: 'x', ja: 'kihada' },
+    unknownKey: { kept: true },
+  };
+  const revision = (id: string, version: number, status: string, data: object) => ({
+    id,
+    version,
+    status,
+    data,
+    names: [],
+    media: [],
+  });
+  type Rev = ReturnType<typeof revision>;
+  let revisions: Rev[];
+  let scenarios: object[];
+  let sent: { path: string; body: Record<string, unknown> }[];
+  let post: (path: string, body: Record<string, unknown>) => Promise<Response>;
+  let load: (query: string) => Promise<Response>;
+  beforeEach(() => {
+    revisions = [
+      revision('r2', 2, 'draft', tuna),
+      revision('c1', 1, 'review', { ...tuna, externalId: 'cod', vi: 'Cá tuyết', hsForms: [row] }),
+    ];
+    scenarios = [];
+    sent = [];
+    post = () => json({ id: 'r3', unchanged: false, dropped: [] }, 201);
+    load = () => json({ ...overview, revisions, scenarios });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        const path = String(url).replace('/api/v1', '');
+        if (!init?.method || init.method === 'GET')
+          return load(decodeURIComponent(path.split('q=')[1] ?? ''));
+        const body = JSON.parse(String(init.body));
+        sent.push({ path, body });
+        return post(path, body);
+      }),
+    );
+  });
+  const select = (host: HTMLElement) =>
+    [...host.querySelectorAll('label')]
+      .find((l) => l.textContent?.startsWith('Chọn revision'))!
+      .querySelector('select')!;
+  function pick(el: HTMLSelectElement, value: string) {
+    act(() => {
+      el.value = value;
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  }
+  async function open(id = 'r2') {
+    const host = mount(<Admin />);
+    await tick();
+    pick(select(host), id);
+    return host;
+  }
+  const saveButton = (host: HTMLElement) => button(host, 'Lưu revision nháp mới');
+  async function save(host: HTMLElement) {
+    await click(saveButton(host));
+    await tick();
+  }
+  const note = (host: HTMLElement) => host.querySelector('.save-note')?.textContent ?? '';
+
+  it('saves on the open revision, leaves the rest of the data alone and opens the new one', async () => {
+    const host = await open();
+    setValue(field(host, 'Tên thương mại Nhật'), ' キハダマグロ ');
+    post = (_, body) => {
+      revisions = [revision('r3', 3, 'draft', body.item as object), ...revisions];
+      return json({ id: 'r3', unchanged: false, dropped: [] }, 201);
+    };
+    await save(host);
+    expect(sent).toEqual([
+      {
+        path: '/admin/items',
+        body: { item: { ...tuna, jaTrade: 'キハダマグロ' }, fromRevisionId: 'r2' },
+      },
+    ]);
+    expect(select(host).value).toBe('r3');
+    expect(field(host, 'Tên thương mại Nhật').value).toBe('キハダマグロ');
+    expect(note(host)).toBe('Đã lưu.');
+    // The next save goes on from there.
+    await save(host);
+    expect(sent[1].body.fromRevisionId).toBe('r3');
+  });
+
+  it('sends one request however often the button is clicked', async () => {
+    const host = await open();
+    let answer!: (r: Response) => void;
+    post = () => new Promise((done) => (answer = done));
+    const b = saveButton(host);
+    act(() => {
+      b.click();
+      b.click();
+    });
+    act(() => b.click());
+    expect(sent).toHaveLength(1);
+    expect(b.disabled).toBe(true);
+    answer(new Response(JSON.stringify({ id: 'r2', unchanged: true, dropped: [] })));
+    await tick();
+    expect(note(host)).toBe('Không có gì thay đổi.');
+    expect(select(host).value).toBe('r2');
+    expect(saveButton(host).disabled).toBe(false);
+  });
+
+  it('keeps what is typed while the save is on its way', async () => {
+    const host = await open();
+    let answer!: (r: Response) => void;
+    post = () => new Promise((done) => (answer = done));
+    act(() => saveButton(host).click());
+    setValue(field(host, 'Tên Anh'), 'Yellowfin');
+    answer(new Response(JSON.stringify({ id: 'r3', unchanged: false, dropped: [] })));
+    await tick();
+    expect(select(host).value).toBe('r3');
+    expect(field(host, 'Tên Anh').value).toBe('Yellowfin');
+  });
+
+  it.each([
+    ['the list cannot be loaded again', () => json({ message: 'Hỏng.' }, 500)],
+    ['the search no longer finds it', () => json({ ...overview, revisions: [] })],
+  ])('shows the new revision when %s', async (_, answer) => {
+    const host = await open();
+    setValue(field(host, 'Tên Việt'), 'Cá mới');
+    load = answer;
+    await save(host);
+    expect(select(host).value).toBe('r3');
+    expect(select(host).selectedOptions[0].textContent).toBe('Cá mới · v3 · draft');
+    expect(field(host, 'Tên Việt').value).toBe('Cá mới');
+    expect(note(host)).toContain('Đã lưu.');
+  });
+
+  it('says in plain words what was dropped, once each, and why', async () => {
+    const host = await open();
+    setValue(field(host, 'Tên Nhật'), 'キハダマグロ');
+    setValue(field(host, 'Hướng dẫn đọc Anh'), '');
+    post = () =>
+      json({
+        id: 'r3',
+        unchanged: false,
+        dropped: [
+          { kind: 'audio', nameKind: 'ja' },
+          { kind: 'audio', nameKind: 'en' },
+          { kind: 'photo', nameKind: null },
+          { kind: 'photo', nameKind: null },
+        ],
+      });
+    await save(host);
+    expect([...host.querySelectorAll('.save-note p')].map((p) => p.textContent)).toEqual([
+      'Đã lưu.',
+      'Đã bỏ bản thu tiếng Nhật vì tên đổi. Tải bản thu mới nếu cần.',
+      'Đã bỏ bản thu tiếng Anh vì ô hướng dẫn đọc đang trống. Điền ô đó rồi tải bản thu mới nếu cần.',
+      'Đã bỏ ảnh nhận diện vì tên khoa học đổi. Tải ảnh mới nếu cần.',
+    ]);
+  });
+
+  it('says that copied HS cases need approval again, only for a species that has some', async () => {
+    const again = 'Hồ sơ HS của loài này cần duyệt lại.';
+    scenarios = [{ id: 's1', revisionId: 'c1', status: 'approved', data: {}, tariffId: null }];
+    const host = await open('c1');
+    await save(host);
+    expect(note(host)).toContain(again);
+    pick(select(host), 'r2');
+    expect(note(host)).toBe('');
+    await save(host);
+    expect(note(host)).not.toContain(again);
+  });
+
+  it('shows a refusal as it comes and keeps what was typed', async () => {
+    const host = await open();
+    const newer = 'Loài này đã có bản mới hơn. Mở bản mới nhất rồi sửa tiếp.';
+    setValue(field(host, 'Tên Anh'), 'Yellowfin');
+    post = () => {
+      revisions = [revision('r3', 3, 'draft', tuna), ...revisions];
+      return json({ message: newer }, 409);
+    };
+    await save(host);
+    expect(host.querySelector('[role="alert"]')!.textContent).toBe(newer);
+    expect(select(host).value).toBe('r2');
+    expect(field(host, 'Tên Anh').value).toBe('Yellowfin');
+    // The newer one can be opened.
+    expect([...select(host).options].map((o) => o.value)).toContain('r3');
+  });
+
+  it('refuses with the row number on screen: blank rows are gone, half-filled ones stay', async () => {
+    const host = await open();
+    await click(button(host, 'Thêm dạng hàng'));
+    await click(button(host, 'Thêm dạng hàng'));
+    const forms = () =>
+      [...host.querySelectorAll<HTMLInputElement>('.trade-row input')].filter((i) =>
+        i.getAttribute('list'),
+      );
+    setValue(forms()[1], 'Tươi');
+    const message = 'Mã HS theo dạng hàng không hợp lệ: dòng 1 cần mã 6 số viết như 0304.87.';
+    post = () => json({ message }, 400);
+    await save(host);
+    expect((sent[0].body.item as { hsForms: unknown }).hsForms).toEqual([
+      { form: 'Tươi', hs6: '', source: '' },
+    ]);
+    expect(host.querySelector('[role="alert"]')!.textContent).toBe(message);
+    expect(forms().map((i) => i.value)).toEqual(['Tươi']);
+  });
+
+  it('shows each editable value once', async () => {
+    revisions = [revision('r2', 2, 'draft', { ...tuna, jaTrade: 'キハダマグロ' })];
+    const host = await open();
+    expect(field(host, 'Tên thương mại Nhật').value).toBe('キハダマグロ');
+    expect(host.querySelector('.pilot-extra-fields')).toBeNull();
+  });
+
+  describe('approval', () => {
+    const CONFIRM = 'Tôi đã đối chiếu mã HS và CITES với nguồn';
+    const approve = (host: HTMLElement) => button(host, 'Duyệt nội dung');
+    const tradeOf = (host: HTMLElement) => host.querySelector('.trade-approval');
+    beforeEach(() => {
+      revisions = [
+        revision('a', 1, 'review', { ...tuna, hsForms: [row], cites }),
+        revision('b', 1, 'review', { ...tuna, hsForms: [], cites }),
+        revision('n', 1, 'review', tuna),
+        revision('d', 1, 'draft', { ...tuna, hsForms: [row] }),
+      ];
+    });
+    it('of codes and CITES lists them and needs the tick', async () => {
+      const host = await open('a');
+      const text = tradeOf(host)!.textContent!;
+      for (const part of [row.form, row.hs6, row.source, 'Phụ lục II', 'Species+', '5/12/2026'])
+        expect(text).toContain(part);
+      expect(approve(host).disabled).toBe(true);
+      await click(field(host, CONFIRM));
+      expect(approve(host).disabled).toBe(false);
+      await click(approve(host));
+      expect(sent).toEqual([
+        { path: '/admin/revisions/a/approve', body: { tradeConfirmed: true } },
+      ]);
+    });
+    it('lists what is stored, not what is being typed', async () => {
+      const host = await open('a');
+      const code = host.querySelector<HTMLInputElement>('.trade-row input[autocomplete]')!;
+      setValue(code, '0303.42');
+      expect(tradeOf(host)!.textContent).toContain('0304.87');
+      expect(tradeOf(host)!.textContent).not.toContain('0303.42');
+    });
+    it('forgets the tick when another revision is opened', async () => {
+      const host = await open('a');
+      await click(field(host, CONFIRM));
+      pick(select(host), 'b');
+      expect(field(host, CONFIRM).checked).toBe(false);
+      await click(field(host, CONFIRM));
+      pick(select(host), 'a');
+      expect(field(host, CONFIRM).checked).toBe(false);
+    });
+    it('without trade data stays as it was', async () => {
+      const host = await open('n');
+      expect(tradeOf(host)).toBeNull();
+      await click(approve(host));
+      expect(sent).toEqual([{ path: '/admin/revisions/n/approve', body: {} }]);
+    });
+    it('is not asked for before the revision is sent for review', async () => {
+      const host = await open('d');
+      expect(tradeOf(host)).toBeNull();
+      expect(approve(host).disabled).toBe(true);
+    });
+  });
 });

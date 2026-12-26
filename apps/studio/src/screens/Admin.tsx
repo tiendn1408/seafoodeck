@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { extraRows } from './itemExtras';
-import { api, type CatalogItem } from '@web/pilot/api';
+import { api, ApiError, type CatalogItem } from '@web/pilot/api';
 import { SignedImage, Pronunciation } from '@web/pilot/Media';
 import { HsAdmin, type AdminTariff } from './HsAdmin';
+import { TradeApproval } from './TradeApproval';
+import { TradeFields } from './TradeFields';
+import { saveReport, settleTrade, tradeForms, type SavedItem } from './trade';
 import './admin.css';
 interface Revision {
   id: string;
@@ -30,11 +33,21 @@ interface Overview {
   releases: { id: string; internal: boolean; current: boolean; items: { revisionId: string }[] }[];
   scenarios: {
     id: string;
+    revisionId: string;
     status: string;
     data: Record<string, unknown>;
     tariffId: string | null;
   }[];
   audit: { id: string; action: string; at: string; targetId: string }[];
+}
+/** The overview for a query, always with the revision on screen, which the query may not find. */
+async function fetchOverview(query: string, open?: Revision): Promise<Overview> {
+  const read = (q: string) => api<Overview>('/admin/overview?q=' + encodeURIComponent(q));
+  const found = await read(query);
+  if (!open || found.revisions.some((r) => r.id === open.id)) return found;
+  const own = await read(String(open.data.externalId)).catch(() => null);
+  const fresh = own?.revisions.find((r) => r.id === open.id) ?? open;
+  return { ...found, revisions: [fresh, ...found.revisions] };
 }
 export function Admin() {
   const [data, setData] = useState<Overview | null>(null),
@@ -49,23 +62,32 @@ export function Admin() {
     [selected, setSelected] = useState(''),
     [edit, setEdit] = useState(''),
     [busy, setBusy] = useState(false),
-    [checked, setChecked] = useState<string[]>([]);
+    [checked, setChecked] = useState<string[]>([]),
+    [saveError, setSaveError] = useState(''),
+    [saveNote, setSaveNote] = useState<string[]>([]);
+  const saving = useRef(false);
   const load = useCallback(
-    (query: string) =>
-      api<Overview>('/admin/overview?q=' + encodeURIComponent(query))
+    (query: string, open?: Revision) =>
+      fetchOverview(query, open)
         .then(setData)
         .catch((e) => setError(e.message)),
     [],
   );
+  const revision = data?.revisions.find((r) => r.id === selected);
   // Later refreshes use the search box as it stands; the first load has no query yet.
-  const refresh = () => load(revisionQuery);
+  const refresh = (open = revision) => load(revisionQuery, open);
   useEffect(() => {
     void load('');
   }, [load]);
-  async function act(path: string, body: unknown = {}) {
-    setBusy(true);
+  function clearMessages() {
     setError('');
     setMessage('');
+    setSaveError('');
+    setSaveNote([]);
+  }
+  async function act(path: string, body: unknown = {}) {
+    setBusy(true);
+    clearMessages();
     try {
       await api(path, body);
       setMessage('Đã lưu.');
@@ -76,8 +98,53 @@ export function Admin() {
       setBusy(false);
     }
   }
-  const revision = data?.revisions.find((r) => r.id === selected);
+  async function save(from: Revision) {
+    // A second click can come before the button is disabled, and the API refuses a repeat.
+    if (saving.current) return;
+    saving.current = true;
+    setBusy(true);
+    clearMessages();
+    const item = settleTrade(JSON.parse(edit), from.data);
+    // On screen too, so that a row number in the answer is the one the editor sees.
+    setEdit(JSON.stringify(item));
+    try {
+      const saved = await api<SavedItem>('/admin/items', { item, fromRevisionId: from.id });
+      const hasCases = !!data?.scenarios.some((s) => s.revisionId === from.id);
+      setSaveNote(saveReport(saved, item, from.data, hasCases));
+      let open = from;
+      if (!saved.unchanged) {
+        const gone = (a: Revision['media'][number]['asset']) =>
+          saved.dropped.some((d) =>
+            d.kind === 'photo'
+              ? a.role === 'identification'
+              : a.role === 'pronunciation' && a.nameKind === d.nameKind,
+          );
+        // Stands in until the list is loaded again, or if it cannot be.
+        const next: Revision = {
+          ...from,
+          id: saved.id,
+          version: from.version + 1,
+          status: 'draft',
+          data: item,
+          media: from.media.filter((m) => !gone(m.asset)),
+        };
+        open = next;
+        setData((d) => d && { ...d, revisions: [next, ...d.revisions] });
+        setSelected(next.id);
+      }
+      await refresh(open);
+    } catch (e) {
+      setSaveError((e as Error).message);
+      // Someone saved a newer revision: list it, so that it can be opened.
+      if (e instanceof ApiError && e.status === 409)
+        await fetchOverview(revisionQuery, from).then(setData, () => {});
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
+  }
   const extras = extraRows(revision?.data);
+  const forms = useMemo(() => tradeForms((data?.revisions ?? []).map((r) => r.data)), [data]);
   return (
     <div className="pilot-admin">
       <h1>Biên tập và xuất bản</h1>
@@ -191,7 +258,7 @@ export function Admin() {
             event.preventDefault();
             setSelected('');
             setBusy(true);
-            void refresh().finally(() => setBusy(false));
+            void load(revisionQuery).finally(() => setBusy(false));
           }}
         >
           <label>
@@ -216,7 +283,10 @@ export function Admin() {
           Chọn revision
           <select
             value={selected}
+            disabled={busy}
             onChange={(e) => {
+              setSaveError('');
+              setSaveNote([]);
               setSelected(e.target.value);
               const r = data?.revisions.find((r) => r.id === e.target.value);
               setEdit(r ? JSON.stringify(r.data, null, 2) : '');
@@ -314,6 +384,11 @@ export function Admin() {
                 </label>
               ))}
             </div>
+            <TradeFields
+              data={JSON.parse(edit || '{}')}
+              forms={forms}
+              onChange={(next) => setEdit(JSON.stringify(next))}
+            />
             {extras.length > 0 && (
               <dl className="pilot-extra-fields">
                 {extras.map((row) => (
@@ -332,19 +407,19 @@ export function Admin() {
                 ))}
               </dl>
             )}
-            <button
-              className="btn secondary"
-              disabled={busy}
-              onClick={() => {
-                try {
-                  void act('/admin/items', { item: JSON.parse(edit) });
-                } catch {
-                  setError('JSON chưa hợp lệ.');
-                }
-              }}
-            >
+            <button className="btn secondary" disabled={busy} onClick={() => void save(revision)}>
               Lưu revision nháp mới
             </button>
+            {saveError && (
+              <div role="alert" className="notice save-error">
+                {saveError}
+              </div>
+            )}
+            <div role="status" className="save-note">
+              {saveNote.map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+            </div>
             <div className="pilot-actions">
               <button
                 className="btn secondary"
@@ -353,13 +428,13 @@ export function Admin() {
               >
                 Gửi duyệt
               </button>
-              <button
-                className="btn secondary"
-                disabled={busy || revision.status !== 'review'}
-                onClick={() => void act(`/admin/revisions/${revision.id}/approve`)}
-              >
-                Duyệt nội dung
-              </button>
+              <TradeApproval
+                key={revision.id}
+                data={revision.data}
+                inReview={revision.status === 'review'}
+                busy={busy}
+                onApprove={(body) => void act(`/admin/revisions/${revision.id}/approve`, body)}
+              />
             </div>
             <button
               className="btn secondary"
@@ -371,7 +446,7 @@ export function Admin() {
             <Upload
               revisionId={revision.id}
               disabled={revision.status !== 'draft'}
-              onUploaded={refresh}
+              onUploaded={() => refresh()}
             />
             <div className="pilot-admin-media">
               {revision.media.map(({ asset: a }) => (
@@ -497,7 +572,7 @@ export function Admin() {
         revisionId={revision?.id}
         tariffs={data?.tariffs ?? []}
         scenarios={data?.scenarios ?? []}
-        refresh={refresh}
+        refresh={() => refresh()}
       />
       <section>
         <h2>Nhật ký thay đổi</h2>

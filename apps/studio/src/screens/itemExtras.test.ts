@@ -55,6 +55,18 @@ describe('extraRows', () => {
     expect(rows.some((r) => r.label === 'Hạn chế thương mại')).toBe(false);
   });
 
+  it('leaves what the form edits to the form, and marks an old restriction as unsourced', () => {
+    const rows = extraRows({
+      jaTrade: 'キハダ',
+      hsForms: [{ form: 'Tươi', hs6: '0302.32', source: 'x' }],
+      cites: { status: 'not_listed', source: 'x', checkedAt: '2026-12-26' },
+      tradeRestriction: 'Cần giấy phép',
+    });
+    expect(rows).toEqual([
+      { label: 'Hạn chế thương mại', value: 'Cần giấy phép', unsourced: true },
+    ]);
+  });
+
   it('returns nothing for non-object data', () => {
     for (const bad of [null, undefined, [], ['x'], 'text', 5]) expect(extraRows(bad)).toEqual([]);
   });

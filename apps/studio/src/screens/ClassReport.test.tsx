@@ -114,6 +114,16 @@ describe('ClassReport', () => {
     expect(strip.querySelector('[data-skill="mystery"]')?.textContent).toContain('100%');
   });
 
+  it('names an HS code by its species and code', async () => {
+    const code = weak('i1/hs/0304.87', 'hs', { label: 'Cá ngừ vây vàng · 0304.87' });
+    load = () => json(report('30', { weakest: [code] }));
+    const cells = [...(await open()).querySelectorAll('tbody th, tbody td')];
+    expect(cells.slice(0, 2).map((c) => c.textContent)).toEqual([
+      'Cá ngừ vây vàng · 0304.87',
+      'HS theo dạng hàng',
+    ]);
+  });
+
   it('the weakest table shows item, skill, learners, attempts, wrong and wrong rate', async () => {
     const host = await open();
     const heads = [...host.querySelectorAll('thead th')].map((th) => th.textContent);

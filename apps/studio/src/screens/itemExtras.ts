@@ -21,6 +21,7 @@ const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
+/** Stored fields the form does not edit. */
 export function extraRows(data: unknown): ExtraRow[] {
   if (!isRecord(data)) return [];
   const rows: ExtraRow[] = [];
@@ -38,11 +39,10 @@ export function extraRows(data: unknown): ExtraRow[] {
   const aliases = Array.isArray(data.enAliases) ? data.enAliases.map(text).filter(Boolean) : [];
   add('Tên Anh khác', aliases.join(', '));
   add('Kanji', text(data.jaKanji));
-  add('Tên thương mại Nhật', text(data.jaTrade));
 
   const rarity = text(data.rarity);
   add('Độ hiếm', RARITY[rarity] ?? rarity, true);
-  add('Hạn chế thương mại', text(data.tradeRestriction));
+  add('Hạn chế thương mại', text(data.tradeRestriction), true);
 
   if (isRecord(data.marketPrice)) {
     const p = data.marketPrice;
